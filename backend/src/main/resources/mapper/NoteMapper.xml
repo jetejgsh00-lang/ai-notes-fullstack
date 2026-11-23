@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="org.cloud.notes.mapper.NoteMapper">
+<!-- useGeneratedKeys INSERT 후 DB가 자동으로 만든 ID를 MyBatis가 받아오게 하는 옵션 -->
+    <insert id="insertNote" parameterType="NoteDto"
+            useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO notes (user_id, parent_note_id, title, content)
+        SELECT #{userId}, #{parentNoteId,jdbcType=BIGINT}, #{title}, #{content}
+        FROM DUAL
+        WHERE #{parentNoteId,jdbcType=BIGINT} IS NULL
+           OR EXISTS (
+                SELECT 1
+                FROM notes
+                WHERE id = #{parentNoteId,jdbcType=BIGINT}
+                  AND user_id = #{userId}
+           )
+    </insert>
+
+    <select id="selectNotesByUserId" resultType="NoteDto">
+        SELECT id, user_id, parent_note_id, title, content, ai_content, created_at, updated_at
+        FROM notes
+        WHERE user_id = #{userId}
+        ORDER BY created_at DESC, id DESC
+    </select>
+
+    <select id="selectNoteById" resultType="NoteDto">
+        SELECT id, user_id, parent_note_id, title, content, ai_content, created_at, updated_at
+        FROM notes
+        WHERE id = #{id}
+          AND user_id = #{userId}
+    </select>
+
+    <update id="updateNote" parameterType="NoteDto">
+        UPDATE notes
+        <set>
+            <if test="title != null">title = #{title},</if>
+            <if test="content != null">content = #{content},</if>
+        </set>
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <delete id="deleteNoteById">
+        DELETE FROM notes
+        WHERE id = #{id} AND user_id = #{userId}
+    </delete>
+
+</mapper>

@@ -1,0 +1,18 @@
+package org.cloud.notes.service;
+
+import java.util.List;
+
+import org.cloud.notes.dto.PostDto;
+
+public interface PostService {
+
+    List<PostDto> selectPosts();
+
+    PostDto selectPostById(Long id);
+
+    Long createPost(Long userId, String title, String content);
+
+    boolean updatePost(Long id, Long userId, String title, String content);
+
+    boolean deletePost(Long id, Long userId);
+}

@@ -1,0 +1,114 @@
+import { isAxiosError } from "axios";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { getCurrentMember, login } from "../../api/memberApi";
+import type { Member } from "../../api/memberApi";
+import "../../App.css";
+
+function Login() {
+  const { state } = useLocation();
+  const [member, setMember] = useState<Member | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    getCurrentMember(controller.signal)
+      .then(setMember)
+      .catch((cause: unknown) => {
+        if (
+          !controller.signal.aborted &&
+          !(isAxiosError(cause) && cause.response?.status === 401)
+        ) {
+          setError("로그인 상태를 확인할 수 없습니다.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCheckingSession(false);
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  async function handleLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting) return;
+
+    const formElement = event.currentTarget;
+    const values = new FormData(formElement);
+    setSubmitting(true);
+    setError("");
+
+    try {
+      await login(
+        String(values.get("loginId")).trim(),
+        String(values.get("password")),
+      );
+      formElement.reset();
+      setMember(await getCurrentMember());
+    } catch (cause) {
+      setError(
+        isAxiosError(cause) && cause.response?.status === 401
+          ? "아이디 또는 비밀번호가 올바르지 않습니다."
+          : "로그인 요청을 완료하지 못했습니다. 다시 시도해 주세요.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="login-screen">
+      <section className="login-card" aria-labelledby="login-heading">
+        <p className="login-brand">AI Notes</p>
+        <h1 id="login-heading">{member ? "로그인 완료" : "로그인"}</h1>
+        {checkingSession ? (
+          <p role="status">로그인 상태를 확인하는 중입니다.</p>
+        ) : member ? (
+          <p role="status">
+            <strong>{member.nickname}</strong>님, 로그인되었습니다.
+          </p>
+        ) : (
+          <form className="login-form" onSubmit={handleLogin}>
+            {state?.joined && <p role="status">가입이 완료되었습니다. 로그인해 주세요.</p>}
+            <label htmlFor="login-id">아이디</label>
+            <input
+              id="login-id"
+              name="loginId"
+              autoComplete="username"
+              maxLength={50}
+              required
+            />
+            <label htmlFor="password">비밀번호</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+            />
+            {error && (
+              <p className="login-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button type="submit" disabled={submitting}>
+              {submitting ? "로그인 중…" : "로그인"}
+            </button>
+          </form>
+        )}
+        {!checkingSession && (
+          <nav className="login-links" aria-label="로그인 화면 메뉴">
+            {!member && <Link to="/join">회원가입</Link>}
+            <Link to="/posts">게시글 목록</Link>
+          </nav>
+        )}
+      </section>
+    </main>
+  );
+}
+
+export default Login;

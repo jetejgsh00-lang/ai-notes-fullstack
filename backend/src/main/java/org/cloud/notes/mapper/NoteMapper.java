@@ -1,0 +1,21 @@
+package org.cloud.notes.mapper;
+
+import java.util.List;
+
+import org.apache.ibatis.annotations.Param;
+import org.cloud.notes.dto.NoteDto;
+
+public interface NoteMapper {
+
+    int insertNote(NoteDto note);// 노트를 저장하고 저장된 행 수를 반환
+
+    List<NoteDto> selectNotesByUserId(@Param("userId") Long userId);
+    //해당id에 맞는 회원의 노트목록을 조회
+
+    NoteDto selectNoteById(@Param("id") Long id,@Param("userId") Long userId);
+    //노트 번호와 사용자 id에 맞는 노트내용(한건)을 조회 
+    
+    int updateNote(NoteDto note);
+
+    int deleteNoteById(@Param("id") Long id, @Param("userId") Long userId);
+}
