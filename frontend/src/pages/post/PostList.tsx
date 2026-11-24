@@ -11,9 +11,11 @@ export default function PostList() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchPost(controller.signal).then(setPosts).catch(() => {
-      if (!controller.signal.aborted) setFailed(true);
-    });
+    fetchPost(controller.signal)
+      .then(setPosts)
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
 
     return () => controller.abort();
   }, []);
@@ -31,11 +33,16 @@ export default function PostList() {
           <p>등록된 게시글이 없습니다.</p>
         ) : (
           <ul className="post-titles">
-            {posts.map((post) => <li key={post.id}>{post.title}</li>)}
+            {posts.map((post) => (
+              <li key={post.id}>{post.title}</li>
+            ))}
           </ul>
         )}
         <nav className="login-links" aria-label="게시글 목록 메뉴">
           <Link to="/login">로그인 화면</Link>
+        </nav>
+        <nav>
+          <Link to="/mypage">내 자료</Link>
         </nav>
       </section>
     </main>

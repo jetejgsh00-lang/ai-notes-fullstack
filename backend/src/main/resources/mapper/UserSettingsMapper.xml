@@ -2,4 +2,19 @@
 <!DOCTYPE mapper
   PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
   "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="org.cloud.notes.mapper.UserSettingsMapper"></mapper>
+<mapper namespace="org.cloud.notes.mapper.UserSettingsMapper">
+	<select id="selectByUserId" resultType="UserSettingsDto">
+		SELECT user_id, theme, shortcuts, updated_at
+	    FROM user_settings
+	    WHERE user_id = #{userId}
+	</select>
+	
+	<update id="saveSettings">
+		INSERT INTO user_settings (user_id, theme, shortcuts)
+	    VALUES (#{userId}, #{theme}, #{shortcuts})
+	    ON DUPLICATE KEY UPDATE
+        theme = #{theme},
+        shortcuts = #{shortcuts}
+	</update>
+<!-- ON DUPLICATE KEY UPDATE 고유키가있다면 기존행을 업데이트 -->
+</mapper>

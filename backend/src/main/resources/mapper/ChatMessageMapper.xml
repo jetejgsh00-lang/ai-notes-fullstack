@@ -2,4 +2,20 @@
 <!DOCTYPE mapper
   PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
   "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="org.cloud.notes.mapper.ChatMessageMapper"></mapper>
+<mapper namespace="org.cloud.notes.mapper.ChatMessageMapper">
+	
+	<select id="selectMessagesByRoomId" resultType="ChatMessageDto">
+		SELECT id, chat_room_id, role, content, created_at 
+		FROM chat_messages 
+		WHERE chat_room_id = #{chatRoomId} 
+		ORDER BY id ASC
+	</select>
+
+
+	<insert id="insertChatMessage" useGeneratedKeys="true" keyProperty="id">
+	INSERT INTO chat_messages (chat_room_id, role, content)
+  	  VALUES (#{chatRoomId}, #{role}, #{content})
+	</insert>
+	
+	<!--자동 증가하는 id를 필드값에 적용  -->
+</mapper>

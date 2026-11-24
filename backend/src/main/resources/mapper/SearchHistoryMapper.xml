@@ -2,4 +2,30 @@
 <!DOCTYPE mapper
   PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
   "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="org.cloud.notes.mapper.SearchHistoryMapper"></mapper>
+<mapper namespace="org.cloud.notes.mapper.SearchHistoryMapper">
+
+	<select id="selectRecentSearchHistory" resultType="SearchHistoryDto">
+		SELECT id, user_id, keyword, created_at 
+		FROM search_history 
+		WHERE user_id = #{userId} 
+		ORDER BY created_at DESC, id DESC
+	</select>
+	
+	<insert id="insertSearchHistory">
+		INSERT INTO search_history (user_id, keyword) 
+		VALUES (#{userId}, #{keyword})
+	</insert>
+
+	<delete id="deleteSearchHistory">
+		DELETE FROM search_history 
+		WHERE id = #{id} AND user_id = #{userId}
+	</delete>
+	
+	<delete id="deleteExpiredSearchHistory">
+	<![CDATA[
+		DELETE FROM search_history 
+		WHERE created_at < CURRENT_TIMESTAMP - INTERVAL 3 MONTH
+		]]>
+	</delete>
+	<!-- 3개월 삭제  -->
+</mapper>
