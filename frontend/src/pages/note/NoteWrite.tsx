@@ -1,7 +1,7 @@
 import { isAxiosError } from "axios";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { createNote } from "../../api/noteApi";
 
@@ -11,6 +11,8 @@ export default function NoteWrite() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawParentNoteId = searchParams.get("parentNoteId");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -22,11 +24,21 @@ export default function NoteWrite() {
       return;
     }
 
+    const parentNoteId =
+      rawParentNoteId === null ? null : Number(rawParentNoteId);
+    if (
+      parentNoteId !== null &&
+      (!Number.isSafeInteger(parentNoteId) || parentNoteId <= 0)
+    ) {
+      setError("부모 자료 번호가 맞지않습니다.");
+      return;
+    }
+
     setSaving(true);
     setError("");
 
     try {
-      await createNote(trimmedTitle, content);
+      await createNote(trimmedTitle, content, parentNoteId);
       navigate("/mypage");
     } catch (cause) {
       setError(

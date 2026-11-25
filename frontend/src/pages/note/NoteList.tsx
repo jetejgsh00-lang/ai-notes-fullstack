@@ -32,6 +32,8 @@ export default function NoteList() {
     };
   }, []);
 
+  const rootNotes = notes?.filter((note) => note.parentNoteId === null) ?? []; //부모없는 자료만 골라담음
+
   return (
     <main>
       <h1>내 자료</h1>
