@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -99,5 +100,24 @@ public class NoteController {
 		
 		return user.getId();
 	}
+	
+	@GetMapping("/trash")
+	public List<NoteDto> listTrashedNotes(Principal principal) {
+		return noteService.listTrashedNotes(currentUserId(principal));
+	}//휴지통목록 조회
 
+	@PatchMapping("/trash/{id}/restore")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void restoreNote(@PathVariable("id") Long id, Principal principal) {
+		if (!noteService.restoreNote(id, currentUserId(principal))) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+		}
+	}//노트복원
+	@DeleteMapping("/trash/{id}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void permanentlyDeleteNote(@PathVariable("id") Long id, Principal principal) {
+		if (!noteService.permanentlyDeleteNote(id, currentUserId(principal))) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+		} 
+	}//노트 삭제
 }

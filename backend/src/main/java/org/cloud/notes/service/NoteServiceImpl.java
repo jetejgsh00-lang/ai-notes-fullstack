@@ -49,4 +49,26 @@ public class NoteServiceImpl implements NoteService {
     public boolean deleteNote(Long id, Long userId) {
         return noteMapper.deleteNoteById(id, userId) > 0;
     }
+    
+    //휴지통
+
+    @Override
+    public List<NoteDto> listTrashedNotes(Long userId) {
+    	// TODO Auto-generated method stub
+    	return noteMapper.selectTrashedNotes(userId);
+    }
+    
+    @Override
+    public boolean restoreNote(Long id, Long userId) {
+    	// TODO Auto-generated method stub
+    	return noteMapper.restoreNoteById(id, userId) > 0; //boolean이여서
+    }
+    
+    @Override
+    public boolean permanentlyDeleteNote(Long id, Long userId) {
+    	// TODO Auto-generated method stub
+    	return noteMapper.permanentlyDeleteNoteById(id, userId) > 0;
+    }
+    
+    // > 0 는 매퍼가 반환한 처리 행수를 성공으로 바꿈(없다면 false)
 }

@@ -16,6 +16,7 @@
                 FROM notes
                 WHERE id = #{parentNoteId,jdbcType=BIGINT}
                   AND user_id = #{userId}
+                  AND deleted_at IS NULL
            )
     </insert>
 
@@ -23,6 +24,7 @@
         SELECT id, user_id, parent_note_id, title, content, ai_content, created_at, updated_at
         FROM notes
         WHERE user_id = #{userId}
+          AND deleted_at IS NULL
         ORDER BY created_at DESC, id DESC
     </select>
 
@@ -31,6 +33,7 @@
         FROM notes
         WHERE id = #{id}
           AND user_id = #{userId}
+          AND deleted_at IS NULL
     </select>
 
     <update id="updateNote" parameterType="NoteDto">
@@ -40,11 +43,40 @@
             <if test="content != null">content = #{content},</if>
         </set>
         WHERE id = #{id} AND user_id = #{userId}
+          AND deleted_at IS NULL
     </update>
 
-    <delete id="deleteNoteById">
-        DELETE FROM notes
-        WHERE id = #{id} AND user_id = #{userId}
-    </delete>
+		<!-- 휴지통 -->
 
+	<update id="deleteNoteById">
+    UPDATE notes
+    SET deleted_at = CURRENT_TIMESTAMP
+    WHERE id = #{id}
+      AND user_id = #{userId}
+      AND deleted_at IS NULL
+	</update>
+	
+	<select id="selectTrashedNotes" resultType="NoteDto">
+			SELECT id, user_id, parent_note_id, title, content, ai_content,
+           created_at, updated_at, deleted_at
+	    FROM notes
+	    WHERE user_id = #{userId}
+	      AND deleted_at IS NOT NULL
+	    ORDER BY deleted_at DESC, id DESC
+	</select>
+	
+	<update id="restoreNoteById">
+  	 UPDATE notes
+    SET deleted_at = NULL
+    WHERE id = #{id}
+      AND user_id = #{userId}
+      AND deleted_at IS NOT NULL
+	</update>
+	
+	<delete id="permanentlyDeleteNoteById">
+	DELETE FROM notes
+    WHERE id = #{id}
+      AND user_id = #{userId}
+      AND deleted_at IS NOT NULL
+	</delete>
 </mapper>

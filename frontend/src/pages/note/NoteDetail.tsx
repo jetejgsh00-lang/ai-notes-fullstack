@@ -1,8 +1,14 @@
 import { isAxiosError } from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { trashNote } from "../../api/noteApi";
 
-import { fetchNote, updateNote } from "../../api/noteApi";
+import {
+  createNote,
+  fetchNote,
+  fetchNotes,
+  updateNote,
+} from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import type { NoteBlock } from "../../types/NoteBlock";
 import NoteBlockEditor from "../../components/note/NoteEditor";
@@ -14,6 +20,8 @@ type DetailResult =
 export default function NoteDetail() {
   const { noteId } = useParams();
   const [result, setResult] = useState<DetailResult | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]); //조회용
+  const [childNotesError, setChildNotesError] = useState("");
 
   useEffect(() => {
     if (!noteId) return;
@@ -34,18 +42,78 @@ export default function NoteDetail() {
     return () => controller.abort();
   }, [noteId]);
 
+  useEffect(() => {
+    let active = true;
+    fetchNotes()
+      .then((data) => {
+        if (active) setNotes(data);
+      })
+      .catch(() => {
+        if (active) setChildNotesError("하위 페이지를 불러오지 못했습니다.");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [noteId]);
   const current = result && result.noteId === noteId ? result : null;
+  //하위 페이지 골라내기
+  const currentNote = current && "note" in current ? current.note : null;
+  const childNotes = currentNote
+    ? notes.filter((child) => child.parentNoteId === currentNote.id)
+    : []; //각 현제 페이지 아이디 비교 후 하위페이지를 불러옴
+  const ancestors: Note[] = [];
+  const visited = new Set<number>();
+
+  if (currentNote) visited.add(currentNote.id);
+  let parentId = currentNote?.parentNoteId ?? null;
+
+  while (parentId !== null && ~visited.has(parentId)) {
+    const parent = notes.find((note) => note.id === parentId);
+    if (!parent) break;
+
+    visited.add(parent.id);
+    ancestors.unshift(parent);
+    parentId = parent.parentNoteId;
+  }
 
   return (
-    <main>
+    <main
+      style={{
+        width: "min(100%, 760px)",
+        margin: "0 auto",
+        padding: "16px 24px",
+        boxSizing: "border-box",
+        textAlign: "left",
+      }}
+    >
       {!current ? (
         <p role="status">자료를 불러오는 중입니다.</p>
       ) : "note" in current ? (
-        <NoteEditor
-          key={current.noteId}
-          noteId={current.noteId}
-          note={current.note}
-        />
+        <>
+          <NoteEditor
+            key={current.noteId}
+            noteId={current.noteId}
+            note={current.note}
+            childNotes={childNotes}
+          />
+
+          {childNotesError && <p role="alert">{childNotesError}</p>}
+
+          <nav aria-label="현제 자료 경로">
+            <Link to="/mypage">내자료</Link>
+            {ancestors.map((parent) => (
+              <span key={parent.id}>
+                {" / "}
+                <Link to={`/mypage/${parent.id}`}>{parent.title}</Link>
+                {/*페이지 눌러서 들어가기{상위 페이지로 이동}*/}
+              </span>
+            ))}
+            {" / "}
+            <span aria-current="page">{current.note.title}</span>
+            {/*페이지 표시{현재 페이지 제목 표시}*/}
+          </nav>
+        </>
       ) : current.status === 401 ? (
         <p>
           자료를 보려면 <Link to="/login">로그인</Link>해 주세요.
@@ -90,10 +158,25 @@ function isNoteBlock(value: unknown): value is NoteBlock {
             Array.isArray(row) && row.every((cell) => typeof cell === "string"),
         )
       );
+    case "PAGE":
+      return (
+        "pageId" in value &&
+        typeof value.pageId === "number" &&
+        Number.isSafeInteger(value.pageId) &&
+        value.pageId > 0
+      );
 
     default:
       return false;
   }
+}
+
+function ensureTextBlock(blocks: NoteBlock[]): NoteBlock[] {
+  if (blocks.some((block) => block.type === "TEXT")) return blocks;
+
+  let id = "body";
+  while (blocks.some((block) => block.id === id)) id += "-text";
+  return [...blocks, { id, type: "TEXT", text: "" }];
 }
 
 function readNoteBlocks(content: string, noteId: string): NoteBlock[] {
@@ -101,8 +184,7 @@ function readNoteBlocks(content: string, noteId: string): NoteBlock[] {
     const parsed: unknown = JSON.parse(content);
 
     if (Array.isArray(parsed) && parsed.every(isNoteBlock)) {
-      if (parsed.length > 0) return parsed;
-      return [{ id: `${noteId}-body`, type: "TEXT", text: "" }];
+      return ensureTextBlock(parsed);
     }
   } catch {
     //일반 텍스트로 저장한 노트는 JSON으로 못읽어서 밑에서 처리
@@ -112,13 +194,48 @@ function readNoteBlocks(content: string, noteId: string): NoteBlock[] {
 
 //----------------------------------------------------------------------------
 
-function NoteEditor({ noteId, note }: { noteId: string; note: Note }) {
+function NoteEditor({
+  noteId,
+  note,
+  childNotes,
+}: {
+  noteId: string;
+  note: Note;
+  childNotes: Note[];
+}) {
   const navigate = useNavigate();
-  const [title, setTitle] = useState(note.title);
+  const [title, setTitle] = useState(
+    note.title === "제목 없음" ? "" : note.title,
+  );
   const [initialBlocks] = useState<NoteBlock[]>(() =>
     readNoteBlocks(note.content, noteId),
   );
-  const [blocks, setBlocks] = useState(initialBlocks);
+  //삭제 이동
+  const [{ blocks }, setBlockState] = useState<{
+    blocks: NoteBlock[];
+    undoStack: NoteBlock[][];
+  }>({
+    blocks: initialBlocks, //화면에 표시할블록
+    undoStack: [], //삭제 이전 블록저장
+  });
+  function setBlocks(
+    update: NoteBlock[] | ((previous: NoteBlock[]) => NoteBlock[]),
+  ) {
+    setBlockState((previous) => ({
+      ...previous,
+      blocks: typeof update === "function" ? update(previous.blocks) : update,
+    })); //블록 수정
+  }
+
+  const [trashedPageIds, setTrashedPageIds] = useState<Set<number>>(() => new Set());
+  //같은 페이지 중복 방지
+  const linkedPageIds = new Set(
+    blocks.flatMap((block) => (block.type === "PAGE" ? [block.pageId] : [])),
+  );
+  const unlinkedChildNotes = childNotes.filter(
+    (child) => !linkedPageIds.has(child.id) && !trashedPageIds.has(child.id),
+  );
+
   const content =
     blocks === initialBlocks ? note.content : JSON.stringify(blocks);
 
@@ -135,10 +252,18 @@ function NoteEditor({ noteId, note }: { noteId: string; note: Note }) {
   const [composing, setComposing] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
+  const creatingSubpage = useRef(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
 
-  const dirty = title !== saved.title || content !== saved.content;
-  const invalidTitle = !title.trim();
-  const failedDraft = failed?.title === title && failed.content === content;
+  //휴지통
+  const [trashing, setTrashing] = useState(false);
+  const [trashError, setTrashError] = useState("");
+
+  const persistedTitle = title.trim() ? title : "제목 없음";
+  const dirty = persistedTitle !== saved.title || content !== saved.content;
+  const failedDraft =
+    failed?.title === persistedTitle && failed.content === content;
 
   //블록 추가함수
   function handleBlockChange(nextBlock: NoteBlock) {
@@ -149,42 +274,166 @@ function NoteEditor({ noteId, note }: { noteId: string; note: Note }) {
   //블록추가
   function handleInsertBlocks(id: string, replacement: NoteBlock[]) {
     setBlocks((previous) =>
-      previous.flatMap((block) => (block.id === id ? replacement : [block])),
+      ensureTextBlock(
+        previous.flatMap((block) => (block.id === id ? replacement : [block])),
+      ),
     );
   }
-  //서브페이지 추가 블록
-  function handleCreateSubpage() {
-    navigate(`/mypage/write?parentNoteId=${encodeURIComponent(noteId)}`);
+  //삭제 직전 블록 기록
+  function commitBlockChange(change: (blocks: NoteBlock[]) => NoteBlock[]) {
+    setBlockState((previous) => {
+      const nextBlocks = change(previous.blocks);
+      if (nextBlocks === previous.blocks) return previous;
+
+      return {
+        blocks: nextBlocks,
+        undoStack: [...previous.undoStack, previous.blocks],
+      };
+    });
   }
+  //마지막 실행 취소기록 을 꺼내고 되돌리기
+  function handleUndo() {
+    setBlockState((previous) => {
+      const lastBlocks = previous.undoStack.at(-1);
+      if (!lastBlocks) return previous;
 
-  //블록 삭제
-  function handleDeleteBlocks(ids: string[]) {
-    const selectedIds = new Set(ids);
-    const emptyBlock: NoteBlock = {
-      id: crypto.randomUUID(),
-      type: "TEXT",
-      text: "",
-    };
-
-    setBlocks((previous) => {
-      const remaining = previous.filter((block) => !selectedIds.has(block.id));
-      return remaining.length > 0 ? remaining : [emptyBlock];
+      return {
+        blocks: lastBlocks,
+        undoStack: previous.undoStack.slice(0, -1),
+      };
     });
   }
 
+  //블록자유이동
+  function handleMoveBlock(
+    draggedId: string, //옮길 블록 id
+    targetId: string, //놓을 위치 기준
+    position: "before" | "after", //위 아레
+  ) {
+    if (draggedId === targetId) return;
+
+    commitBlockChange((previous) => {
+      const draggedBlock = previous.find((block) => block.id === draggedId);
+      if (!draggedBlock) return previous;
+
+      const remaining = previous.filter((block) => block.id !== draggedId);
+      const targetIndex = remaining.findIndex((block) => block.id === targetId);
+      if (targetIndex === -1) return previous;
+
+      const insertIndex = position === "before" ? targetIndex : targetIndex + 1;
+      remaining.splice(insertIndex, 0, draggedBlock);
+      return remaining;
+    });
+  }
+
+  //서브페이지 추가 블록
+  async function handleCreateSubpage(sourceBlockId: string) {
+    if (creatingSubpage.current) return;
+    if (dirty || inFlight.current) {
+      setCreateError("현재 페이지가 저장된 뒤 다시 시도해 주세요.");
+      return;
+    }
+
+    creatingSubpage.current = true;
+    setCreating(true);
+    setCreateError("");
+    try {
+      const newNoteId = await createNote("제목 없음", "", note.id); //하위 새페이지(id 받음)
+
+      const pageBlock: NoteBlock = {
+        // 새 페이지로 연결(링크 블록)
+        id: crypto.randomUUID(),
+        type: "PAGE",
+        pageId: Number(newNoteId),
+      };
+
+      //flatMap()으로 /를 입력한 블록은 그대로 두고, 그 바로 아래에 링크 블록을 끼워 넣어
+      const nextBlocks = blocks.flatMap((block) =>
+        block.id === sourceBlockId ? [block, pageBlock] : [block],
+      );
+      //JSON으로 위치정보보냄
+      const nextContent = JSON.stringify(nextBlocks);
+      //JSON.stringify()로 블록 배열을 문자열로 바꾸고, updateNote()로 부모 페이지 본문에 저장
+      setBlocks(nextBlocks);
+      await updateNote(noteId, persistedTitle, nextContent);
+      setSaved({ title: persistedTitle, content: nextContent });
+      navigate(`/mypage/${newNoteId}`); //중복저장 방지
+    } catch {
+      setCreateError("하위 페이지를 만들지 못했습니다.");
+    } finally {
+      creatingSubpage.current = false;
+      setCreating(false);
+    }
+  }
+  async function handleDeleteBlocks(ids: string[]) {
+    if (trashing || creatingSubpage.current) return;
+
+    const selectedIds = new Set(ids);
+    const pageIds = [...new Set(blocks.flatMap((block) =>
+      block.type === "PAGE" && selectedIds.has(block.id) ? [block.pageId] : [],
+    ))];
+    const removeSelected = (items: NoteBlock[]) =>
+      ensureTextBlock(items.filter((block) =>
+        block.type === "PAGE" || !selectedIds.has(block.id),
+      ));
+
+    if (pageIds.length === 0) {
+      commitBlockChange(removeSelected);
+      return;
+    }
+
+    if (!window.confirm(`선택한 하위 페이지 ${pageIds.length}개를 휴지통으로 보낼까요?`)) return;
+
+    setTrashing(true);
+    setTrashError("");
+    try {
+      const results = await Promise.allSettled(
+        pageIds.map((id) => trashNote(String(id))),
+      );
+      const moved = new Set(pageIds.filter((_, index) =>
+        results[index].status === "fulfilled",
+      ));
+      if (moved.size > 0) {
+        setTrashedPageIds((previous) => new Set([...previous, ...moved]));
+        const removeTrashedLinks = (items: NoteBlock[]) =>
+          ensureTextBlock(items.filter((block) =>
+            block.type !== "PAGE" || !moved.has(block.pageId),
+          ));
+
+        setBlockState((previous) => {
+          const remaining = removeTrashedLinks(previous.blocks);
+          const hasSelectedContentBlocks = remaining.some((block) =>
+            block.type !== "PAGE" && selectedIds.has(block.id),
+          );
+          const undoStack = previous.undoStack.map(removeTrashedLinks);
+
+          return {
+            blocks: hasSelectedContentBlocks ? removeSelected(remaining) : remaining,
+            undoStack: hasSelectedContentBlocks ? [...undoStack, remaining] : undoStack,
+          };
+        });
+      }
+      if (moved.size < pageIds.length) {
+        setTrashError(`하위 페이지 ${pageIds.length - moved.size}개를 휴지통으로 보내지 못했습니다.`);
+      }
+    } finally {
+      setTrashing(false);
+    }
+  }
+
   const save = useCallback(async () => {
-    if (!dirty || invalidTitle || inFlight.current) return;
+    if (!dirty || inFlight.current) return;
 
     inFlight.current = true;
     setSaving(true);
     setFailed(null);
     try {
-      await updateNote(noteId, title, content);
-      setSaved({ title, content });
+      await updateNote(noteId, persistedTitle, content);
+      setSaved({ title: persistedTitle, content });
     } catch (cause) {
       const status = isAxiosError(cause) ? cause.response?.status : undefined;
       setFailed({
-        title,
+        title: persistedTitle,
         content,
         message:
           status === 401
@@ -195,13 +444,13 @@ function NoteEditor({ noteId, note }: { noteId: string; note: Note }) {
       inFlight.current = false;
       setSaving(false);
     }
-  }, [noteId, title, content, dirty, invalidTitle]);
+  }, [noteId, persistedTitle, content, dirty]);
 
   useEffect(() => {
-    if (!dirty || invalidTitle || saving || composing || failedDraft) return;
+    if (!dirty || saving || composing || failedDraft) return;
     const timeout = window.setTimeout(() => void save(), 700);
     return () => window.clearTimeout(timeout);
-  }, [dirty, invalidTitle, saving, composing, failedDraft, save]);
+  }, [dirty, saving, composing, failedDraft, save]);
 
   useEffect(() => {
     if (!dirty && !saving) return;
@@ -217,12 +466,17 @@ function NoteEditor({ noteId, note }: { noteId: string; note: Note }) {
 
   return (
     <>
-      <article>
+      {creating && <p role="status">하위 페이지를 만드는 중…</p>}
+      {createError && <p role="alert">{createError}</p>}
+      {trashing && <p role="status">휴지통으로 보내는 중…</p>}
+      {trashError && <p role="alert">{trashError}</p>}
+      <article inert={creating}>
         <h1>자료 편집</h1>
         <div>
           <label htmlFor="detail-title">제목</label>
           <input
             id="detail-title"
+            placeholder="제목 없음"
             value={title}
             maxLength={200}
             onChange={(event) => setTitle(event.target.value)}
@@ -237,10 +491,9 @@ function NoteEditor({ noteId, note }: { noteId: string; note: Note }) {
                 return;
               event.preventDefault();
               void save();
-              if (!invalidTitle)
-                body.current
-                  ?.querySelector<HTMLElement>("input, textarea")
-                  ?.focus();
+              body.current
+                ?.querySelector<HTMLElement>("input, textarea")
+                ?.focus();
             }}
           />
         </div>
@@ -257,12 +510,22 @@ function NoteEditor({ noteId, note }: { noteId: string; note: Note }) {
             onInsertBlocks={handleInsertBlocks}
             onDeleteBlocks={handleDeleteBlocks}
             onCreateSubpage={handleCreateSubpage}
+            onMoveBlock={handleMoveBlock}
+            childNotes={childNotes}
+            onUndo={handleUndo}
           />
         </div>
+        {unlinkedChildNotes.length > 0 && (
+          <ul aria-label="하위 페이지">
+            {unlinkedChildNotes.map((child) => (
+              <li key={child.id}>
+                <Link to={`/mypage/${child.id}`}>{child.title}</Link>
+              </li>
+            ))}
+          </ul>
+        )}
         {saving ? (
           <p role="status">저장 중…</p>
-        ) : invalidTitle ? (
-          <p role="alert">제목을 입력해 주세요.</p>
         ) : failedDraft ? (
           <p role="alert">{failed.message}</p>
         ) : (

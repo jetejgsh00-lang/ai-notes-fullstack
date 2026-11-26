@@ -5,17 +5,29 @@ export async function fetchNotes(): Promise<Note[]> {
   const response = await api.get<Note[]>("/notes");
   return response.data;
 }
-
+//noteCsrfHeaders 서버에서 CSRF 토큰을 받아 요청해더로 만듬
+//CSRF 토큰: 외부에서 접촉을 막기위한 확인값
 export async function createNote(
   title: string,
   content: string,
   parentNoteId: number | null = null,
-): Promise<void> {
-  await api.post(
+): Promise<string> {
+  const response = await api.post(
     "/notes",
     { title, content, parentNoteId },
     { headers: await noteCsrfHeaders() },
   );
+
+  const location = response.headers.location;
+  const match =
+    typeof location === "string"
+      ? location.match(/\/api\/notes\/(\d+)$/) //같은 주소에서 마지막 숫자 ID를 뽑는 정규식
+      : null;
+
+  if (!match) throw new Error("새 페이지 주소를 확인할 수 없습니다.");
+
+  return match[1];
+  // Location 헤더에서 추출한 새 페이지 ID를 반환한다.
 }
 
 export async function fetchNote(
@@ -45,4 +57,23 @@ export async function updateNote(
       headers: await noteCsrfHeaders(),
     },
   );
+}
+
+export async function trashNote(noteId: string): Promise<void> {
+  //휴지통
+  await api.delete(`/notes/${noteId}`, {
+    headers: await noteCsrfHeaders(),
+  });
+}
+
+export async function fetchTrashedNotes(signal?: AbortSignal): Promise<Note[]> {
+  //AbortSignal :요청을 취소하라는 신호를 전달하는 타입
+  const { data } = await api.get<Note[]>("/notes/trash", { signal });
+  return data;
+}
+
+export async function permanentlyDeleteNote(noteId: number): Promise<void> {
+  await api.delete(`/notes/trash/${noteId}`, {
+    headers: await noteCsrfHeaders(),
+  });
 }

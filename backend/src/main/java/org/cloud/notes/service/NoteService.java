@@ -15,4 +15,13 @@ public interface NoteService {
     boolean updateNote(Long id, Long userId, String title, String content);
 
     boolean deleteNote(Long id, Long userId);
+    
+    //휴지통
+    
+    List<NoteDto> listTrashedNotes(Long userId);
+    
+    boolean restoreNote(Long id, Long userId);
+    
+    boolean permanentlyDeleteNote(Long id, Long userId);
+    
 }

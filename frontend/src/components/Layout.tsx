@@ -41,6 +41,9 @@ export default function Layout() {
             <li>
               <NavLink to="/mypage/settings">환경설정</NavLink>
             </li>
+            <li>
+              <NavLink to="/mypage/trash">휴지통</NavLink>
+            </li>
           </ul>
         </nav>
       </aside>

@@ -18,4 +18,12 @@ public interface NoteMapper {
     int updateNote(NoteDto note);
 
     int deleteNoteById(@Param("id") Long id, @Param("userId") Long userId);
+    
+    //휴지통
+    List<NoteDto> selectTrashedNotes(@Param("userId") Long userId);//휴지통 목록조회
+
+    int restoreNoteById(@Param("id") Long id, @Param("userId") Long userId);//휴지통의 노트 복원
+    
+    int permanentlyDeleteNoteById(@Param("id") Long id, @Param("userId") Long userId);//휴지통 노트 영구 삭제
+    
 }

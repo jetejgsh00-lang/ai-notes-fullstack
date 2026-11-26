@@ -7,4 +7,5 @@ export interface Note {
   aiContent: string | null;
   createAt: string;
   updatedAt: string;
+  deletedAt: string | null;
 }

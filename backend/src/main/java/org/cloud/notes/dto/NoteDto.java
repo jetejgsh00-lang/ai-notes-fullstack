@@ -17,4 +17,5 @@ public class NoteDto {
     private String aiContent;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private LocalDateTime deletedAt;//휴지통
 }

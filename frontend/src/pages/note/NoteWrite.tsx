@@ -38,8 +38,8 @@ export default function NoteWrite() {
     setError("");
 
     try {
-      await createNote(trimmedTitle, content, parentNoteId);
-      navigate("/mypage");
+      const newNoteId = await createNote(trimmedTitle, content, parentNoteId);
+      navigate(`/mypage/${newNoteId}`, { replace: true });
     } catch (cause) {
       setError(
         isAxiosError(cause) && cause.response?.status === 401
