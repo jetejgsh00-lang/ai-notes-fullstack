@@ -92,17 +92,8 @@ export default function NoteDetail() {
         <p role="status">자료를 불러오는 중입니다.</p>
       ) : "note" in current ? (
         <>
-          <NoteEditor
-            key={current.noteId}
-            noteId={current.noteId}
-            note={current.note}
-            childNotes={childNotes}
-          />
-
-          {childNotesError && <p role="alert">{childNotesError}</p>}
-
-          <nav aria-label="현제 자료 경로">
-            <Link to="/mypage">내자료</Link>
+          <nav aria-label="현재 자료 경로">
+            <Link to="/mypage">내 자료</Link>
             {ancestors.map((parent) => (
               <span key={parent.id}>
                 {" / "}
@@ -114,6 +105,16 @@ export default function NoteDetail() {
             <span aria-current="page">{current.note.title}</span>
             {/*페이지 표시{현재 페이지 제목 표시}*/}
           </nav>
+
+          <NoteEditor
+            key={current.noteId}
+            noteId={current.noteId}
+            note={current.note}
+            childNotes={childNotes}
+          />
+
+          {childNotesError && <p role="alert">{childNotesError}</p>}
+
         </>
       ) : current.status === 401 ? (
         <p>
