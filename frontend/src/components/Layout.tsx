@@ -1,10 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 
 import { fetchSettings } from "../api/settingsApi";
+import "./Layout.css";
 //NavLink: 경로 이동 (useNavigate는 작업이 끝나고 이동하는 데에 더 잘맞음)
 //Outlet: 현제 주소에 맞는 자식화면을 공통 메뉴 옆에 보여줌
 export default function Layout() {
+  const [menuOpen, setMenuOpen] = useState(true);
+
   useEffect(() => {
     let active = true;
     const root = document.documentElement;
@@ -26,9 +29,18 @@ export default function Layout() {
   }, []);
 
   return (
-    <div className="workspace-layout">
+    <div className="workspace-layout" data-menu-open={menuOpen}>
       <aside className="workspace-sidebar">
-        <nav aria-label="내 자료 매뉴">
+        <button
+          type="button"
+          className="workspace-menu-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="workspace-navigation"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {menuOpen ? "접기" : "메뉴"}
+        </button>
+        <nav id="workspace-navigation" aria-label="공통 메뉴" hidden={!menuOpen}>
           <ul>
             <li>
               <NavLink to="/mypage" end>

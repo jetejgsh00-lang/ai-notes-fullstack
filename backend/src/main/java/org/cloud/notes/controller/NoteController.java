@@ -120,4 +120,22 @@ public class NoteController {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 		} 
 	}//노트 삭제
+	
+	@DeleteMapping("/trash")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void emptyTrash(Principal principal) {
+		noteService.emptyTrash(currentUserId(principal));
+	}//id를 통해 해당 사용자의 휴지통 전체비움
+	
+	//휴지통상세조회
+	@GetMapping("/trash/{id}")
+	public NoteDto getTrashDetail(@PathVariable("id") Long id, Principal principal) {
+		NoteDto note = noteService.getTrashDetail(currentUserId(principal), id);
+		
+		if (note == null) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+		}
+		
+		return note;
+	}
 }

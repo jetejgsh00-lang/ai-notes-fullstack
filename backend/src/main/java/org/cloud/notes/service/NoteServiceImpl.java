@@ -71,4 +71,17 @@ public class NoteServiceImpl implements NoteService {
     }
     
     // > 0 는 매퍼가 반환한 처리 행수를 성공으로 바꿈(없다면 false)
+    
+    
+    @Override
+    public int emptyTrash(Long userId) {
+    	// TODO Auto-generated method stub
+    	return noteMapper.emptyTrash(userId);
+    }
+    
+    @Override
+    public NoteDto getTrashDetail(Long userId, Long id) {
+    	// TODO Auto-generated method stub
+    	return noteMapper.selectTrashDetail(userId, id);
+    }
 }

@@ -22,8 +22,12 @@ public interface NoteMapper {
     //휴지통
     List<NoteDto> selectTrashedNotes(@Param("userId") Long userId);//휴지통 목록조회
 
+    NoteDto selectTrashDetail(@Param("userId") Long userId, @Param("id") Long id);
+
     int restoreNoteById(@Param("id") Long id, @Param("userId") Long userId);//휴지통의 노트 복원
     
     int permanentlyDeleteNoteById(@Param("id") Long id, @Param("userId") Long userId);//휴지통 노트 영구 삭제
+    
+    int emptyTrash(@Param("userId") Long userId);//내자료만 삭제
     
 }

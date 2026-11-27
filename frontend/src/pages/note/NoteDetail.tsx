@@ -12,6 +12,7 @@ import {
 import type { Note } from "../../types/Note";
 import type { NoteBlock } from "../../types/NoteBlock";
 import NoteBlockEditor from "../../components/note/NoteEditor";
+import { ensureTextBlock, readNoteBlocks } from "../../utils/noteBlocks";
 
 type DetailResult =
   | { noteId: string; note: Note }
@@ -132,65 +133,6 @@ export default function NoteDetail() {
     </main>
   );
 }
-function isNoteBlock(value: unknown): value is NoteBlock {
-  if (typeof value !== "object" || value == null) return false;
-  if (!("id" in value) || typeof value.id !== "string") return false;
-  if (!("type" in value)) return false;
-
-  switch (value.type) {
-    case "TEXT":
-      return "text" in value && typeof value.text === "string";
-
-    case "HEADING":
-      return (
-        "text" in value &&
-        typeof value.text === "string" &&
-        "level" in value &&
-        (value.level === 1 || value.level === 2 || value.level === 3)
-      );
-
-    case "TABLE":
-      return (
-        "cells" in value &&
-        Array.isArray(value.cells) &&
-        value.cells.every(
-          (row) =>
-            Array.isArray(row) && row.every((cell) => typeof cell === "string"),
-        )
-      );
-    case "PAGE":
-      return (
-        "pageId" in value &&
-        typeof value.pageId === "number" &&
-        Number.isSafeInteger(value.pageId) &&
-        value.pageId > 0
-      );
-
-    default:
-      return false;
-  }
-}
-
-function ensureTextBlock(blocks: NoteBlock[]): NoteBlock[] {
-  if (blocks.some((block) => block.type === "TEXT")) return blocks;
-
-  let id = "body";
-  while (blocks.some((block) => block.id === id)) id += "-text";
-  return [...blocks, { id, type: "TEXT", text: "" }];
-}
-
-function readNoteBlocks(content: string, noteId: string): NoteBlock[] {
-  try {
-    const parsed: unknown = JSON.parse(content);
-
-    if (Array.isArray(parsed) && parsed.every(isNoteBlock)) {
-      return ensureTextBlock(parsed);
-    }
-  } catch {
-    //일반 텍스트로 저장한 노트는 JSON으로 못읽어서 밑에서 처리
-  }
-  return [{ id: `${noteId}-body`, type: "TEXT", text: content }];
-}
 
 //----------------------------------------------------------------------------
 
@@ -227,7 +169,9 @@ function NoteEditor({
     })); //블록 수정
   }
 
-  const [trashedPageIds, setTrashedPageIds] = useState<Set<number>>(() => new Set());
+  const [trashedPageIds, setTrashedPageIds] = useState<Set<number>>(
+    () => new Set(),
+  );
   //같은 페이지 중복 방지
   const linkedPageIds = new Set(
     blocks.flatMap((block) => (block.type === "PAGE" ? [block.pageId] : [])),
@@ -369,20 +313,33 @@ function NoteEditor({
     if (trashing || creatingSubpage.current) return;
 
     const selectedIds = new Set(ids);
-    const pageIds = [...new Set(blocks.flatMap((block) =>
-      block.type === "PAGE" && selectedIds.has(block.id) ? [block.pageId] : [],
-    ))];
+    const pageIds = [
+      ...new Set(
+        blocks.flatMap((block) =>
+          block.type === "PAGE" && selectedIds.has(block.id)
+            ? [block.pageId]
+            : [],
+        ),
+      ),
+    ];
     const removeSelected = (items: NoteBlock[]) =>
-      ensureTextBlock(items.filter((block) =>
-        block.type === "PAGE" || !selectedIds.has(block.id),
-      ));
+      ensureTextBlock(
+        items.filter(
+          (block) => block.type === "PAGE" || !selectedIds.has(block.id),
+        ),
+      );
 
     if (pageIds.length === 0) {
       commitBlockChange(removeSelected);
       return;
     }
 
-    if (!window.confirm(`선택한 하위 페이지 ${pageIds.length}개를 휴지통으로 보낼까요?`)) return;
+    if (
+      !window.confirm(
+        `선택한 하위 페이지 ${pageIds.length}개를 휴지통으로 보낼까요?`,
+      )
+    )
+      return;
 
     setTrashing(true);
     setTrashError("");
@@ -390,31 +347,39 @@ function NoteEditor({
       const results = await Promise.allSettled(
         pageIds.map((id) => trashNote(String(id))),
       );
-      const moved = new Set(pageIds.filter((_, index) =>
-        results[index].status === "fulfilled",
-      ));
+      const moved = new Set(
+        pageIds.filter((_, index) => results[index].status === "fulfilled"),
+      );
       if (moved.size > 0) {
         setTrashedPageIds((previous) => new Set([...previous, ...moved]));
         const removeTrashedLinks = (items: NoteBlock[]) =>
-          ensureTextBlock(items.filter((block) =>
-            block.type !== "PAGE" || !moved.has(block.pageId),
-          ));
+          ensureTextBlock(
+            items.filter(
+              (block) => block.type !== "PAGE" || !moved.has(block.pageId),
+            ),
+          );
 
         setBlockState((previous) => {
           const remaining = removeTrashedLinks(previous.blocks);
-          const hasSelectedContentBlocks = remaining.some((block) =>
-            block.type !== "PAGE" && selectedIds.has(block.id),
+          const hasSelectedContentBlocks = remaining.some(
+            (block) => block.type !== "PAGE" && selectedIds.has(block.id),
           );
           const undoStack = previous.undoStack.map(removeTrashedLinks);
 
           return {
-            blocks: hasSelectedContentBlocks ? removeSelected(remaining) : remaining,
-            undoStack: hasSelectedContentBlocks ? [...undoStack, remaining] : undoStack,
+            blocks: hasSelectedContentBlocks
+              ? removeSelected(remaining)
+              : remaining,
+            undoStack: hasSelectedContentBlocks
+              ? [...undoStack, remaining]
+              : undoStack,
           };
         });
       }
       if (moved.size < pageIds.length) {
-        setTrashError(`하위 페이지 ${pageIds.length - moved.size}개를 휴지통으로 보내지 못했습니다.`);
+        setTrashError(
+          `하위 페이지 ${pageIds.length - moved.size}개를 휴지통으로 보내지 못했습니다.`,
+        );
       }
     } finally {
       setTrashing(false);

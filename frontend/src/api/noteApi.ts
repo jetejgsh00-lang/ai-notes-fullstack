@@ -77,3 +77,25 @@ export async function permanentlyDeleteNote(noteId: number): Promise<void> {
     headers: await noteCsrfHeaders(),
   });
 }
+
+export async function restoreNote(noteId: number): Promise<void> {
+  await api.patch(`/notes/trash/${noteId}/restore`, null, {
+    headers: await noteCsrfHeaders(),
+  }); //복원할 노트 번호를 url로 전달
+}
+
+//휴지통 전체 비우기
+export async function emptyTrash(): Promise<void> {
+  await api.delete("/notes/trash", {
+    headers: await noteCsrfHeaders(),
+  });
+}
+
+//휴지통 상세화면-> 한건만조회
+export async function fetchTrashDetail(
+  noteId: string,
+  signal?: AbortSignal,
+): Promise<Note> {
+  const { data } = await api.get<Note>(`/notes/trash/${noteId}`, { signal });
+  return data;
+}

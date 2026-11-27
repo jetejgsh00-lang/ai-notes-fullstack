@@ -1,0 +1,125 @@
+import { useEffect, useState } from "react";
+import {
+  fetchTrashDetail,
+  permanentlyDeleteNote,
+  restoreNote,
+} from "../../api/noteApi";
+import type { Note } from "../../types/Note";
+import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
+import { Link, useNavigate, useParams } from "react-router-dom";
+
+export default function NoteTrashDetail() {
+  const { noteId } = useParams<{ noteId: string }>();
+
+  const navigate = useNavigate();
+
+  //자료찾기
+
+  const [action, setAction] = useState<"restore" | "delete" | null>(null);
+  const [actionError, setActionError] = useState("");
+  const [result, setResult] = useState<{
+    noteId: string;
+    note: Note | null;
+    error?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!noteId) return;
+    const controller = new AbortController();
+
+    fetchTrashDetail(noteId, controller.signal)
+      .then((note) => {
+        if (!controller.signal.aborted) setResult({ noteId, note });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setResult({
+            noteId,
+            note: null,
+            error: "휴지통 자료를 불러오지 못했습니다.",
+          });
+        }
+      });
+
+    return () => controller.abort();
+  }, [noteId]);
+
+  const current = result?.noteId === noteId ? result : null;
+  const note = current?.note;
+
+  async function handleAction(nextAction: "restore" | "delete") {
+    if (!note?.deletedAt || action) return;
+
+    const deleting = nextAction === "delete";
+    if (
+      deleting &&
+      !window.confirm(
+        "이 자료를 영구 삭제할까요? 삭제한 자료는 복원할 수 없습니다.",
+      )
+    ) {
+      return;
+    }
+
+    setAction(nextAction);
+    setActionError("");
+    try {
+      if (deleting) {
+        await permanentlyDeleteNote(note.id);
+        navigate("/mypage/trash", { replace: true });
+      } else {
+        await restoreNote(note.id);
+        navigate(`/mypage/${note.id}`, { replace: true });
+      }
+    } catch {
+      setActionError(
+        deleting
+          ? "자료를 영구 삭제하지 못했습니다."
+          : "자료를 복원하지 못했습니다.",
+      );
+    } finally {
+      setAction(null);
+    }
+  }
+
+  return (
+    <main>
+      <h1>휴지통 자료 상세</h1>
+      {current?.error ? (
+        <p role="alert">{current.error}</p>
+      ) : !current ? (
+        <p role="status">불러오는중...</p>
+      ) : note ? (
+        <article>
+          <h2>{note.title}</h2>
+          <ReadOnlyNoteBody
+            content={note.content}
+            noteId={note.id}
+            getPageHref={(pageId) => `/mypage/trash/${pageId}`}
+          />
+          {note.deletedAt && (
+            <>
+              <button
+                type="button"
+                disabled={action !== null}
+                onClick={() => void handleAction("restore")}
+              >
+                {action === "restore" ? "복원 중…" : "복원"}
+              </button>
+              <button
+                type="button"
+                disabled={action !== null}
+                onClick={() => void handleAction("delete")}
+              >
+                {action === "delete" ? "삭제 중…" : "영구 삭제"}
+              </button>
+            </>
+          )}
+          {actionError && <p role="alert">{actionError}</p>}
+        </article>
+      ) : (
+        <p>휴지통에서 해당 자료를 찾을 수 없습니다.</p>
+      )}
+      <Link to="/mypage/trash">휴지통으로 돌아가기</Link>
+    </main>
+  );
+}

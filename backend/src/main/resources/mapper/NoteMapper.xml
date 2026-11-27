@@ -65,6 +65,32 @@
 	    ORDER BY deleted_at DESC, id DESC
 	</select>
 	
+	<select id="selectTrashDetail" resultType="NoteDto">
+	WITH RECURSIVE note_chain AS ( 
+		SELECT id, parent_note_id, deleted_at 
+		FROM notes 
+		WHERE id = #{id} 
+			AND user_id = #{userId} 
+			
+		UNION DISTINCT 
+		
+		SELECT parent.id, parent.parent_note_id, parent.deleted_at 
+		FROM notes parent 
+		JOIN note_chain child ON parent.id = child.parent_note_id 
+		WHERE parent.user_id = #{userId} 
+	) 
+	SELECT id, user_id, parent_note_id, title, content, ai_content, 
+			created_at, updated_at, deleted_at 
+	FROM notes 
+	WHERE id = #{id} 
+		AND user_id = #{userId} 
+		AND EXISTS (
+			SELECT 1 
+			FROM note_chain 
+			WHERE deleted_at IS NOT NULL
+		)
+	</select>
+	
 	<update id="restoreNoteById">
   	 UPDATE notes
     SET deleted_at = NULL
@@ -78,5 +104,11 @@
     WHERE id = #{id}
       AND user_id = #{userId}
       AND deleted_at IS NOT NULL
+	</delete>
+	
+	<delete id="emptyTrash">
+		DELETE FROM notes 
+		WHERE user_id = #{userId} 
+			AND deleted_at IS NOT NULL
 	</delete>
 </mapper>

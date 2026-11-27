@@ -8,6 +8,7 @@ import Layout from "./components/Layout";
 import Settings from "./pages/settings/Settings";
 import TiptapTest from "./components/note/TiptapTest";
 import NoteTrash from "./pages/note/NoteTrash";
+import NoteTrashDetail from "./pages/note/NoteTrashDetail";
 
 function App() {
   return (
@@ -16,15 +17,18 @@ function App() {
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<Login />} />
         <Route path="/join" element={<Join />} />
-        <Route path="/posts" element={<PostList />} />
 
-        <Route path="/mypage" element={<Layout />}>
+        <Route element={<Layout />}>
+          <Route path="/posts" element={<PostList />} />
           {/*자식*/}
-          <Route index element={<NoteList />} />
-          <Route path="write" element={<Navigate to="/mypage" replace />} />
-          <Route path=":noteId" element={<NoteDetail />} />
-          <Route path="settings" element={<Settings />} />
-          <Route path="trash" element={<NoteTrash />} />
+          <Route path="/mypage">
+            <Route index element={<NoteList />} />
+            <Route path="write" element={<Navigate to="/mypage" replace />} />
+            <Route path=":noteId" element={<NoteDetail />} />
+            <Route path="settings" element={<Settings />} />
+            <Route path="trash" element={<NoteTrash />} />
+            <Route path="trash/:noteId" element={<NoteTrashDetail />} />
+          </Route>
         </Route>
         <Route path="/editor-test" element={<TiptapTest />} />
       </Routes>

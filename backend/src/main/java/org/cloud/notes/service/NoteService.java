@@ -24,4 +24,7 @@ public interface NoteService {
     
     boolean permanentlyDeleteNote(Long id, Long userId);
     
+    int emptyTrash(Long userId);
+    
+    NoteDto getTrashDetail(Long userId, Long id);
 }
