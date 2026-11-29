@@ -1,6 +1,14 @@
 package org.cloud.notes.controller;
-
+import java.util.Map;
+import org.cloud.notes.service.ImageStorageService;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.BufferedInputStream;
+import java.io.IOException;
 import java.net.URI;
+import java.net.URLConnection;
+import java.util.UUID;
 import java.security.Principal;
 import java.util.List;
 
@@ -9,6 +17,8 @@ import org.cloud.notes.dto.NoteDto;
 import org.cloud.notes.dto.UserDto;
 import org.cloud.notes.mapper.UserMapper;
 import org.cloud.notes.service.NoteService;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -33,6 +43,7 @@ public class NoteController {
 	
 	private final NoteService noteService;
 	private final UserMapper userMapper;
+	private final ImageStorageService imageStorageService;
 	
 	@GetMapping//노트 목록을 반환
 	public List<NoteDto> list(Principal principal) {
@@ -64,6 +75,44 @@ public class NoteController {
         }
 
         return ResponseEntity.created(URI.create("/api/notes/" + id)).build();
+    }
+
+    //이미지
+    @PostMapping(path = "/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, String> uploadImage(@PathVariable("id") Long id, @RequestParam("image") MultipartFile image, Principal principal) {
+		Long userId = currentUserId(principal);
+
+		if (noteService.selectNoteById(id, userId) == null) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+		}
+		String src = imageStorageService.save(userId, id, image);
+		return Map.of("src", src);
+	}
+
+    @GetMapping("/{id}/images/{imageId}")
+    public ResponseEntity<Resource> readImage(@PathVariable("id") Long id,
+            @PathVariable("imageId") UUID imageId, Principal principal) throws IOException {
+        Long userId = currentUserId(principal);
+        if (noteService.selectNoteById(id, userId) == null && noteService.getTrashDetail(userId, id) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+
+        Resource image = imageStorageService.load(userId, id, imageId);
+        String contentType;
+        try (var input = new BufferedInputStream(image.getInputStream())) {
+            contentType = URLConnection.guessContentTypeFromStream(input);
+        }
+        if (!"image/jpeg".equals(contentType) && !"image/png".equals(contentType)
+                && !"image/gif".equals(contentType)) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        }
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.parseMediaType(contentType))
+                .body(image);
     }
 
     @PatchMapping("/{id}")

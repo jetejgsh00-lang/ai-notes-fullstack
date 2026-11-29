@@ -8,6 +8,7 @@ import {
   fetchNote,
   fetchNotes,
   updateNote,
+  uploadNoteImage,
 } from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import type { NoteBlock } from "../../types/NoteBlock";
@@ -216,6 +217,32 @@ function NoteEditor({
       previous.map((block) => (block.id === nextBlock.id ? nextBlock : block)),
     );
   }
+  const [imageUploadError, setImageUploadError] = useState("");
+
+  async function attachImage(file: File) {
+    setImageUploadError("");
+
+    try {
+      const src = await uploadNoteImage(noteId, file);
+      const imageBlock: NoteBlock = {
+        id: crypto.randomUUID(),
+        type: "IMAGE",
+        src,
+        alt: file.name || "첨부 사진",
+      };
+      commitBlockChange((previous) => [...previous, imageBlock]);
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      setImageUploadError(
+        status === 413
+          ? "10MB 이하의 이미지를 첨부해 주세요."
+          : status === 415
+            ? "JPEG, PNG, GIF 이미지를 첨부해 주세요."
+            : "사진을 업로드하지 못했습니다.",
+      );
+    }
+  }
+
   //블록추가
   function handleInsertBlocks(id: string, replacement: NoteBlock[]) {
     setBlocks((previous) =>
@@ -469,6 +496,31 @@ function NoteEditor({
           aria-label="본문"
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => setComposing(false)}
+          onPaste={(event) => {
+            const image = Array.from(event.clipboardData.files).find((file) =>
+              file.type.startsWith("image/"),
+            );
+            if (!image) return;
+
+            event.preventDefault();
+            void attachImage(image);
+          }}
+          onDragOverCapture={(event) => {
+            if (event.dataTransfer.types.includes("Files")) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
+          onDropCapture={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+
+            event.preventDefault();
+            event.stopPropagation();
+            const image = Array.from(event.dataTransfer.files).find((file) =>
+              file.type.startsWith("image/"),
+            );
+            if (image) void attachImage(image);
+          }}
         >
           <NoteBlockEditor
             blocks={blocks}
@@ -480,6 +532,8 @@ function NoteEditor({
             childNotes={childNotes}
             onUndo={handleUndo}
           />
+          {imageUploadError && <p role="alert">{imageUploadError}</p>}
+
         </div>
         {unlinkedChildNotes.length > 0 && (
           <ul aria-label="하위 페이지">

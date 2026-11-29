@@ -27,6 +27,14 @@ function isNoteBlock(value: unknown): value is NoteBlock {
             Array.isArray(row) && row.every((cell) => typeof cell === "string"),
         )
       );
+      case "IMAGE" :
+      return (
+        "src" in value &&
+        typeof value.src === "string" &&
+        "alt" in value &&
+        typeof value.alt === "string"
+      );
+
     case "PAGE":
       return (
         "pageId" in value &&

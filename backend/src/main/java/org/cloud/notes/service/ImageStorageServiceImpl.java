@@ -1,0 +1,75 @@
+package org.cloud.notes.service;
+
+import java.io.BufferedInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URLConnection;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ImageStorageServiceImpl implements ImageStorageService {
+
+    private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/gif");
+
+    private final Path uploadDirectory;
+
+    public ImageStorageServiceImpl(@Value("${app.note-images.directory:.data/note-images}") String uploadDirectory) {
+        this.uploadDirectory = Path.of(uploadDirectory).toAbsolutePath().normalize();
+    }
+
+    @Override
+    public String save(Long userId, Long noteId, MultipartFile image) {
+        if (image.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "빈 이미지 파일입니다.");
+        }
+
+        String imageId = UUID.randomUUID().toString();
+        Path directory = uploadDirectory.resolve(userId.toString()).resolve(noteId.toString());
+
+        try (var input = new BufferedInputStream(image.getInputStream())) {
+            String imageType = URLConnection.guessContentTypeFromStream(input);
+            if (imageType == null || !IMAGE_TYPES.contains(imageType)) {
+                throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                        "JPEG, PNG, GIF 이미지를 선택해 주세요.");
+            }
+
+            Files.createDirectories(directory);
+            Path temporaryFile = Files.createTempFile(directory, "upload-", ".tmp");
+            try {
+                Files.copy(input, temporaryFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temporaryFile, directory.resolve(imageId));
+            } finally {
+                Files.deleteIfExists(temporaryFile);
+            }
+        } catch (IOException exception) {
+            throw new UncheckedIOException("노트 이미지를 저장하지 못했습니다.", exception);
+        }
+
+        return "/api/notes/" + noteId + "/images/" + imageId;
+    }
+
+    @Override
+    public Resource load(Long userId, Long noteId, UUID imageId) {
+        Path imagePath = uploadDirectory
+                .resolve(userId.toString())
+                .resolve(noteId.toString())
+                .resolve(imageId.toString());
+
+        if (!Files.isRegularFile(imagePath)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+
+        return new FileSystemResource(imagePath);
+    }
+}

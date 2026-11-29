@@ -3,6 +3,9 @@ import { Link } from "react-router-dom";
 import type { Note } from "../../types/Note";
 import type { NoteBlock, SlashMenuOption } from "../../types/NoteBlock";
 import type { KeyboardEvent, PointerEvent } from "react"; //마우스 선택 훅
+//KeyboardEvent 브라우저에서 키를 누르는 이벤트
+//PointerEvent 마우스, 터치, 팬입력 이벤트
+
 
 // 부모에서 블록 목록과 변경 함수를 받는다.
 interface NoteEditorProps {
@@ -424,6 +427,8 @@ export default function NoteEditor({
                 {childNotes.find((child) => child.id === block.pageId)?.title ??
                   `페이지 ${block.pageId}`}
               </Link>
+            ) : block.type === "IMAGE" ? (
+              <img src={block.src} alt={block.alt} style={{display: "block", maxWidth: "100%", maxHeight: 400}} />
             ) : (
               <textarea
                 aria-label="본문"

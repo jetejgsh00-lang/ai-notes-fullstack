@@ -44,6 +44,19 @@ async function noteCsrfHeaders(): Promise<Record<string, string>> {
   );
   return { [data.headerName]: data.token };
 }
+//사진을 서버로 보냄
+export async function uploadNoteImage(
+  noteId: string,
+  image: File,
+) : Promise<string> {
+  const formData = new FormData();
+  formData.append("image", image);
+
+  const {data} = await api.post<{src:string}>(
+    `/notes/${noteId}/images`, formData , {headers: await noteCsrfHeaders()},
+  );
+  return data.src;
+}
 
 export async function updateNote(
   noteId: string,

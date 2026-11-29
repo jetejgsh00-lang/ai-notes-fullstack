@@ -226,7 +226,9 @@ export default function NoteList() {
       (block) => {
         if (block.type === "TABLE") return block.cells.flat();
         if (block.type === "PAGE") return [];
+        if (block.type === "IMAGE") return [];
         return [block.text];
+
       },
     );
 

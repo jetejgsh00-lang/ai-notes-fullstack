@@ -39,6 +39,11 @@ export default function ReadOnlyNoteBody({
                 </tbody>
               </table>
             );
+            case "IMAGE":
+            return (
+              <img key={block.id} src={block.id} alt={block.alt} style={{display:"block", maxWidth:"100%", maxHeight:400}} />
+            )
+
           case "PAGE":
             return (
               <p key={block.id}>
