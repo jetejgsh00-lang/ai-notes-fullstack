@@ -1,11 +1,69 @@
 import api from "./axios";
 
+//공용 게시판
 export interface Post {
   id: number;
   title: string;
+  userId: number;
+  content: string;
+  contentBlocks?: string | null;
 }
-
+//게시글 목록
 export async function fetchPost(signal?: AbortSignal): Promise<Post[]> {
   const response = await api.get<Post[]>("/posts", { signal });
   return response.data;
+}
+//게시글 한건을 조회
+export async function fetchPostDetail(
+  postId: string,
+  signal?: AbortSignal,
+): Promise<Post> {
+  const { data } = await api.get<Post>(`/posts/${postId}`, { signal });
+  return data;
+}
+
+export async function createPost(
+  title: string,
+  content: string,
+  contentBlocks?: string,
+): Promise<void> {
+  const { data: csrf } = await api.get<{
+    headerName: string;
+    token: string;
+  }>("/users/csrf"); //응답데이터를 꺼내 씀csrf
+
+  await api.post(
+    "/posts",
+    { title, content, contentBlocks },
+    { headers: { [csrf.headerName]: csrf.token } },
+  ); //해더에서 토큰을 담아서 글등록요청
+}
+
+//삭제함수
+export async function deletePost(postId: number): Promise<void> {
+  const { data: csrf } = await api.get<{ headerName: string; token: string }>(
+    "/users/csrf",
+  );
+
+  await api.delete(`/posts/${postId}`, {
+    headers: { [csrf.headerName]: csrf.token },
+  });
+}
+
+//게시글 수정
+export async function updatePost(
+  postId: number,
+  title: string,
+  content: string,
+  contentBlocks?: string,
+): Promise<void> {
+  const { data: csrf } = await api.get<{ headerName: string; token: string }>(
+    "/users/csrf",
+  );
+
+  await api.put(
+    `/posts/${postId}`,
+    { title, content, contentBlocks },
+    { headers: { [csrf.headerName]: csrf.token } },
+  ); //본문에 넘김
 }

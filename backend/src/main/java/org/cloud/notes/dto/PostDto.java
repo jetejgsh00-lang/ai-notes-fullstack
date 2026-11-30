@@ -9,10 +9,11 @@ import lombok.Setter;
 @Setter
 public class PostDto {
 
-		private Long id;
-	    private Long userId;
-	    private String title;
-	    private String content;
-	    private LocalDateTime createdAt;
-	    private LocalDateTime updatedAt;
+        private Long id;
+        private Long userId;
+        private String title;
+        private String content;
+        private LocalDateTime createdAt;
+        private LocalDateTime updatedAt;
+        private String contentBlocks;
 }

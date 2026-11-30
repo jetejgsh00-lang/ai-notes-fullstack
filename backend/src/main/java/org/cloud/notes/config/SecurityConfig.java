@@ -43,6 +43,7 @@ public class SecurityConfig {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, "/api/users/csrf").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/{id}").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/posts/{id}/images/{imageId}").permitAll()//이미지 조회공개
                 .requestMatchers(HttpMethod.POST, "/api/users/join", "/api/users/login").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(exceptions -> exceptions

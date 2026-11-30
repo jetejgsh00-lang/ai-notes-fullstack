@@ -9,6 +9,8 @@ import Settings from "./pages/settings/Settings";
 import TiptapTest from "./components/note/TiptapTest";
 import NoteTrash from "./pages/note/NoteTrash";
 import NoteTrashDetail from "./pages/note/NoteTrashDetail";
+import PostWrite from "./pages/post/PostWrite";
+import PostDetail from "./pages/post/PostDetail";
 
 function App() {
   return (
@@ -20,6 +22,8 @@ function App() {
 
         <Route element={<Layout />}>
           <Route path="/posts" element={<PostList />} />
+          <Route path="/posts/write" element={<PostWrite />} />
+          <Route path="/posts/:postId" element={<PostDetail />} />
           {/*자식*/}
           <Route path="/mypage">
             <Route index element={<NoteList />} />

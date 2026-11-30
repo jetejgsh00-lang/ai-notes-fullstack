@@ -56,6 +56,9 @@ export default function Layout() {
             <li>
               <NavLink to="/mypage/trash">휴지통</NavLink>
             </li>
+            <li>
+              <NavLink to="/login">로그인 화면</NavLink>
+            </li>
           </ul>
         </nav>
       </aside>

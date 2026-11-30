@@ -76,3 +76,59 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+.post-detail {
+  max-width: 760px;
+  color: var(--text-h);
+  overflow-wrap: anywhere;
+}
+
+.post-blocks > div {
+  display: grid;
+  gap: 0.85rem;
+  overflow-x: auto;
+}
+
+.post-blocks :is(h3, h4, h5) {
+  margin: 0.4rem 0 0;
+}
+
+.post-blocks table {
+  justify-self: start;
+  border-collapse: collapse;
+}
+
+.post-blocks td {
+  min-width: 3rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border);
+}
+
+.post-blocks tr:nth-child(even) {
+  background: var(--social-bg);
+}
+
+.post-blocks img {
+  height: auto;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+.post-edit-form {
+  display: grid;
+  gap: 0.65rem;
+  margin-block: 0.75rem;
+}
+
+.post-edit-form button {
+  justify-self: start;
+}
+
+.post-edit-form :is(input, textarea) {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}

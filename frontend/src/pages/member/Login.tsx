@@ -1,13 +1,14 @@
 import { isAxiosError } from "axios";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { getCurrentMember, login } from "../../api/memberApi";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { getCurrentMember, login, logout } from "../../api/memberApi";
 import type { Member } from "../../api/memberApi";
 import "../../App.css";
 
 function Login() {
   const { state } = useLocation();
+  const navigate = useNavigate();
   const [member, setMember] = useState<Member | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -60,6 +61,22 @@ function Login() {
     }
   }
 
+  async function handleLogout() {
+    if (submitting) return;
+
+    setSubmitting(true);
+    setError("");
+
+    try {
+      await logout();
+      setMember(null);
+    } catch {
+      setError("로그아웃하지 못했습니다. 다시 시도해 주세요.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <main className="login-screen">
       <section className="login-card" aria-labelledby="login-heading">
@@ -100,9 +117,18 @@ function Login() {
             </button>
           </form>
         )}
+        {member && error && <p className="login-error" role="alert">{error}</p>}
         {!checkingSession && (
           <nav className="login-links" aria-label="로그인 화면 메뉴">
-            {!member && <Link to="/join">회원가입</Link>}
+            {member ? (
+              <button type="button" disabled={submitting} onClick={handleLogout}>
+                {submitting ? "로그아웃 중…" : "로그아웃"}
+              </button>
+            ) : (
+              <button type="button" onClick={() => navigate("/join")}>
+                회원가입
+              </button>
+            )}
             <Link to="/posts">게시글 목록</Link>
           </nav>
         )}

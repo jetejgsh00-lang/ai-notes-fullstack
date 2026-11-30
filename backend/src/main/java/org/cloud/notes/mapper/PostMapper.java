@@ -16,4 +16,9 @@ public interface PostMapper {
     int updatePost(PostDto post);
 
     int deletePostById(@Param("id") Long id, @Param("userId") Long userId);
+    //저장블록
+    int updatePostContentBlocks(PostDto post);
+
+
+
 }

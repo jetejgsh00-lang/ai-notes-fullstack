@@ -39,3 +39,7 @@ export async function login(loginId: string, password: string): Promise<void> {
     },
   });
 }
+
+export async function logout(): Promise<void> {
+  await api.post("/users/logout", undefined, { headers: await csrfHeaders() });
+}

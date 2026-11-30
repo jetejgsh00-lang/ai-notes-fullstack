@@ -6,12 +6,11 @@ import type { KeyboardEvent, PointerEvent } from "react"; //마우스 선택 훅
 //KeyboardEvent 브라우저에서 키를 누르는 이벤트
 //PointerEvent 마우스, 터치, 팬입력 이벤트
 
-
 // 부모에서 블록 목록과 변경 함수를 받는다.
 interface NoteEditorProps {
   childNotes: Note[];
   blocks: NoteBlock[];
-  onUndo: () => void;
+  onUndo?: () => void;
   onBlockChange: (nextBlock: NoteBlock) => void;
   onInsertBlocks: (id: string, replacement: NoteBlock[]) => void;
   onCreateSubpage?: (sourceBlockId: string) => void;
@@ -197,7 +196,7 @@ export default function NoteEditor({
       //
     ) {
       event.preventDefault();
-      if (!event.repeat) onUndo();
+      if (!event.repeat) onUndo?.(); //?는 실행 취소 함수를 선택사항으로 함
       return;
     }
 
@@ -218,6 +217,7 @@ export default function NoteEditor({
       setSelectedBlockIds([]);
     }
   }
+  //내 노트 자료를 게시판에가져옴
 
   return (
     <div
@@ -428,7 +428,11 @@ export default function NoteEditor({
                   `페이지 ${block.pageId}`}
               </Link>
             ) : block.type === "IMAGE" ? (
-              <img src={block.src} alt={block.alt} style={{display: "block", maxWidth: "100%", maxHeight: 400}} />
+              <img
+                src={block.src}
+                alt={block.alt}
+                style={{ display: "block", maxWidth: "100%", maxHeight: 400 }}
+              />
             ) : (
               <textarea
                 aria-label="본문"

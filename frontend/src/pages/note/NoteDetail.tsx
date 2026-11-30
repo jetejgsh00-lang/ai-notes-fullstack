@@ -115,7 +115,6 @@ export default function NoteDetail() {
           />
 
           {childNotesError && <p role="alert">{childNotesError}</p>}
-
         </>
       ) : current.status === 401 ? (
         <p>
@@ -457,6 +456,28 @@ function NoteEditor({
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
   }, [dirty, saving]);
 
+  //
+  function handleShareToBoard() {
+    const sharedBlocks = blocks.filter((block) => block.type !== "PAGE");
+
+    const content = sharedBlocks
+      .flatMap((block) => {
+        switch (block.type) {
+          case "TEXT":
+          case "HEADING":
+            return [block.text];
+          case "TABLE":
+            return [block.cells.map((row) => row.join(" | ")).join("\n")];
+          default:
+            return [];
+        }
+      })
+      .filter((text) => text.trim())
+      .join("\n\n");
+    navigate("/posts/write", {
+      state: { title: title.trim() || "제목 없음", content, sharedBlocks },
+    });
+  }
   return (
     <>
       {creating && <p role="status">하위 페이지를 만드는 중…</p>}
@@ -533,7 +554,6 @@ function NoteEditor({
             onUndo={handleUndo}
           />
           {imageUploadError && <p role="alert">{imageUploadError}</p>}
-
         </div>
         {unlinkedChildNotes.length > 0 && (
           <ul aria-label="하위 페이지">
@@ -567,6 +587,9 @@ function NoteEditor({
       >
         내 자료 목록
       </Link>
+      <button type="button" onClick={handleShareToBoard}>
+        게시판에 올리기
+      </button>
     </>
   );
 }

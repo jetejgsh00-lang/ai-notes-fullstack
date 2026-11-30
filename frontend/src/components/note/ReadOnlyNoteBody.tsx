@@ -41,7 +41,7 @@ export default function ReadOnlyNoteBody({
             );
             case "IMAGE":
             return (
-              <img key={block.id} src={block.id} alt={block.alt} style={{display:"block", maxWidth:"100%", maxHeight:400}} />
+              <img key={block.id} src={block.src} alt={block.alt} style={{display:"block", maxWidth:"100%", maxHeight:400}} />
             )
 
           case "PAGE":

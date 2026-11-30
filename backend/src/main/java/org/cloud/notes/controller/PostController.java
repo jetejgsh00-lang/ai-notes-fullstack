@@ -1,14 +1,21 @@
 package org.cloud.notes.controller;
 
+import java.io.BufferedInputStream;
+import java.io.IOException;
 import java.net.URI;
+import java.net.URLConnection;
 import java.security.Principal;
 import java.util.List;
+import java.util.UUID;
 
 import org.cloud.notes.dto.PostDto;
 import org.cloud.notes.dto.UserDto;
 import org.cloud.notes.mapper.UserMapper;
+import org.cloud.notes.service.ImageStorageService;
 import org.cloud.notes.service.PostService;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +39,7 @@ public class PostController {
 
     private final PostService postService;
     private final UserMapper userMapper;
+    private final ImageStorageService imageStorageService;
 
     @GetMapping
     public List<PostDto> list() {
@@ -39,25 +47,51 @@ public class PostController {
     }
 
     @GetMapping("/{id}")
-    public PostDto detail(@PathVariable("id") Long id) {
+    public ResponseEntity<PostDto> detail(@PathVariable("id") Long id) {
         PostDto post = postService.selectPostById(id);
-        if (post == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
-        return post;
+        return post == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(post);
     }
+
+    @GetMapping("/{id}/images/{imageId}")
+    public ResponseEntity<Resource> readPostImage(@PathVariable("id") Long id, @PathVariable("imageId") UUID imageId) throws IOException {
+        if (postService.selectPostById(id) == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Resource image;
+        try {
+            image = imageStorageService.loadPostImage(id, imageId);
+        } catch (ResponseStatusException e) {
+            if (e.getStatusCode().equals(HttpStatus.NOT_FOUND)) {
+                return ResponseEntity.notFound().build();
+            }
+            throw e;
+        }
+
+        try (var input = new BufferedInputStream(image.getInputStream())){
+            String type = URLConnection.guessContentTypeFromStream(input);
+            if (!"image/jpeg".equals(type) && !"image/png".equals(type) && !"image/gif".equals(type)) {
+                return ResponseEntity.notFound().build();
+            }
+
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(type))
+                    .body(image);
+        }
+    }
+
 
     @PostMapping
     public ResponseEntity<Void> create(@Valid @RequestBody PostWriteRequest request,
             Principal principal) {
-        Long id = postService.createPost(currentUserId(principal), request.title(), request.content());
+        Long id = postService.createPost(currentUserId(principal), request.title(), request.content(), request.contentBlocks());
         return ResponseEntity.created(URI.create("/api/posts/" + id)).build();
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<Void> update(@PathVariable("id") Long id,
             @Valid @RequestBody PostWriteRequest request, Principal principal) {
-        if (!postService.updatePost(id, currentUserId(principal), request.title(), request.content())) {
+        if (!postService.updatePost(id, currentUserId(principal), request.title(), request.content(), request.contentBlocks())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return ResponseEntity.noContent().build();
@@ -81,6 +115,7 @@ public class PostController {
 
     public record PostWriteRequest(
             @NotBlank @Size(max = 200) String title,
-            @NotBlank String content
+            @NotBlank String content,
+            String contentBlocks
     ) {}
 }

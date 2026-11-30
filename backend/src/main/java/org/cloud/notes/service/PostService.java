@@ -10,9 +10,9 @@ public interface PostService {
 
     PostDto selectPostById(Long id);
 
-    Long createPost(Long userId, String title, String content);
+    Long createPost(Long userId, String title, String content, String contentBlocks);
 
-    boolean updatePost(Long id, Long userId, String title, String content);
+    boolean updatePost(Long id, Long userId, String title, String content, String contentBlocks);
 
     boolean deletePost(Long id, Long userId);
 }

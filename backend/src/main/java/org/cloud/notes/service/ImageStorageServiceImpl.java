@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+
 @Service
 public class ImageStorageServiceImpl implements ImageStorageService {
 
@@ -71,5 +72,58 @@ public class ImageStorageServiceImpl implements ImageStorageService {
         }
 
         return new FileSystemResource(imagePath);
+    }
+
+    @Override//load로 본문을 읽고 이미지를 복사
+    public String copyToPost(Long userId, Long noteId, UUID imageId, Long postId) {
+        Resource source = load(userId, noteId, imageId);
+        UUID postImageId = UUID.randomUUID();
+
+        Path directory = uploadDirectory.resolveSibling("post-images")
+                .resolve(postId.toString());
+        Path destination = directory.resolve(postImageId.toString());
+
+        try (var input = source.getInputStream()) {
+            Files.createDirectories(directory);
+            Files.copy(input,destination);
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "게시글용 이미지를 복사하지 못했습니다.", e);
+        }
+        return "/api/posts/" + postId + "/images/" + postImageId;
+    }
+
+    @Override
+    public Resource loadPostImage(Long postId, UUID imageId) {
+        Path imagePath = uploadDirectory.resolveSibling("post-images")
+                .resolve(postId.toString())
+                .resolve(imageId.toString());
+
+        if (!Files.isRegularFile(imagePath)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+
+        return new FileSystemResource(imagePath);
+    }
+
+    @Override
+    public void deletePostImages(Long postId) {
+        Path directory = uploadDirectory.resolveSibling("post-images").resolve(postId.toString());
+
+        if (!Files.isDirectory(directory)) {
+            return;
+        }
+
+        try {
+            try (var files = Files.newDirectoryStream(directory)) {
+                for (Path file : files) {
+                    Files.deleteIfExists(file);
+                }
+            }
+
+            Files.deleteIfExists(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException("게시글 이미지를 정리하지못했습니다.", e);
+        }
+
     }
 }

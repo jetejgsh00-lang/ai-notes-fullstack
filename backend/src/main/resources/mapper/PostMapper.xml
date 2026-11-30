@@ -12,20 +12,29 @@
     </select>
 
     <select id="selectPostById" resultType="PostDto">
-        SELECT id, user_id, title, content, created_at, updated_at
+        SELECT id, user_id, title, content, content_blocks AS contentBlocks, created_at, updated_at
         FROM posts
         WHERE id = #{id}
     </select>
 
     <insert id="insertPost" parameterType="PostDto"
             useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-        INSERT INTO posts (user_id, title, content)
-        VALUES (#{userId}, #{title}, #{content})
+        INSERT INTO posts (user_id, title, content, content_blocks)
+        VALUES (#{userId}, #{title}, #{content}, #{contentBlocks,jdbcType=VARCHAR})
     </insert>
 
     <update id="updatePost" parameterType="PostDto">
         UPDATE posts
         SET title = #{title}, content = #{content}
+        <if test="contentBlocks != null">
+            , content_blocks = #{contentBlocks,jdbcType=VARCHAR}
+        </if>
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <update id="updatePostContentBlocks" parameterType="PostDto">
+        UPDATE posts
+        SET content_blocks = #{contentBlocks,jdbcType=VARCHAR}
         WHERE id = #{id} AND user_id = #{userId}
     </update>
 
