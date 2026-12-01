@@ -67,6 +67,7 @@ export default function NoteEditor({
     height: number;
   } | null>(null);
 
+  // 편집기 바깥에서 시작한 드래그도 노트 블록 선택에 사용한다.
   useEffect(() => {
     let start: { x: number; y: number; pointerId: number } | null = null;
 
@@ -228,6 +229,7 @@ export default function NoteEditor({
     }
   }
 
+  // 블록 좌우 가장자리는 나란히 배치하고, 가운데는 위아래로 배치한다.
   function getDropPosition(event: DragEvent<HTMLDivElement>): BlockDropPosition {
     const rect = event.currentTarget.getBoundingClientRect();
     if (onMoveBlockBeside) {
@@ -277,6 +279,7 @@ export default function NoteEditor({
             // 현재 블록에 메뉴를 표시할지 확인한다.
             const menu = slashMenu?.blockId === block.id ? slashMenu : null;
             const selectedByBox = selectedBlockIds.includes(block.id);
+            // 박스로 선택한 코드 블록도 몸통에서 이동할 수 있다.
             const selectedForMove = selectedBlockId === block.id ||
               (block.type === "CODE" && selectedByBox);
             return (

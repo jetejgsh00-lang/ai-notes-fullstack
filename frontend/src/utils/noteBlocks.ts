@@ -79,6 +79,7 @@ export function readNoteBlocks(content: string, noteId: string): NoteBlock[] {
 
 export type BlockDropPosition = "before" | "after" | "left" | "right";
 
+// 같은 rowId를 가진 연속된 블록 두 개를 한 줄로 묶는다.
 export function groupNoteRows(blocks: NoteBlock[]): NoteBlock[][] {
   const rows: NoteBlock[][] = [];
   for (const block of blocks) {
@@ -131,6 +132,7 @@ export function moveNoteBlock(
         );
       }
 
+      // 같은 줄에서 블록을 빼면 남은 블록도 독립된 줄로 되돌린다.
       const targetBlocks = row === sourceRow ? remaining.map(detachBlock) : remaining;
       const moved = detachBlock(dragged);
       return position === "before" ? [moved, ...targetBlocks] : [...targetBlocks, moved];

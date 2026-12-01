@@ -38,6 +38,7 @@ export default function Settings() {
 
     try {
       await saveSettings(theme, settings.shortcuts);
+      // 이미지 크기는 현재 브라우저에 저장한다.
       localStorage.setItem("ai-notes-image-size", imageSize);
       document.documentElement.dataset.theme = theme;
       setMessage("설정을 저장했습니다.");
