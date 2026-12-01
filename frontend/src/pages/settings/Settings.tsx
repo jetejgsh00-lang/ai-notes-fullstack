@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 export default function Settings() {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [theme, setTheme] = useState<UserSettings["theme"]>("light");
+  const [imageSize, setImageSize] = useState<"small" | "wide">(() =>
+  localStorage.getItem("ai-notes-image-size") === "wide" ? "wide" : "small");//사용자 설정에서 이미지 크기 가져오기
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -36,6 +38,7 @@ export default function Settings() {
 
     try {
       await saveSettings(theme, settings.shortcuts);
+      localStorage.setItem("ai-notes-image-size", imageSize);
       document.documentElement.dataset.theme = theme;
       setMessage("설정을 저장했습니다.");
     } catch {
@@ -48,6 +51,15 @@ export default function Settings() {
   return (
     <main>
       <h1>환경설정</h1>
+      <section aria-labelledby="editor-help">
+        <h2 id="editor-help">편집기 사용법</h2>
+        <ul>
+          <li><kbd>Ctrl</kbd> + <kbd>V</kbd>로 복사한 사진을 본문에 붙여넣기</li>
+          <li>빈 줄에서 <kbd>/</kbd>를 입력해 블록 메뉴 열기</li>
+          <li>바탕화면의 사진을 노트 본문으로 끌어다 놓기</li>
+        </ul>
+
+      </section>
 
       {settings ? (
         <>
@@ -64,6 +76,24 @@ export default function Settings() {
             <option value="light">밝은 화면</option>
             <option value="dark">어두운 화면</option>
           </select>
+
+          <div>
+            <label htmlFor="image-size">노트 이미지 크기</label>
+            <select
+              name="image-size"
+              id="image-size"
+              value={imageSize}
+              disabled={saving}
+              onChange={(event) => {
+                setImageSize(event.target.value === "wide" ? "wide" : "small");
+                setMessage("");
+              }}
+            >
+              <option value="small">작은 이미지</option>
+              <option value="wide">넓은 이미지</option>
+            </select>
+          </div>
+
 
           <button type="button" onClick={handleSave} disabled={saving}>
             {saving ? "저장 중..." : "저장"}

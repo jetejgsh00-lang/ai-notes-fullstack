@@ -13,7 +13,8 @@ import {
 import type { Note } from "../../types/Note";
 import type { NoteBlock } from "../../types/NoteBlock";
 import NoteBlockEditor from "../../components/note/NoteEditor";
-import { ensureTextBlock, readNoteBlocks } from "../../utils/noteBlocks";
+import { ensureTextBlock, moveNoteBlock, readNoteBlocks } from "../../utils/noteBlocks";
+import type { BlockDropPosition } from "../../utils/noteBlocks";
 
 type DetailResult =
   | { noteId: string; note: Note }
@@ -275,26 +276,9 @@ function NoteEditor({
     });
   }
 
-  //블록자유이동
-  function handleMoveBlock(
-    draggedId: string, //옮길 블록 id
-    targetId: string, //놓을 위치 기준
-    position: "before" | "after", //위 아레
-  ) {
-    if (draggedId === targetId) return;
-
-    commitBlockChange((previous) => {
-      const draggedBlock = previous.find((block) => block.id === draggedId);
-      if (!draggedBlock) return previous;
-
-      const remaining = previous.filter((block) => block.id !== draggedId);
-      const targetIndex = remaining.findIndex((block) => block.id === targetId);
-      if (targetIndex === -1) return previous;
-
-      const insertIndex = position === "before" ? targetIndex : targetIndex + 1;
-      remaining.splice(insertIndex, 0, draggedBlock);
-      return remaining;
-    });
+  function handleMoveBlock(draggedId: string, targetId: string, position: BlockDropPosition) {
+    const rowId = crypto.randomUUID();
+    commitBlockChange((previous) => moveNoteBlock(previous, draggedId, targetId, position, rowId));
   }
 
   //서브페이지 추가 블록
@@ -550,6 +534,7 @@ function NoteEditor({
             onDeleteBlocks={handleDeleteBlocks}
             onCreateSubpage={handleCreateSubpage}
             onMoveBlock={handleMoveBlock}
+            onMoveBlockBeside={handleMoveBlock}
             childNotes={childNotes}
             onUndo={handleUndo}
           />

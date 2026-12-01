@@ -5,6 +5,7 @@ function isNoteBlock(value: unknown): value is NoteBlock {
   if (typeof value !== "object" || value == null) return false;
   if (!("id" in value) || typeof value.id !== "string") return false;
   if (!("type" in value)) return false;
+  if ("rowId" in value && typeof value.rowId !== "string") return false;
 
   switch (value.type) {
     case "TEXT":
@@ -27,7 +28,14 @@ function isNoteBlock(value: unknown): value is NoteBlock {
             Array.isArray(row) && row.every((cell) => typeof cell === "string"),
         )
       );
-      case "IMAGE" :
+    case "CODE":
+      return (
+        "text" in value &&
+        typeof value.text === "string" &&
+        "language" in value &&
+        typeof value.language === "string"
+      );
+    case "IMAGE":
       return (
         "src" in value &&
         typeof value.src === "string" &&
@@ -67,4 +75,66 @@ export function readNoteBlocks(content: string, noteId: string): NoteBlock[] {
     //일반 텍스트로 저장한 노트는 JSON으로 못읽어서 밑에서 처리
   }
   return [{ id: `${noteId}-body`, type: "TEXT", text: content }];
+}
+
+export type BlockDropPosition = "before" | "after" | "left" | "right";
+
+export function groupNoteRows(blocks: NoteBlock[]): NoteBlock[][] {
+  const rows: NoteBlock[][] = [];
+  for (const block of blocks) {
+    const row = rows.at(-1);
+    const first = row?.[0];
+    if (
+      row?.length === 1 &&
+      first?.rowId &&
+      first.rowId === block.rowId
+    ) {
+      row.push(block);
+    } else {
+      rows.push([block]);
+    }
+  }
+  return rows;
+}
+
+function detachBlock(block: NoteBlock): NoteBlock {
+  return block.rowId === undefined ? block : { ...block, rowId: undefined };
+}
+
+export function moveNoteBlock(
+  blocks: NoteBlock[],
+  draggedId: string,
+  targetId: string,
+  position: BlockDropPosition,
+  newRowId: string,
+): NoteBlock[] {
+  if (draggedId === targetId) return blocks;
+
+  const rows = groupNoteRows(blocks);
+  const sourceRow = rows.find((row) => row.some((block) => block.id === draggedId));
+  const targetRow = rows.find((row) => row.some((block) => block.id === targetId));
+  const dragged = sourceRow?.find((block) => block.id === draggedId);
+  const target = targetRow?.find((block) => block.id === targetId);
+  if (!sourceRow || !targetRow || !dragged || !target) return blocks;
+
+  const beside = position === "left" || position === "right";
+
+  return rows.flatMap((row) => {
+    const remaining = row.filter((block) => block.id !== draggedId);
+    if (row === targetRow) {
+      if (beside) {
+        const moved = { ...dragged, rowId: newRowId };
+        const anchor = { ...target, rowId: newRowId };
+        const pair = position === "left" ? [moved, anchor] : [anchor, moved];
+        return remaining.flatMap((block) =>
+          block.id === targetId ? pair : [detachBlock(block)],
+        );
+      }
+
+      const targetBlocks = row === sourceRow ? remaining.map(detachBlock) : remaining;
+      const moved = detachBlock(dragged);
+      return position === "before" ? [moved, ...targetBlocks] : [...targetBlocks, moved];
+    }
+    return row === sourceRow ? remaining.map(detachBlock) : remaining;
+  });
 }
