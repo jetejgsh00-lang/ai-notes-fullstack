@@ -39,7 +39,8 @@ export default function PostWrite() {
           block.type === "TEXT" ||
           block.type === "HEADING" ||
           block.type === "TABLE" ||
-          block.type === "IMAGE",
+          block.type === "IMAGE" ||
+          block.type === "CODE",
       );
       await createPost(
         title.trim(),

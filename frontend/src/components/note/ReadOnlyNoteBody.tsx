@@ -74,6 +74,22 @@ export default function ReadOnlyNoteBody({
               <img key={block.id} src={block.src} alt={block.alt} style={{display:"block", maxWidth:"100%", maxHeight:400}} />
             )
 
+          case "CODE":
+            // 코드의 줄바꿈과 들여쓰기를 그대로 표시한다.
+            return (
+              <pre
+                key={block.id}
+                style={{
+                  padding: 16,
+                  borderRadius: 8,
+                  background: "var(--code-bg, #f5f5f5)",
+                  overflowX: "auto",
+                  fontFamily: "var(--note-code-font, monospace)",
+                }}
+              >
+                <code>{block.text}</code>
+              </pre>
+            );
           case "PAGE":
             return (
               <p key={block.id}>

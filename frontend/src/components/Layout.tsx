@@ -1,10 +1,59 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { NavLink, Outlet } from "react-router-dom";
 import type { Note } from "../types/Note";
 
 import { fetchSettings } from "../api/settingsApi";
 import { fetchFavoriteNotes, fetchNotes } from "../api/noteApi";
 import "./Layout.css";
+function SidebarNoteLink({ id, title, favorite = false }: { id: number; title: string; favorite?: boolean }) {
+  const label = title.trim() || "제목 없음";
+  const [preview, setPreview] = useState<{ left: number; top: number; width: number }>();
+
+  function showFullTitle(link: HTMLAnchorElement) {
+    if (link.scrollWidth <= link.clientWidth) return;
+    const rect = link.getBoundingClientRect();
+    const width = Math.min(320, window.innerWidth - 24);
+    setPreview({
+      left: Math.min(rect.right + 8, window.innerWidth - width - 12),
+      top: Math.max(64, Math.min(rect.top + rect.height / 2, window.innerHeight - 64)),
+      width,
+    });
+  }
+
+  useEffect(() => {
+    if (!preview) return;
+    const hide = () => setPreview(undefined);
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    return () => {
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+    };
+  }, [preview]);
+
+  return (
+    <>
+      <NavLink
+        to={`/mypage/${id}`}
+        end
+        onMouseEnter={(event) => showFullTitle(event.currentTarget)}
+        onMouseLeave={() => setPreview(undefined)}
+        onFocus={(event) => showFullTitle(event.currentTarget)}
+        onBlur={() => setPreview(undefined)}
+        onClick={() => setPreview(undefined)}
+      >
+        {favorite && <span className="sidebar-favorite-star" aria-hidden="true">★</span>}
+        {label}
+      </NavLink>
+      {preview && createPortal(
+        <span aria-hidden="true" className="sidebar-note-title-preview" style={preview}>{label}</span>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 //NavLink: 경로 이동 (useNavigate는 작업이 끝나고 이동하는 데에 더 잘맞음)
 //Outlet: 현제 주소에 맞는 자식화면을 공통 메뉴 옆에 보여줌
 export default function Layout() {
@@ -99,10 +148,11 @@ export default function Layout() {
                     <ul aria-label="즐겨찾기 자료">
                       {favoriteNotes.map((note) => (
                         <li key={note.id}>
-                          <NavLink to={`/mypage/${note.id}`} end>
-                            <span className="sidebar-favorite-star" aria-hidden="true">★</span>
-                            {(sidebarNotes.find((item) => item.id === note.id)?.title ?? note.title).trim() || "제목 없음"}
-                          </NavLink>
+                          <SidebarNoteLink
+                            id={note.id}
+                            title={sidebarNotes.find((item) => item.id === note.id)?.title ?? note.title}
+                            favorite
+                          />
                         </li>
                       ))}
                     </ul>
@@ -114,9 +164,7 @@ export default function Layout() {
                     <ul aria-label="일반 자료">
                       {regularNotes.map((note) => (
                         <li key={note.id}>
-                          <NavLink to={`/mypage/${note.id}`} end>
-                            {note.title.trim() || "제목 없음"}
-                          </NavLink>
+                          <SidebarNoteLink id={note.id} title={note.title} />
                         </li>
                       ))}
                     </ul>

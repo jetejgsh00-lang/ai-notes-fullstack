@@ -191,6 +191,8 @@ public class PostServiceImpl implements PostService {
                         && level.canConvertToInt()
                         && level.asInt() >= 1 && level.asInt() <= 5;
                 }
+                // 게시글 등록과 수정에서 코드 블록의 형식을 확인한다.
+                case "CODE" -> block.path("text").isTextual() && block.path("language").isTextual();
                 case "TABLE" -> isValidTableCells(block.path("cells"));
                 case "IMAGE" -> block.path("src").isTextual() && block.path("alt").isTextual();
 

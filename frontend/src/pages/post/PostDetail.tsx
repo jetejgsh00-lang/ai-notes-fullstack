@@ -164,6 +164,7 @@ export default function PostDetail() {
               switch (block.type) {
                 case "TEXT":
                 case "HEADING":
+                case "CODE":
                   return [block.text];
                 case "TABLE":
                   return block.cells.map((row) => row.join(" | "));
@@ -330,7 +331,6 @@ export default function PostDetail() {
                   {draft.blocks !== null ? (
                     <NoteEditor
                       blocks={draft.blocks}
-                      childNotes={[]}
                       onBlockChange={handleBlockChange}
                       onInsertBlocks={handleInsertBlocks}
                       onDeleteBlocks={handleDeleteBlocks}

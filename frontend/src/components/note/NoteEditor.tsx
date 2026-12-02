@@ -18,13 +18,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import type { Note } from "../../types/Note";
-import { groupNoteRows, type BlockDropPosition } from "../../utils/noteBlocks";
+import { groupNoteRows, noteHasBodyContent, readCopiedNoteBlocks, type BlockDropPosition } from "../../utils/noteBlocks";
 import type {
   NoteBlock,
   NoteTextFormat,
   SlashMenuOption,
 } from "../../types/NoteBlock";
-import type { DragEvent, KeyboardEvent } from "react";
+import type { ClipboardEvent, DragEvent, KeyboardEvent } from "react";
 
 //KeyboardEvent 브라우저에서 키를 누르는 이벤트
 
@@ -35,9 +35,14 @@ interface NoteEditorProps {
     targetId: string,
     position: "left" | "right",
   ) => void;
-  childNotes: Note[];
+  pageNotes?: Note[];
   blocks: NoteBlock[];
   onUndo?: () => void;
+  onPasteBlocks?: (
+    blocks: NoteBlock[],
+    targetId?: string,
+    range?: { start: number; end: number },
+  ) => void;
   onBlockChange: (nextBlock: NoteBlock) => void;
   onInsertBlocks: (id: string, replacement: NoteBlock[]) => void;
   onCreateSubpage?: (sourceBlockId: string) => void;
@@ -59,7 +64,8 @@ export default function NoteEditor({
   onMoveBlock,
   onMoveBlockBeside,
   onUndo,
-  childNotes,
+  onPasteBlocks,
+  pageNotes = [],
 }: NoteEditorProps) {
   //저장한 노트 크기 저장
   const wideImages = localStorage.getItem("ai-notes-image-size") === "wide";
@@ -179,11 +185,14 @@ export default function NoteEditor({
     height: number;
   } | null>(null);
 
+  const skipCodeClick = useRef(false);
+
   // 편집기 바깥에서 시작한 드래그도 노트 블록 선택에 사용한다.
   useEffect(() => {
     let start: { x: number; y: number; pointerId: number } | null = null;
 
     function pointerDown(event: PointerEvent) {
+      skipCodeClick.current = false;
       if (
         event.pointerType !== "mouse" ||
         event.button !== 0 ||
@@ -202,7 +211,7 @@ export default function NoteEditor({
 
       if (
         event.target.closest(
-          "input, textarea, select, button, a, label, [contenteditable], [data-code-drag], [role='button'], dialog, [role='dialog']",
+          "input, textarea, select, button, a, label, [contenteditable], [data-block-drag], [role='button'], dialog, [role='dialog']",
         )
       )
         return;
@@ -248,7 +257,8 @@ export default function NoteEditor({
       const ids: string[] = [];
       const root = editor.current;
 
-      if (root && Math.hypot(right - left, bottom - top) >= 4) {
+      skipCodeClick.current = Math.hypot(right - left, bottom - top) >= 4;
+      if (root && skipCodeClick.current) {
         for (const element of root.querySelectorAll<HTMLElement>(
           "[data-block-id]",
         )) {
@@ -378,6 +388,54 @@ export default function NoteEditor({
     onInsertBlocks(blockId, replacement);
   }
 
+  const blockClipboardType = "application/x-ai-notes-blocks";
+
+  function handleCopyBlocks(event: ClipboardEvent<HTMLDivElement>) {
+    if (!onPasteBlocks || event.target !== event.currentTarget) return;
+    const selected = new Set(selectedBlockIds);
+    const copied = blocks.filter((block) => selected.has(block.id)).map((block) => {
+      if (block.type !== "PAGE") return block;
+      return {
+        ...block,
+        referenceTitle: pageNotes.find((note) => note.id === block.pageId)?.title ??
+          block.referenceTitle ?? `페이지 ${block.pageId}`,
+      };
+    });
+    if (!copied.length) return;
+
+    const plainText = copied.map((block) => {
+      switch (block.type) {
+        case "PAGE": return block.referenceTitle ?? `페이지 ${block.pageId}`;
+        case "TABLE": return block.cells.map((row) => row.join("\t")).join("\n");
+        case "IMAGE": return block.alt;
+        default: return block.text;
+      }
+    }).join("\n\n");
+
+    event.preventDefault();
+    // 외부 입력칸에는 텍스트를, 노트 편집기에는 블록 구조를 전달한다.
+    event.clipboardData.setData("text/plain", plainText);
+    event.clipboardData.setData(blockClipboardType, JSON.stringify(copied));
+  }
+
+  function handlePasteBlocks(event: ClipboardEvent<HTMLDivElement>) {
+    if (!onPasteBlocks) return;
+    const targetElement = event.target instanceof Element ? event.target : null;
+    const data = event.clipboardData.getData(blockClipboardType);
+    if (!data) return; // 일반 텍스트나 이미지는 기존 붙여넣기에서 처리한다.
+    const pasted = readCopiedNoteBlocks(data);
+    if (!pasted.length) return;
+
+    const target = targetElement?.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
+    const lastSelected = blocks.findLast((block) => selectedBlockIds.includes(block.id))?.id;
+    event.preventDefault();
+    event.stopPropagation();
+    const textInput = targetElement?.closest<HTMLDivElement>(".note-rich-input");
+    onPasteBlocks(pasted, target ?? lastSelected, textInput ? readNoteInput(textInput) : undefined);
+    setSelectedBlockIds(pasted.map((block) => block.id));
+    editor.current?.focus({ preventScroll: true });
+  }
+
   function handleEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     //컨트롤 z감지
     if (
@@ -414,6 +472,17 @@ export default function NoteEditor({
   }
 
   // 블록 좌우 가장자리는 나란히 배치하고, 가운데는 위아래로 배치한다.
+  function startBlockDrag(event: DragEvent<HTMLElement>, blockId: string) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", blockId);
+    setDraggedBlockId(blockId);
+  }
+
+  function finishBlockDrag() {
+    setDraggedBlockId(null);
+    setDropTarget(null);
+  }
+
   function getDropPosition(
     event: DragEvent<HTMLDivElement>,
   ): BlockDropPosition {
@@ -437,8 +506,18 @@ export default function NoteEditor({
     <div
       style={{ paddingLeft: 28, position: "relative" }}
       ref={editor}
+      data-note-editor
       tabIndex={-1}
       onKeyDown={handleEditorKeyDown}
+      onClickCapture={(event) => {
+        if (!selectedBlockIds.length || !(event.target instanceof Element)) return;
+        const clickedBlockId = event.target.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
+        if (clickedBlockId && !selectedBlockIds.includes(clickedBlockId)) {
+          setSelectedBlockIds([]);
+        }
+      }}
+      onCopy={handleCopyBlocks}
+      onPasteCapture={handlePasteBlocks}
     >
       {groupNoteRows(blocks).map((row) => (
         <div
@@ -456,6 +535,9 @@ export default function NoteEditor({
             const selectedByBox = selectedBlockIds.includes(block.id);
             // 박스로 선택한 코드 블록도 몸통에서 이동할 수 있다.
             const selectedForMove = block.type === "CODE" && selectedByBox;
+            const linkedPage = block.type === "PAGE"
+              ? pageNotes.find((page) => page.id === block.pageId)
+              : undefined;
             return (
               //onDragOver 블록 이동추가
               <div
@@ -520,18 +602,37 @@ export default function NoteEditor({
                   className="note-block-handle"
                   aria-label="블록 이동 손잡이"
                   style={{ cursor: "grab" }}
-                  onDragStart={(event) => {
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("text/plain", block.id);
-                    setDraggedBlockId(block.id);
-                  }}
-                  onDragEnd={() => {
-                    setDraggedBlockId(null);
-                    setDropTarget(null);
-                  }}
+                  onDragStart={(event) => startBlockDrag(event, block.id)}
+                  onDragEnd={finishBlockDrag}
                 >
                   ⁝⁝
                 </button>
+
+                {selectedByBox && block.type !== "CODE" && (
+                  // 선택한 동안에는 입력칸이나 링크 위에서도 블록을 끌 수 있다.
+                  <div
+                    aria-hidden="true"
+                    className="note-block-drag-surface"
+                    draggable
+                    data-block-drag
+                    onClick={() =>
+                      setSelectedBlockIds((ids) => ids.filter((id) => id !== block.id))
+                    }
+                    onDragStart={(event) => {
+                      const wrapper = event.currentTarget.parentElement;
+                      if (wrapper) {
+                        const rect = wrapper.getBoundingClientRect();
+                        event.dataTransfer.setDragImage(
+                          wrapper,
+                          event.clientX - rect.left,
+                          event.clientY - rect.top,
+                        );
+                      }
+                      startBlockDrag(event, block.id);
+                    }}
+                    onDragEnd={finishBlockDrag}
+                  />
+                )}
 
                 {block.type === "TABLE" ? (
                   <NoteTableEditor block={block} onChange={onBlockChange} />
@@ -552,14 +653,19 @@ export default function NoteEditor({
                     }
                   />
                 ) : block.type === "PAGE" ? (
-                  <Link to={`/mypage/${block.pageId}`}>
-                    {childNotes.find((child) => child.id === block.pageId)
-                      ?.title ?? `페이지 ${block.pageId}`}
+                  <Link className="note-page-block-link" to={`/mypage/${block.pageId}`}>
+                    <span
+                      className="note-page-block-icon"
+                      data-has-content={Boolean(linkedPage && noteHasBodyContent(linkedPage.content, linkedPage.id))}
+                      aria-hidden="true"
+                    />
+                    <span>{linkedPage?.title ?? block.referenceTitle ?? `페이지 ${block.pageId}`}</span>
                   </Link>
                 ) : block.type === "CODE" ? (
                   <>
                     {editingCodeId === block.id ? (
                       <textarea
+                        className="note-code-body"
                         aria-label="코드 블록"
                         onBlur={() => setEditingCodeId(null)}
                         value={block.text}
@@ -579,26 +685,16 @@ export default function NoteEditor({
                             setEditingCodeId(null);
                           }
                         }}
-                        rows={4}
-                        style={{
-                          display: "block",
-                          width: "100%",
-                          boxSizing: "border-box",
-                          padding: 16,
-                          border: 0,
-                          borderRadius: 8,
-                          backgroundColor: "#f5f5f5",
-                          color: "#222",
-                          fontFamily: "var(--note-code-font)",
-                          resize: "none",
-                        }}
                       />
                     ) : (
                       <pre
                         tabIndex={0}
+                        className="note-code-body"
                         aria-label="코드 블록 편집"
-                        title="더블클릭하거나 Enter를 눌러 편집"
-                        onDoubleClick={() => {
+                        title="클릭하거나 Enter를 눌러 편집"
+                        onClick={(event) => {
+                          // 박스 선택을 끝낼 때 생기는 클릭은 편집을 열지 않는다.
+                          if (event.detail > 0 && skipCodeClick.current) return;
                           setSelectedBlockIds([]);
                           setEditingCodeId(block.id);
                         }}
@@ -613,32 +709,11 @@ export default function NoteEditor({
                           setEditingCodeId(block.id);
                         }}
                         draggable={selectedForMove}
-                        data-code-drag={selectedForMove ? "" : undefined}
-                        onDragStart={(event) => {
-                          if (!selectedForMove) return;
-                          event.dataTransfer.effectAllowed = "move";
-                          event.dataTransfer.setData("text/plain", block.id);
-                          setDraggedBlockId(block.id);
-                        }}
-                        onDragEnd={() => {
-                          setDraggedBlockId(null);
-                          setDropTarget(null);
-                        }}
-                        style={{
-                          margin: 0,
-                          minHeight: 84,
-                          boxSizing: "border-box",
-                          padding: 16,
-                          borderRadius: 8,
-                          backgroundColor: "#f5f5f5",
-                          color: "#222",
-                          fontFamily: "var(--note-code-font)",
-                          whiteSpace: "pre-wrap",
-                          overflowWrap: "anywhere",
-                          cursor: selectedForMove ? "grab" : "crosshair",
-                        }}
+                        data-block-drag={selectedForMove ? "" : undefined}
+                        onDragStart={(event) => startBlockDrag(event, block.id)}
+                        onDragEnd={finishBlockDrag}
                       >
-                        {block.text || "빈 코드 블록"}
+                        {block.text}
                       </pre>
                     )}
                   </>

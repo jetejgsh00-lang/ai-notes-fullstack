@@ -1,6 +1,8 @@
+import { sliceTextBlock } from "../../utils/noteTextFormats";
 import { isAxiosError } from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import { createPortal } from "react-dom";
 import {
   Link,
   useNavigate,
@@ -21,8 +23,11 @@ import {
 import type { Note } from "../../types/Note";
 import type { NoteBlock } from "../../types/NoteBlock";
 import NoteBlockEditor from "../../components/note/NoteEditor";
+import NoteOutline from "../../components/note/NoteOutline";
+import NoteBreadcrumb from "../../components/note/NoteBreadcrumb";
 import {
   ensureTextBlock,
+  groupNoteRows,
   moveNoteBlock,
   readNoteBlocks,
 } from "../../utils/noteBlocks";
@@ -36,6 +41,9 @@ export default function NoteDetail() {
   const { noteId } = useParams();
   const { sidebarNotes } = useOutletContext<{ sidebarNotes: Note[] }>();
   const [secondNoteId, setSecondNoteId] = useState("");
+  const [pathHost, setPathHost] = useState<HTMLDivElement | null>(null);
+  const [shareHost, setShareHost] = useState<HTMLDivElement | null>(null);
+  const [favoriteHost, setFavoriteHost] = useState<HTMLDivElement | null>(null);
   const splitSide =
     localStorage.getItem("ai-notes-split-side") === "left" ? "left" : "right";
   const splitPending = useRef(false);
@@ -69,34 +77,43 @@ export default function NoteDetail() {
 
   return (
     <main className="note-split-view">
-      <div className="note-split-toolbar">
-        <label>
-          {splitSide === "left" ? "왼쪽에 열 자료" : "오른쪽에 열 자료"}{" "}
-          <select
-            value={splitNoteId}
-            onChange={(event) => changeSplitNote(event.currentTarget.value)}
-          >
-            <option value="" disabled>
-              자료 선택
-            </option>
-            {sidebarNotes
-              .filter((note) => String(note.id) !== noteId)
-              .map((note) => (
-                <option key={note.id} value={note.id}>
-                  {note.title.trim() || "제목 없음"}
-                </option>
-              ))}
-          </select>
-        </label>
-        {splitNoteId && (
-          <button type="button" onClick={() => changeSplitNote("")}>
-            분할 보기 닫기
-          </button>
-        )}
-      </div>
+      <header className="note-workspace-header">
+        <div className="note-header-path" ref={setPathHost} />
+        <div className="note-header-share" ref={setShareHost} />
+        <div className="note-split-toolbar">
+          <label>
+            <select
+              aria-label={splitSide === "left" ? "왼쪽에 열 자료" : "오른쪽에 열 자료"}
+              value={splitNoteId}
+              onChange={(event) => changeSplitNote(event.currentTarget.value)}
+            >
+              <option value="" disabled>자료 선택</option>
+              {sidebarNotes
+                .filter((note) => String(note.id) !== noteId)
+                .map((note) => (
+                  <option key={note.id} value={note.id}>
+                    {note.title.trim() || "제목 없음"}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {splitNoteId && (
+            <button type="button" onClick={() => changeSplitNote("")}>
+              분할 보기 닫기
+            </button>
+          )}
+        </div>
+        <div className="note-header-favorite" ref={setFavoriteHost} />
+      </header>
       <div className="note-split-panes" data-split={Boolean(splitNoteId)}>
         {splitSide === "left" && secondPane}
-        <NoteDetailPane key={noteId} noteId={noteId} />
+        <NoteDetailPane
+          key={noteId}
+          noteId={noteId}
+          pathHost={pathHost}
+          shareHost={shareHost}
+          favoriteHost={favoriteHost}
+        />
         {splitSide === "right" && secondPane}
       </div>
     </main>
@@ -105,9 +122,15 @@ export default function NoteDetail() {
 
 function NoteDetailPane({
   noteId,
+  pathHost,
+  favoriteHost,
+  shareHost,
   onPendingChange,
 }: {
   noteId?: string;
+  pathHost?: HTMLDivElement | null;
+  favoriteHost?: HTMLDivElement | null;
+  shareHost?: HTMLDivElement | null;
   onPendingChange?: (pending: boolean) => void;
 }) {
   const [result, setResult] = useState<DetailResult | null>(null);
@@ -168,25 +191,17 @@ function NoteDetailPane({
     parentId = parent.parentNoteId;
   }
 
+  const breadcrumbs = currentNote && (
+    <NoteBreadcrumb ancestors={ancestors} title={currentNote.title} />
+  );
+
   return (
     <section className="note-detail-page">
       {!current ? (
         <p role="status">자료를 불러오는 중입니다.</p>
       ) : "note" in current ? (
         <>
-          <nav aria-label="현재 자료 경로">
-            <Link to="/mypage">내 자료</Link>
-            {ancestors.map((parent) => (
-              <span key={parent.id}>
-                {" / "}
-                <Link to={`/mypage/${parent.id}`}>{parent.title}</Link>
-                {/*페이지 눌러서 들어가기{상위 페이지로 이동}*/}
-              </span>
-            ))}
-            {" / "}
-            <span aria-current="page">{current.note.title}</span>
-            {/*페이지 표시{현재 페이지 제목 표시}*/}
-          </nav>
+          {pathHost ? createPortal(breadcrumbs, pathHost) : breadcrumbs}
 
           <NoteEditor
             key={current.noteId}
@@ -194,6 +209,9 @@ function NoteDetailPane({
             note={current.note}
             onPendingChange={onPendingChange}
             childNotes={childNotes}
+            pageNotes={notes}
+            favoriteHost={favoriteHost}
+            shareHost={shareHost}
           />
 
           {childNotesError && <p role="alert">{childNotesError}</p>}
@@ -223,11 +241,17 @@ function NoteEditor({
   noteId,
   note,
   childNotes,
+  pageNotes,
+  favoriteHost,
+  shareHost,
   onPendingChange,
 }: {
   noteId: string;
   note: Note;
   childNotes: Note[];
+  pageNotes: Note[];
+  favoriteHost?: HTMLDivElement | null;
+  shareHost?: HTMLDivElement | null;
   onPendingChange?: (pending: boolean) => void;
 }) {
   const navigate = useNavigate();
@@ -451,6 +475,35 @@ function NoteEditor({
       setCreating(false);
     }
   }
+  function handlePasteBlocks(
+    pasted: NoteBlock[],
+    targetId?: string,
+    range?: { start: number; end: number },
+  ) {
+    commitBlockChange((previous) => {
+      const row = groupNoteRows(previous).find((items) =>
+        items.some((block) => block.id === targetId),
+      );
+      const last = row?.at(-1);
+      const index = last ? previous.indexOf(last) + 1 : previous.length;
+
+      if (range && row?.length === 1 && last?.type === "TEXT") {
+        // 커서 앞뒤의 텍스트와 서식을 유지하면서 그 사이에 블록을 넣는다.
+        const before = sliceTextBlock(last, 0, range.start);
+        const after = sliceTextBlock(last, range.end, last.text.length, crypto.randomUUID());
+        return ensureTextBlock([
+          ...previous.slice(0, index - 1),
+          ...(before.text ? [before] : []),
+          ...pasted,
+          ...(after.text ? [after] : []),
+          ...previous.slice(index),
+        ]);
+      }
+
+      return [...previous.slice(0, index), ...pasted, ...previous.slice(index)];
+    });
+  }
+
   async function handleDeleteBlocks(ids: string[]) {
     if (trashing || creatingSubpage.current) return;
 
@@ -458,7 +511,7 @@ function NoteEditor({
     const pageIds = [
       ...new Set(
         blocks.flatMap((block) =>
-          block.type === "PAGE" && selectedIds.has(block.id)
+          block.type === "PAGE" && !block.reference && selectedIds.has(block.id)
             ? [block.pageId]
             : [],
         ),
@@ -467,7 +520,7 @@ function NoteEditor({
     const removeSelected = (items: NoteBlock[]) =>
       ensureTextBlock(
         items.filter(
-          (block) => block.type === "PAGE" || !selectedIds.has(block.id),
+          (block) => (block.type === "PAGE" && !block.reference) || !selectedIds.has(block.id),
         ),
       );
 
@@ -508,7 +561,7 @@ function NoteEditor({
         setBlockState((previous) => {
           const remaining = removeTrashedLinks(previous.blocks);
           const hasSelectedContentBlocks = remaining.some(
-            (block) => block.type !== "PAGE" && selectedIds.has(block.id),
+            (block) => (block.type !== "PAGE" || block.reference) && selectedIds.has(block.id),
           );
           const undoStack = previous.undoStack.map(removeTrashedLinks);
 
@@ -584,6 +637,8 @@ function NoteEditor({
         switch (block.type) {
           case "TEXT":
           case "HEADING":
+          case "CODE":
+            // 코드만 있는 노트도 게시글 본문에 포함한다.
             return [block.text];
           case "TABLE":
             return [block.cells.map((row) => row.join(" | ")).join("\n")];
@@ -597,10 +652,32 @@ function NoteEditor({
       state: { title: title.trim() || "제목 없음", content, sharedBlocks },
     });
   }
+  const shareButton = (
+    <button type="button" onClick={handleShareToBoard}>
+      게시판에 올리기
+    </button>
+  );
+
+  const favoriteButton = (
+    <button
+      type="button"
+      className="note-favorite-toggle"
+      aria-label="즐겨찾기"
+      aria-pressed={isFavorite}
+      title={isFavorite ? "즐겨찾기 해제" : "즐겨찾기 등록"}
+      disabled={favoritePending || creating}
+      onClick={() => void handleToggleFavorite()}
+    >
+      {isFavorite ? "★" : "☆"}
+    </button>
+  );
+
   return (
     <>
       {creating && <p role="status">하위 페이지를 만드는 중…</p>}
       {createError && <p role="alert">{createError}</p>}
+      {favoriteHost && createPortal(favoriteButton, favoriteHost)}
+      {shareHost && createPortal(shareButton, shareHost)}
       {trashing && <p role="status">휴지통으로 보내는 중…</p>}
       {trashError && <p role="alert">{trashError}</p>}
       <article inert={creating}>
@@ -640,63 +717,60 @@ function NoteEditor({
               }}
             />
           </h1>
-          <button
-            type="button"
-            className="note-favorite-toggle"
-            aria-label="즐겨찾기"
-            aria-pressed={isFavorite}
-            title={isFavorite ? "즐겨찾기 해제" : "즐겨찾기 등록"}
-            disabled={favoritePending}
-            onClick={() => void handleToggleFavorite()}
-          >
-            {isFavorite ? "★" : "☆"}
-          </button>
+          {!shareHost && shareButton}
         </div>
         {favoriteError && <p role="alert">{favoriteError}</p>}
-        <div
-          ref={body}
-          role="group"
-          aria-label="본문"
-          onCompositionStart={() => setComposing(true)}
-          onCompositionEnd={() => setComposing(false)}
-          onPaste={(event) => {
-            const image = Array.from(event.clipboardData.files).find((file) =>
-              file.type.startsWith("image/"),
-            );
-            if (!image) return;
+        <div className="note-outline-layout">
+          <div
+            ref={body}
+            role="group"
+            aria-label="본문"
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={() => setComposing(false)}
+            onPaste={(event) => {
+              const image = Array.from(event.clipboardData.files).find((file) =>
+                file.type.startsWith("image/"),
+              );
+              if (!image) return;
 
-            event.preventDefault();
-            void attachImage(image);
-          }}
-          onDragOverCapture={(event) => {
-            if (event.dataTransfer.types.includes("Files")) {
+              event.preventDefault();
+              void attachImage(image);
+            }}
+            onDragOverCapture={(event) => {
+              if (event.dataTransfer.types.includes("Files")) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }}
+            onDropCapture={(event) => {
+              if (!event.dataTransfer.types.includes("Files")) return;
+
               event.preventDefault();
               event.stopPropagation();
-            }
-          }}
-          onDropCapture={(event) => {
-            if (!event.dataTransfer.types.includes("Files")) return;
-
-            event.preventDefault();
-            event.stopPropagation();
-            const image = Array.from(event.dataTransfer.files).find((file) =>
-              file.type.startsWith("image/"),
-            );
-            if (image) void attachImage(image);
-          }}
-        >
-          <NoteBlockEditor
-            blocks={blocks}
-            onBlockChange={handleBlockChange}
-            onInsertBlocks={handleInsertBlocks}
-            onDeleteBlocks={handleDeleteBlocks}
-            onCreateSubpage={handleCreateSubpage}
-            onMoveBlock={handleMoveBlock}
-            onMoveBlockBeside={handleMoveBlock}
-            childNotes={childNotes}
-            onUndo={handleUndo}
-          />
-          {imageUploadError && <p role="alert">{imageUploadError}</p>}
+              const image = Array.from(event.dataTransfer.files).find((file) =>
+                file.type.startsWith("image/"),
+              );
+              if (image) void attachImage(image);
+            }}
+          >
+            <NoteBlockEditor
+              blocks={blocks}
+              onBlockChange={handleBlockChange}
+              onInsertBlocks={handleInsertBlocks}
+              onDeleteBlocks={handleDeleteBlocks}
+              onPasteBlocks={handlePasteBlocks}
+              onCreateSubpage={handleCreateSubpage}
+              onMoveBlock={handleMoveBlock}
+              onMoveBlockBeside={handleMoveBlock}
+              pageNotes={pageNotes}
+              onUndo={handleUndo}
+            />
+            {imageUploadError && <p role="alert">{imageUploadError}</p>}
+          </div>
+          <div className="note-side-tools">
+            {!favoriteHost && favoriteButton}
+            <NoteOutline blocks={blocks} bodyRef={body} />
+          </div>
         </div>
         {unlinkedChildNotes.length > 0 && (
           <ul aria-label="하위 페이지">
@@ -715,24 +789,6 @@ function NoteEditor({
           <p role="status">{dirty ? "저장 대기 중…" : "저장됨"}</p>
         )}
       </article>
-      <Link
-        to="/mypage"
-        onClick={(event) => {
-          if (
-            (dirty || saving) &&
-            !window.confirm(
-              "저장되지 않은 변경 내용이 있습니다. 목록으로 돌아갈까요?",
-            )
-          ) {
-            event.preventDefault();
-          }
-        }}
-      >
-        내 자료 목록
-      </Link>
-      <button type="button" onClick={handleShareToBoard}>
-        게시판에 올리기
-      </button>
     </>
   );
 }

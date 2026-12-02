@@ -49,7 +49,9 @@ function isNoteBlock(value: unknown): value is NoteBlock {
         "pageId" in value &&
         typeof value.pageId === "number" &&
         Number.isSafeInteger(value.pageId) &&
-        value.pageId > 0
+        value.pageId > 0 &&
+        (!("reference" in value) || typeof value.reference === "boolean") &&
+        (!("referenceTitle" in value) || typeof value.referenceTitle === "string")
       );
 
     default:
@@ -149,5 +151,41 @@ export function getTableColumnWidths(block: Extract<NoteBlock, { type: "TABLE" }
     return typeof width === "number" && Number.isFinite(width)
       ? Math.min(640, Math.max(72, width))
       : 144;
+  });
+}
+
+export function readCopiedNoteBlocks(data: string): NoteBlock[] {
+  try {
+    const parsed: unknown = JSON.parse(data);
+    if (!Array.isArray(parsed) || !parsed.every(isNoteBlock)) return [];
+
+    // 원본 ID를 재사용하면 편집과 이동 시 같은 블록으로 인식된다.
+    return groupNoteRows(parsed).flatMap((row) => {
+      const rowId = row.length > 1 ? crypto.randomUUID() : undefined;
+      return row.map((block) => ({
+        ...block,
+        id: crypto.randomUUID(),
+        rowId,
+        // 복사한 페이지 블록은 원본 하위 페이지를 가리키는 링크다.
+        ...(block.type === "PAGE" ? { reference: true } : {}),
+      }));
+    });
+  } catch {
+    return [];
+  }
+}
+export function noteHasBodyContent(content: string, noteId: number): boolean {
+  return readNoteBlocks(content, String(noteId)).some((block) => {
+    switch (block.type) {
+      case "TEXT":
+      case "HEADING":
+      case "CODE":
+        return Boolean(block.text.trim());
+      case "TABLE":
+        return block.cells.some((row) => row.some((cell) => Boolean(cell.trim())));
+      case "IMAGE":
+      case "PAGE":
+        return true;
+    }
   });
 }
