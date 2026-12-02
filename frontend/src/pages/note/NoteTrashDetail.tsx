@@ -1,17 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import {
+  fetchNotes,
   fetchTrashDetail,
   permanentlyDeleteNote,
   restoreNote,
 } from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 
 export default function NoteTrashDetail() {
   const { noteId } = useParams<{ noteId: string }>();
 
   const navigate = useNavigate();
+  const { setSidebarNotes } = useOutletContext<{
+    setSidebarNotes: Dispatch<SetStateAction<Note[]>>;
+  }>();
 
   //자료찾기
 
@@ -68,6 +72,11 @@ export default function NoteTrashDetail() {
         navigate("/mypage/trash", { replace: true });
       } else {
         await restoreNote(note.id);
+        void fetchNotes()
+          .then(setSidebarNotes)
+          .catch(() => {
+            // 목록 조회가 실패해도 복원된 자료는 열 수 있다.
+          });
         navigate(`/mypage/${note.id}`, { replace: true });
       }
     } catch {

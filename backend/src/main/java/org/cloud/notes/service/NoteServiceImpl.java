@@ -84,4 +84,21 @@ public class NoteServiceImpl implements NoteService {
     	// TODO Auto-generated method stub
     	return noteMapper.selectTrashDetail(userId, id);
     }
+
+    @Override
+    public List<NoteDto> listFavorites(Long userId) {
+        return noteMapper.selectFavoriteNotes(userId);
+    }
+
+    @Override
+    public boolean addFavorite(Long id, Long userId) {
+        // 이미 등록된 자료도 성공으로 처리한다.
+        return noteMapper.insertFavorite(userId, id) > 0
+                || noteMapper.existsActiveFavorite(userId, id);
+    }
+
+    @Override
+    public void removeFavorite(Long id, Long userId) {
+        noteMapper.deleteFavorite(userId, id);
+    }
 }

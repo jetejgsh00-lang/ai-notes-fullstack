@@ -41,14 +41,17 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.GET, "/api/users/csrf").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/users/csrf").permitAll()//로그인없이 접근가능규칙
                 .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/{id}").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/posts/{id}/images/{imageId}").permitAll()//이미지 조회공개
                 .requestMatchers(HttpMethod.POST, "/api/users/join", "/api/users/login").permitAll()
-                .anyRequest().authenticated())
-            .exceptionHandling(exceptions -> exceptions
+                .requestMatchers(HttpMethod.GET, "/api/posts/{postId}/comments").permitAll()
+                .anyRequest().authenticated())//위에서 요청한거 이외에는 로그인이 필요함
+
+            .exceptionHandling(exceptions -> exceptions//로그인없이 보호된주소에 접근하면 401로 응답
                 .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
-            .formLogin(login -> login
+
+            .formLogin(login -> login //로그인
                 .loginProcessingUrl("/api/users/login")
                 .usernameParameter("loginId")
                 .passwordParameter("password")
@@ -56,12 +59,13 @@ public class SecurityConfig {
                     response.setStatus(HttpStatus.NO_CONTENT.value()))
                 .failureHandler((request, response, exception) ->
                     response.setStatus(HttpStatus.UNAUTHORIZED.value())))
-            .logout(logout -> logout
+
+            .logout(logout -> logout //로그아웃 후 (JSESSIONID) 쿠키 삭제,응답 204
                 .logoutUrl("/api/users/logout")
                 .deleteCookies("JSESSIONID")
                 .logoutSuccessHandler((request, response, authentication) ->
                     response.setStatus(HttpStatus.NO_CONTENT.value())));
 
-        return http.build();
+        return http.build();//실제로 적용SecurityFilterChain(보안필터)만들어반환
     }
 }

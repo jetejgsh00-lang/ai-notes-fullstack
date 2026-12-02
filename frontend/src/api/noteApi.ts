@@ -1,4 +1,5 @@
 import api from "./axios";
+
 import type { Note } from "../types/Note";
 
 export async function fetchNotes(): Promise<Note[]> {
@@ -48,12 +49,14 @@ async function noteCsrfHeaders(): Promise<Record<string, string>> {
 export async function uploadNoteImage(
   noteId: string,
   image: File,
-) : Promise<string> {
+): Promise<string> {
   const formData = new FormData();
   formData.append("image", image);
 
-  const {data} = await api.post<{src:string}>(
-    `/notes/${noteId}/images`, formData , {headers: await noteCsrfHeaders()},
+  const { data } = await api.post<{ src: string }>(
+    `/notes/${noteId}/images`,
+    formData,
+    { headers: await noteCsrfHeaders() },
   );
   return data.src;
 }
@@ -111,4 +114,23 @@ export async function fetchTrashDetail(
 ): Promise<Note> {
   const { data } = await api.get<Note>(`/notes/trash/${noteId}`, { signal });
   return data;
+}
+//즐겨찾기
+export async function fetchFavoriteNotes(
+  signal?: AbortSignal,
+): Promise<Note[]> {
+  const { data } = await api.get<Note[]>("/notes/favorites", { signal });
+  return data;
+}
+
+export async function addFavoriteNote(noteId: number): Promise<void> {
+  await api.put(`/notes/${noteId}/favorite`, undefined, {
+    headers: await noteCsrfHeaders(),
+  });
+}
+
+export async function removeFavoriteNote(noteId: number): Promise<void> {
+  await api.delete(`/notes/${noteId}/favorite`, {
+    headers: await noteCsrfHeaders(),
+  });
 }

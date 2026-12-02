@@ -1,3 +1,6 @@
+import { noteHeadingLevels } from "../../types/NoteBlock";
+import { getTableColumnWidths } from "../../utils/noteBlocks";
+import FormattedNoteText from "./FormattedNoteText";
 import { readNoteBlocks } from "../../utils/noteBlocks";
 import { Link } from "react-router-dom";
 // ReadOnlyNoteBody 함수 선언 (블록 클릭시 하위페이지열림)
@@ -17,28 +20,55 @@ export default function ReadOnlyNoteBody({
           case "TEXT":
             return block.text ? (
               <p key={block.id} style={{ whiteSpace: "pre-wrap" }}>
-                {block.text}
+                <FormattedNoteText block={block} />
               </p>
             ) : null;
           case "HEADING": {
-            const Heading =
-              block.level === 1 ? "h3" : block.level === 2 ? "h4" : "h5";
-            return <Heading key={block.id}>{block.text}</Heading>;
-          }
-          case "TABLE":
+            const heading = noteHeadingLevels[block.level - 1];
+            const Heading = heading.tag;
             return (
-              <table key={block.id}>
-                <tbody>
-                  {block.cells.map((row, rowIndex) => (
-                    <tr key={rowIndex}>
-                      {row.map((cell, columnIndex) => (
-                        <td key={columnIndex}>{cell}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <Heading key={block.id} className="note-block-heading" style={{ fontSize: heading.size }}>
+                {block.text}
+              </Heading>
             );
+          }
+          case "TABLE": {
+            const widths = getTableColumnWidths(block);
+            const header = block.headerRow === true ? block.cells[0] : undefined;
+            const body = header ? block.cells.slice(1) : block.cells;
+            return (
+              <div className="note-table-scroll" key={block.id}>
+                <table
+                  className="note-sized-table"
+                  style={{ width: widths.reduce((sum, width) => sum + width, 0) }}
+                >
+                  <colgroup>
+                    {widths.map((width, index) => (
+                      <col key={index} style={{ width }} />
+                    ))}
+                  </colgroup>
+                  {header && (
+                    <thead>
+                      <tr>{widths.map((_, index) => (
+                        <th key={index} scope="col">{header[index]}</th>
+                      ))}</tr>
+                    </thead>
+                  )}
+                  <tbody>
+                    {body.map((row, rowIndex) => (
+                      <tr key={rowIndex}>{widths.map((_, index) => (
+                        block.headerColumn === true && index === 0 ? (
+                          <th key={index} scope="row">{row[index]}</th>
+                        ) : (
+                          <td key={index}>{row[index]}</td>
+                        )
+                      ))}</tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          }
             case "IMAGE":
             return (
               <img key={block.id} src={block.src} alt={block.alt} style={{display:"block", maxWidth:"100%", maxHeight:400}} />

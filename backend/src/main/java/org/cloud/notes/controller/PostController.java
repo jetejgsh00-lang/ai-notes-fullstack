@@ -8,10 +8,12 @@ import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
+import org.cloud.notes.dto.PostCommentDto;
 import org.cloud.notes.dto.PostDto;
 import org.cloud.notes.dto.UserDto;
 import org.cloud.notes.mapper.UserMapper;
 import org.cloud.notes.service.ImageStorageService;
+import org.cloud.notes.service.PostCommentService;
 import org.cloud.notes.service.PostService;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
@@ -40,6 +42,7 @@ public class PostController {
     private final PostService postService;
     private final UserMapper userMapper;
     private final ImageStorageService imageStorageService;
+    private final PostCommentService postCommentService;
 
     @GetMapping
     public List<PostDto> list() {
@@ -51,6 +54,43 @@ public class PostController {
         PostDto post = postService.selectPostById(id);
         return post == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(post);
     }
+
+    //댓글조회
+    @GetMapping("/{postId}/comments")
+    public List<PostCommentDto> listComments(@PathVariable("postId") Long postId) {
+		return postCommentService.listComments(postId);
+	}
+    //댓글등록 //ResponseEntity 서버가 프런트에 돌려줄 HTTP 응답을 만듬
+    //@Valid 실행전 입력값 검사 //@RequestBody는 브라우저가 보낸 JSON을 CommentWriteRequest로 바꿔
+    @PostMapping("/{postId}/comments")
+    public ResponseEntity<Long> createComment(@PathVariable("postId")Long postId, @Valid @RequestBody CommentWriteRequest request, Principal principal) {
+		Long commentId = postCommentService.createComment(postId, currentUserId(principal), request.content().strip());
+		return ResponseEntity.status(HttpStatus.CREATED).body(commentId);
+	}
+    //댓글수정
+    @PutMapping("/{postId}/comments/{commentId}")
+    public ResponseEntity<Void> updateComment(@PathVariable("postId") Long postId, @PathVariable("commentId") Long commentId, @Valid @RequestBody CommentWriteRequest request, Principal principal) {
+		boolean updated = postCommentService.updateComment(postId, commentId, currentUserId(principal), request.content().strip());
+
+		if (!updated) {
+			return ResponseEntity.notFound().build();
+		}
+
+		return ResponseEntity.noContent().build();
+	}
+    //삭제
+    @DeleteMapping("/{postId}/comments/{commentId}")
+    public ResponseEntity<Void> deleteComment(@PathVariable("postId") Long postId, @PathVariable("commentId") Long commentId, Principal principal) {
+		boolean deleted = postCommentService.deleteComment(postId, commentId, currentUserId(principal));
+
+		if (!deleted) {
+			return ResponseEntity.notFound().build();
+		}
+
+		return ResponseEntity.noContent().build();
+	}
+
+
 
     @GetMapping("/{id}/images/{imageId}")
     public ResponseEntity<Resource> readPostImage(@PathVariable("id") Long id, @PathVariable("imageId") UUID imageId) throws IOException {
@@ -117,5 +157,9 @@ public class PostController {
             @NotBlank @Size(max = 200) String title,
             @NotBlank String content,
             String contentBlocks
+    ) {}
+    //댓글용
+    public record CommentWriteRequest(
+            @NotBlank @Size(max = 1000) String content
     ) {}
 }

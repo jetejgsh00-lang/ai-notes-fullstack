@@ -1,0 +1,205 @@
+import { useRef, useState } from "react";
+import type { NoteBlock } from "../../types/NoteBlock";
+import { getTableColumnWidths } from "../../utils/noteBlocks";
+
+type TableBlock = Extract<NoteBlock, { type: "TABLE" }>;
+
+export default function NoteTableEditor({
+  block,
+  onChange,
+}: {
+  block: TableBlock;
+  onChange: (block: TableBlock) => void;
+}) {
+  const widths = getTableColumnWidths(block);
+  const [draggedColumn, setDraggedColumn] = useState<number | null>(null);
+  const [dropColumn, setDropColumn] = useState<number | null>(null);
+  const [preview, setPreview] = useState<{ column: number; width: number } | null>(null);
+  const resize = useRef<{ column: number; pointerId: number; x: number; width: number } | null>(null);
+  const displayedWidths = widths.map((width, index) =>
+    preview?.column === index ? preview.width : width,
+  );
+
+  function moveColumn(from: number, to: number) {
+    if (from === to || to < 0 || to >= widths.length) return;
+
+    function move<T>(items: T[]) {
+      return items.toSpliced(from, 1).toSpliced(to, 0, items[from]);
+    }
+
+    onChange({
+      ...block,
+      cells: block.cells.map((row) => move(widths.map((_, index) => row[index] ?? ""))),
+      columnWidths: move(widths),
+    });
+  }
+
+  function resizedWidth(width: number) {
+    return Math.min(640, Math.max(72, Math.round(width)));
+  }
+
+  return (
+    <div className="note-table-editor">
+      <div className="note-table-scroll">
+        <table
+          className="note-sized-table"
+          aria-label="표"
+          style={{ width: displayedWidths.reduce((sum, width) => sum + width, 0) }}
+        >
+          <colgroup>
+            {displayedWidths.map((width, column) => (
+              <col key={column} style={{ width }} />
+            ))}
+          </colgroup>
+          <tbody>
+            {block.cells.map((row, rowIndex) => {
+              const header = block.headerRow === true && rowIndex === 0;
+
+              return (
+                <tr key={rowIndex}>
+                  {widths.map((width, column) => {
+                    const rowHeader = block.headerColumn === true && column === 0;
+                    const Cell = header || rowHeader ? "th" : "td";
+
+                    return (
+                    <Cell
+                      key={column}
+                      scope={header ? "col" : rowHeader ? "row" : undefined}
+                      data-column-target={dropColumn === column || undefined}
+                      onDragOver={(event) => {
+                        if (draggedColumn === null) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        event.dataTransfer.dropEffect = "move";
+                        setDropColumn(column);
+                      }}
+                      onDrop={(event) => {
+                        if (draggedColumn === null) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        moveColumn(draggedColumn, column);
+                        setDraggedColumn(null);
+                        setDropColumn(null);
+                      }}
+                    >
+                      <input
+                        aria-label={`${rowIndex + 1}행 ${column + 1}열`}
+                        value={row[column] ?? ""}
+                        onChange={(event) => {
+                          const text = event.currentTarget.value;
+                          onChange({
+                            ...block,
+                            cells: block.cells.map((cells, index) =>
+                              index === rowIndex
+                                ? widths.map((_, col) => col === column ? text : cells[col] ?? "")
+                                : cells,
+                            ),
+                          });
+                        }}
+                      />
+                      {rowIndex === 0 && (
+                          <button
+                            type="button"
+                            className="note-table-column-move"
+                            aria-label={`${column + 1}열 이동`}
+                            title="드래그하거나 좌우 화살표로 열 이동"
+                            draggable
+                            onDragStart={(event) => {
+                              event.stopPropagation();
+                              event.dataTransfer.effectAllowed = "move";
+                              event.dataTransfer.setData("text/plain", String(column));
+                              setDraggedColumn(column);
+                            }}
+                            onDragEnd={() => {
+                              setDraggedColumn(null);
+                              setDropColumn(null);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                              event.preventDefault();
+                              moveColumn(column, column + (event.key === "ArrowLeft" ? -1 : 1));
+                            }}
+                          >
+                            ⋮⋮
+                          </button>
+                      )}
+                          <button
+                            type="button"
+                            className="note-table-column-resize"
+                            aria-label={`${rowIndex + 1}행 ${column + 1}열 너비 조절`}
+                            title="드래그하거나 좌우 화살표로 너비 조절"
+                            onPointerDown={(event) => {
+                              if (event.button !== 0) return;
+                              event.currentTarget.setPointerCapture(event.pointerId);
+                              resize.current = { column, pointerId: event.pointerId, x: event.clientX, width };
+                            }}
+                            onPointerMove={(event) => {
+                              const start = resize.current;
+                              if (start?.pointerId !== event.pointerId) return;
+                              setPreview({ column: start.column, width: resizedWidth(start.width + event.clientX - start.x) });
+                            }}
+                            onPointerUp={(event) => {
+                              const start = resize.current;
+                              if (start?.pointerId !== event.pointerId) return;
+                              resize.current = null;
+                              setPreview(null);
+                              const next = resizedWidth(start.width + event.clientX - start.x);
+                              if (next !== width) {
+                                onChange({ ...block, columnWidths: widths.with(column, next) });
+                              }
+                            }}
+                            onLostPointerCapture={() => {
+                              resize.current = null;
+                              setPreview(null);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                              event.preventDefault();
+                              const next = resizedWidth(width + (event.key === "ArrowLeft" ? -12 : 12));
+                              onChange({ ...block, columnWidths: widths.with(column, next) });
+                            }}
+                          />
+                    </Cell>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="note-table-row-actions">
+        <button
+          type="button"
+          onClick={() => onChange({ ...block, cells: [...block.cells, Array.from({ length: widths.length || 2 }, () => "")] })}
+        >
+          행 추가
+        </button>
+        <button
+          type="button"
+          aria-pressed={block.headerRow === true}
+          onClick={() => onChange({ ...block, headerRow: block.headerRow !== true })}
+        >
+          제목 행
+        </button>
+        <button
+          type="button"
+          aria-pressed={block.headerColumn === true}
+          onClick={() => onChange({ ...block, headerColumn: block.headerColumn !== true })}
+        >
+          제목 열
+        </button>
+      </div>
+      <button
+        className="note-table-add-column"
+        type="button"
+        onClick={() => onChange({
+          ...block,
+          cells: block.cells.map((row) => [...widths.map((_, index) => row[index] ?? ""), ""]),
+        })}
+      >
+        열 추가
+      </button>
+    </div>
+  );
+}

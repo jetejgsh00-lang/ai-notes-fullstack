@@ -28,4 +28,10 @@ public interface NoteService {
     int emptyTrash(Long userId);
     
     NoteDto getTrashDetail(Long userId, Long id);
+
+    List<NoteDto> listFavorites(Long userId);
+
+    boolean addFavorite(Long id, Long userId);
+
+    void removeFavorite(Long id, Long userId);
 }

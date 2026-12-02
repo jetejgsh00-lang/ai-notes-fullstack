@@ -6,15 +6,20 @@
 <mapper namespace="org.cloud.notes.mapper.PostMapper">
 
     <select id="selectPosts" resultType="PostDto">
-        SELECT id, user_id, title, content, created_at, updated_at
-        FROM posts
-        ORDER BY created_at DESC, id DESC
+        SELECT p.id, p.user_id AS userId, p.title, p.content,
+               u.nickname AS authorNickname, p.created_at AS createdAt, p.updated_at AS updatedAt
+        FROM posts p
+        JOIN users u ON u.id = p.user_id
+        ORDER BY p.created_at DESC, p.id DESC
     </select>
 
     <select id="selectPostById" resultType="PostDto">
-        SELECT id, user_id, title, content, content_blocks AS contentBlocks, created_at, updated_at
-        FROM posts
-        WHERE id = #{id}
+        SELECT p.id, p.user_id AS userId, p.title, p.content,
+               u.nickname AS authorNickname, p.content_blocks AS contentBlocks,
+               p.created_at AS createdAt, p.updated_at AS updatedAt
+        FROM posts p
+        JOIN users u ON u.id = p.user_id
+        WHERE p.id = #{id}
     </select>
 
     <insert id="insertPost" parameterType="PostDto"

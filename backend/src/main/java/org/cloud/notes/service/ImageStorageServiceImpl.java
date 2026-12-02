@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.DosFileAttributeView;
 import java.util.Set;
 import java.util.UUID;
 
@@ -114,13 +115,20 @@ public class ImageStorageServiceImpl implements ImageStorageService {
         }
 
         try {
+            // 게시글용 복사본을 지우고 파일 목록을 닫은 뒤 빈 폴더를 삭제한다.
             try (var files = Files.newDirectoryStream(directory)) {
+                //directory는 .data/post-images/{게시글 번호} 폴더
                 for (Path file : files) {
-                    Files.deleteIfExists(file);
+                    Files.deleteIfExists(file);//여기서 폴더안의 사진지움
                 }
             }
 
-            Files.deleteIfExists(directory);
+            // Windows에서는 읽기 전용 속성이 남아 있으면 빈 폴더도 삭제가 막힐 수 있다.
+            DosFileAttributeView attributes = Files.getFileAttributeView(directory, DosFileAttributeView.class);
+            if (attributes != null && attributes.readAttributes().isReadOnly()) {
+                attributes.setReadOnly(false);//읽기전용 속성해제
+            }
+            Files.deleteIfExists(directory); //폴더 삭제
         } catch (IOException e) {
             throw new UncheckedIOException("게시글 이미지를 정리하지못했습니다.", e);
         }

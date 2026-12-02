@@ -111,4 +111,58 @@
 		WHERE user_id = #{userId} 
 			AND deleted_at IS NOT NULL
 	</delete>
+    <!-- 휴지통에 있는 자료와 그 하위 페이지를 제외한다. -->
+    <sql id="favoriteActiveNoteIds">
+        WITH RECURSIVE active_notes AS (
+            SELECT id
+            FROM notes
+            WHERE user_id = #{userId}
+              AND parent_note_id IS NULL
+              AND deleted_at IS NULL
+
+            UNION ALL
+
+            SELECT child.id
+            FROM notes child
+            JOIN active_notes parent ON child.parent_note_id = parent.id
+            WHERE child.user_id = #{userId}
+              AND child.deleted_at IS NULL
+        )
+    </sql>
+
+    <select id="selectFavoriteNotes" resultType="NoteDto">
+        <include refid="favoriteActiveNoteIds"/>
+        SELECT n.id, n.user_id AS userId, n.parent_note_id AS parentNoteId,
+               n.title, n.content, n.ai_content AS aiContent,
+               n.created_at AS createdAt, n.updated_at AS updatedAt
+        FROM note_favorites f
+        JOIN active_notes a ON a.id = f.note_id
+        JOIN notes n ON n.id = f.note_id
+        WHERE f.user_id = #{userId}
+        ORDER BY f.created_at DESC, f.note_id DESC
+    </select>
+
+    <!-- 이미 등록한 자료는 기존 등록 시각을 유지한다. -->
+    <insert id="insertFavorite">
+        INSERT INTO note_favorites (user_id, note_id)
+        <include refid="favoriteActiveNoteIds"/>
+        SELECT #{userId}, id
+        FROM active_notes
+        WHERE id = #{id}
+        ON DUPLICATE KEY UPDATE created_at = note_favorites.created_at
+    </insert>
+
+    <delete id="deleteFavorite">
+        DELETE FROM note_favorites
+        WHERE user_id = #{userId} AND note_id = #{id}
+    </delete>
+    <select id="existsActiveFavorite" resultType="boolean">
+        <include refid="favoriteActiveNoteIds"/>
+        SELECT EXISTS (
+            SELECT 1
+            FROM note_favorites f
+            JOIN active_notes a ON a.id = f.note_id
+            WHERE f.user_id = #{userId} AND f.note_id = #{id}
+        )
+    </select>
 </mapper>

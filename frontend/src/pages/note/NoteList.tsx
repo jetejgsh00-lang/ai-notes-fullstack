@@ -1,8 +1,14 @@
 import { isAxiosError } from "axios";
 import { useEffect, useRef, useState } from "react"; //useRef 렌더링이 일어나도 같은값을 보관하는훅
-import { Link, useNavigate } from "react-router-dom";
+import type { Dispatch, SetStateAction } from "react";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 
-import { createNote, fetchNotes, trashNote } from "../../api/noteApi";
+import {
+  createNote,
+  fetchNote,
+  fetchNotes,
+  trashNote,
+} from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
 import { readNoteBlocks } from "../../utils/noteBlocks";
@@ -14,6 +20,9 @@ import {
 } from "../../api/searchHistoryApi";
 
 export default function NoteList() {
+  const { setSidebarNotes } = useOutletContext<{
+    setSidebarNotes: Dispatch<SetStateAction<Note[]>>;
+  }>();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
@@ -25,6 +34,7 @@ export default function NoteList() {
   const [previewNoteId, setPreviewNoteId] = useState<number | null>(null);
   const [error, setError] = useState(""); //초기값
   const [needsLogin, setNeedsLogin] = useState(false);
+  const [selectingForTrash, setSelectingForTrash] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [trashing, setTrashing] = useState(false);
   const [trashError, setTrashError] = useState("");
@@ -98,6 +108,16 @@ export default function NoteList() {
 
     try {
       const noteId = await createNote("제목 없음", "");
+      //새 자료
+      const newNote = await fetchNote(String(noteId)).catch(() => null);
+
+      if (newNote) {
+        setSidebarNotes((notes) =>
+          notes.some((note) => note.id === newNote.id)
+            ? notes
+            : [newNote, ...notes],
+        );
+      }
       navigate(`/mypage/${noteId}`);
     } catch (cause) {
       if (isAxiosError(cause) && cause.response?.status === 401) {
@@ -112,7 +132,7 @@ export default function NoteList() {
   }
 
   async function handleTrashSelected() {
-    if (trashing || selectedIds.length === 0) return;
+    if (!selectingForTrash || trashing || creating || selectedIds.length === 0) return;
     if (
       !window.confirm(
         `선택한 자료 ${selectedIds.length}개를 휴지통으로 보낼까요?`,
@@ -134,8 +154,13 @@ export default function NoteList() {
       setNotes(
         (previous) => previous?.filter((note) => !moved.has(note.id)) ?? null,
       );
+      setSidebarNotes((previous) =>
+        previous.filter((note) => !moved.has(note.id)),
+      );
+
       setSelectedIds((previous) => previous.filter((id) => !moved.has(id)));
       const failedCount = selectedIds.length - moved.size;
+      if (failedCount === 0) setSelectingForTrash(false);
       if (failedCount > 0) {
         setTrashError(`자료 ${failedCount}개를 휴지통으로 보내지 못했습니다.`);
       }
@@ -228,7 +253,6 @@ export default function NoteList() {
         if (block.type === "PAGE") return [];
         if (block.type === "IMAGE") return [];
         return [block.text];
-
       },
     );
 
@@ -246,9 +270,53 @@ export default function NoteList() {
   return (
     <main>
       <h1>내 자료</h1>
-      <button type="button" onClick={handleOpenSearch}>
-        자료 검색
-      </button>
+      <div className="note-list-actions">
+        <button
+          type="button"
+          onClick={handleCreateNote}
+          disabled={creating || trashing}
+        >
+          {creating ? "자료 만드는 중…" : "새 자료 작성"}
+        </button>
+        <button type="button" onClick={handleOpenSearch}>
+          자료 검색
+        </button>
+        {rootNotes.length > 0 && !needsLogin && (
+          selectingForTrash ? (
+            <>
+              <button
+                type="button"
+                onClick={handleTrashSelected}
+                disabled={selectedIds.length === 0 || trashing || creating}
+              >
+                {trashing ? "휴지통으로 보내는 중…" : "선택한 자료 삭제"}
+              </button>
+              <button
+                type="button"
+                disabled={trashing}
+                onClick={() => {
+                  setSelectingForTrash(false);
+                  setSelectedIds([]);
+                  setTrashError("");
+                }}
+              >
+                취소
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={creating}
+              onClick={() => {
+                setTrashError("");
+                setSelectingForTrash(true);
+              }}
+            >
+              선택 삭제
+            </button>
+          )
+        )}
+      </div>
 
       <dialog ref={searchDialog} aria-label="자료 검색">
         <label htmlFor="note-search">자료 제목 검색</label>
@@ -386,16 +454,9 @@ export default function NoteList() {
         </button>
       </dialog>
 
+      {createError && <p role="alert">{createError}</p>}
       {trashError && <p role="alert">{trashError}</p>}
-      {rootNotes.length > 0 && !needsLogin && (
-        <button
-          type="button"
-          onClick={handleTrashSelected}
-          disabled={selectedIds.length === 0 || trashing || creating}
-        >
-          {trashing ? "휴지통으로 보내는 중…" : "선택 삭제"}
-        </button>
-      )}
+
 
       {needsLogin ? (
         <p>
@@ -413,20 +474,22 @@ export default function NoteList() {
             return (
               //부모페이지
               <li key={note.id}>
-                <input
-                  type="checkbox"
-                  aria-label={`${note.title} 선택`}
-                  checked={selectedIds.includes(note.id)}
-                  disabled={trashing}
-                  onChange={(event) => {
-                    const checked = event.currentTarget.checked;
-                    setSelectedIds((previous) =>
-                      checked
-                        ? [...previous, note.id]
-                        : previous.filter((id) => id !== note.id),
-                    );
-                  }}
-                />
+                {selectingForTrash && (
+                  <input
+                    type="checkbox"
+                    aria-label={`${note.title} 선택`}
+                    checked={selectedIds.includes(note.id)}
+                    disabled={trashing}
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked;
+                      setSelectedIds((previous) =>
+                        checked
+                          ? [...previous, note.id]
+                          : previous.filter((id) => id !== note.id),
+                      );
+                    }}
+                  />
+                )}
                 <Link to={`/mypage/${note.id}`}>{note.title}</Link>
                 {" • "}수정일 {note.updatedAt.slice(0, 10)}
               </li>
@@ -435,14 +498,8 @@ export default function NoteList() {
         </ul>
       )}
       <Link to="/posts">공용 게시판</Link>
-      <button
-        type="button"
-        onClick={handleCreateNote}
-        disabled={creating || trashing}
-      >
-        {creating ? "자료 만드는 중…" : "새 자료 작성"}
-      </button>
-      {createError && <p role="alert">{createError}</p>}
+
+
     </main>
   );
 }

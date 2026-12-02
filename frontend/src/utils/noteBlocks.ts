@@ -1,3 +1,4 @@
+import { noteHeadingLevels } from "../types/NoteBlock";
 import type { NoteBlock } from "../types/NoteBlock";
 
 //휴지통 상세읽기
@@ -16,7 +17,7 @@ function isNoteBlock(value: unknown): value is NoteBlock {
         "text" in value &&
         typeof value.text === "string" &&
         "level" in value &&
-        (value.level === 1 || value.level === 2 || value.level === 3)
+        noteHeadingLevels.some(({ level }) => level === value.level)
       );
 
     case "TABLE":
@@ -138,5 +139,15 @@ export function moveNoteBlock(
       return position === "before" ? [moved, ...targetBlocks] : [...targetBlocks, moved];
     }
     return row === sourceRow ? remaining.map(detachBlock) : remaining;
+  });
+}
+
+export function getTableColumnWidths(block: Extract<NoteBlock, { type: "TABLE" }>) {
+  const count = block.cells.reduce((max, row) => Math.max(max, row.length), 0);
+  return Array.from({ length: count }, (_, index) => {
+    const width = block.columnWidths?.[index];
+    return typeof width === "number" && Number.isFinite(width)
+      ? Math.min(640, Math.max(72, width))
+      : 144;
   });
 }

@@ -7,6 +7,9 @@ export default function Settings() {
   const [theme, setTheme] = useState<UserSettings["theme"]>("light");
   const [imageSize, setImageSize] = useState<"small" | "wide">(() =>
   localStorage.getItem("ai-notes-image-size") === "wide" ? "wide" : "small");//사용자 설정에서 이미지 크기 가져오기
+  const [splitSide, setSplitSide] = useState<"left" | "right">(() =>
+    localStorage.getItem("ai-notes-split-side") === "left" ? "left" : "right",
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -40,6 +43,7 @@ export default function Settings() {
       await saveSettings(theme, settings.shortcuts);
       // 이미지 크기는 현재 브라우저에 저장한다.
       localStorage.setItem("ai-notes-image-size", imageSize);
+      localStorage.setItem("ai-notes-split-side", splitSide);
       document.documentElement.dataset.theme = theme;
       setMessage("설정을 저장했습니다.");
     } catch {
@@ -95,6 +99,22 @@ export default function Settings() {
             </select>
           </div>
 
+
+          <div>
+            <label htmlFor="split-side">분할 화면 위치</label>
+            <select
+              id="split-side"
+              value={splitSide}
+              disabled={saving}
+              onChange={(event) => {
+                setSplitSide(event.currentTarget.value === "left" ? "left" : "right");
+                setMessage("");
+              }}
+            >
+              <option value="left">두 번째 자료를 왼쪽에 열기</option>
+              <option value="right">두 번째 자료를 오른쪽에 열기</option>
+            </select>
+          </div>
 
           <button type="button" onClick={handleSave} disabled={saving}>
             {saving ? "저장 중..." : "저장"}

@@ -29,5 +29,16 @@ public interface NoteMapper {
     int permanentlyDeleteNoteById(@Param("id") Long id, @Param("userId") Long userId);//휴지통 노트 영구 삭제
     
     int emptyTrash(@Param("userId") Long userId);//내자료만 삭제
-    
+
+    // 즐겨찾기 목록을 최근 등록순으로 조회한다.
+    List<NoteDto> selectFavoriteNotes(@Param("userId") Long userId);
+
+    // 내 활성 자료를 즐겨찾기에 등록한다.
+    int insertFavorite(@Param("userId") Long userId, @Param("id") Long id);
+
+    // 내 즐겨찾기를 해제한다.
+    int deleteFavorite(@Param("userId") Long userId, @Param("id") Long id);
+
+    // 이미 등록된 활성 자료인지 확인한다.
+    boolean existsActiveFavorite(@Param("userId") Long userId, @Param("id") Long id);
 }

@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -187,4 +188,24 @@ public class NoteController {
 		
 		return note;
 	}
+
+    // 현재 회원의 즐겨찾기 목록을 조회한다.
+    @GetMapping("/favorites")
+    public List<NoteDto> listFavorites(Principal principal) {
+        return noteService.listFavorites(currentUserId(principal));
+    }
+
+    @PutMapping("/{id}/favorite")
+    public ResponseEntity<Void> addFavorite(@PathVariable("id") Long id, Principal principal) {
+        if (!noteService.addFavorite(id, currentUserId(principal))) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}/favorite")
+    public ResponseEntity<Void> removeFavorite(@PathVariable("id") Long id, Principal principal) {
+        noteService.removeFavorite(id, currentUserId(principal));
+        return ResponseEntity.noContent().build();
+    }
 }

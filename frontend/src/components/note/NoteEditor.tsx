@@ -1,15 +1,40 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  noteHeadingLevels,
+  type NoteHeadingLevel,
+} from "../../types/NoteBlock";
+import RichNoteInput, {
+  insertNoteInputText,
+  readNoteInput,
+  selectNoteInput,
+} from "./RichNoteInput";
+import {
+  applyTextFormat,
+  editFormattedText,
+  sliceTextBlock,
+  textFormatAt,
+} from "../../utils/noteTextFormats";
+import NoteTableEditor from "./NoteTableEditor";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import type { Note } from "../../types/Note";
 import { groupNoteRows, type BlockDropPosition } from "../../utils/noteBlocks";
-import type { NoteBlock, SlashMenuOption } from "../../types/NoteBlock";
+import type {
+  NoteBlock,
+  NoteTextFormat,
+  SlashMenuOption,
+} from "../../types/NoteBlock";
 import type { DragEvent, KeyboardEvent } from "react";
+
 //KeyboardEvent 브라우저에서 키를 누르는 이벤트
 
 // 부모에서 블록 목록과 변경 함수를 받는다.
 interface NoteEditorProps {
-  onMoveBlockBeside?: (draggedId: string, targetId: string, position: "left" | "right") => void;
+  onMoveBlockBeside?: (
+    draggedId: string,
+    targetId: string,
+    position: "left" | "right",
+  ) => void;
   childNotes: Note[];
   blocks: NoteBlock[];
   onUndo?: () => void;
@@ -24,8 +49,6 @@ interface NoteEditorProps {
   ) => void;
 }
 
-// 제목 단계별 글자 크기를 정한다.
-const headingSizes = { 1: "1.6rem", 2: "1.3rem", 3: "1.1rem" };
 //매개변수 꺼내기
 export default function NoteEditor({
   blocks,
@@ -40,7 +63,6 @@ export default function NoteEditor({
 }: NoteEditorProps) {
   //저장한 노트 크기 저장
   const wideImages = localStorage.getItem("ai-notes-image-size") === "wide";
-  const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [editingCodeId, setEditingCodeId] = useState<string | null>(null);
 
   //dropTarget은 블록 위치를 옮길위치 표시,처음은 null
@@ -51,14 +73,104 @@ export default function NoteEditor({
   // 옮길 블록을 표시
   const [draggedBlockId, setDraggedBlockId] = useState<string | null>(null);
 
+  const [slashOptionIndex, setSlashOptionIndex] = useState(0);
+  const slashMenuElement = useRef<HTMLDivElement>(null);
+  const slashOptions: {
+    type: SlashMenuOption;
+    label: string;
+    level?: NoteHeadingLevel;
+  }[] = [
+    { type: "TEXT", label: "텍스트" },
+    ...noteHeadingLevels.map(({ level, label }) => ({
+      type: "HEADING" as const,
+      label,
+      level,
+    })),
+    { type: "TABLE", label: "표" },
+    { type: "CODE", label: "코드 블록" },
+  ];
+  if (onCreateSubpage)
+    slashOptions.push({ type: "SUBPAGE", label: "페이지 생성" });
+
   const [slashMenu, setSlashMenu] = useState<{
     blockId: string;
     text: string;
     lineStart: number;
     lineEnd: number;
+    left: number;
+    top: number;
+    above: boolean;
   } | null>(null);
 
+  useLayoutEffect(() => {
+    const menu = slashMenuElement.current;
+    const active = menu?.querySelector<HTMLElement>('[data-active="true"]');
+    if (!menu || !active) return;
+    if (active.offsetTop < menu.scrollTop) {
+      menu.scrollTop = active.offsetTop;
+    } else if (
+      active.offsetTop + active.offsetHeight >
+      menu.scrollTop + menu.clientHeight
+    ) {
+      menu.scrollTop =
+        active.offsetTop + active.offsetHeight - menu.clientHeight;
+    }
+  }, [slashMenu, slashOptionIndex]);
+
+  const [textSelection, setTextSelection] = useState<{
+    blockId: string;
+    start: number;
+    end: number;
+    left: number;
+    top: number;
+    above: boolean;
+    format: NoteTextFormat;
+  } | null>(null);
+
+  const selectionMenu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!textSelection) return;
+
+    function closeSelectionMenu() {
+      setTextSelection(null);
+    }
+
+    function closeOutside(event: PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        !selectionMenu.current?.contains(event.target)
+      ) {
+        closeSelectionMenu();
+      }
+    }
+
+    window.addEventListener("pointerdown", closeOutside);
+    window.addEventListener("resize", closeSelectionMenu);
+    window.addEventListener("scroll", closeSelectionMenu, true);
+    return () => {
+      window.removeEventListener("pointerdown", closeOutside);
+      window.removeEventListener("resize", closeSelectionMenu);
+      window.removeEventListener("scroll", closeSelectionMenu, true);
+    };
+  }, [textSelection]);
+
   const editor = useRef<HTMLDivElement>(null);
+  const nextTextBlockId = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    const id = nextTextBlockId.current;
+    if (!id) return;
+
+    const input = editor.current?.querySelector<HTMLDivElement>(
+      `[data-block-id="${CSS.escape(id)}"] .note-rich-input`,
+    );
+    if (!input) return;
+
+    nextTextBlockId.current = null;
+    input.focus();
+    selectNoteInput(input, 0);
+  }, [blocks]);
   const [selectedBlockIds, setSelectedBlockIds] = useState<string[]>([]);
   const [dragRect, setDragRect] = useState<{
     left: number;
@@ -72,18 +184,40 @@ export default function NoteEditor({
     let start: { x: number; y: number; pointerId: number } | null = null;
 
     function pointerDown(event: PointerEvent) {
-      if (event.pointerType !== "mouse" || event.button !== 0 || event.defaultPrevented) return;
-      if (!(event.target instanceof Element)) return;
+      if (
+        event.pointerType !== "mouse" ||
+        event.button !== 0 ||
+        event.defaultPrevented
+      )
+        return;
+      if (
+        !(event.target instanceof Element) ||
+        event.target.matches(".note-image-resize")
+      )
+        return;
+      //분할화면 블록이 양쪽에 동시에 선택 되지않게함
+      const pane = editor.current?.closest(".note-detail-page");
+      const isSplit = pane?.closest('[data-split="true"]');
+      if (isSplit && !pane?.contains(event.target)) return;
+
       if (
         event.target.closest(
           "input, textarea, select, button, a, label, [contenteditable], [data-code-drag], [role='button'], dialog, [role='dialog']",
         )
-      ) return;
-      if (event.clientX >= document.documentElement.clientWidth ||
-          event.clientY >= document.documentElement.clientHeight) return;
+      )
+        return;
+      if (
+        event.clientX >= document.documentElement.clientWidth ||
+        event.clientY >= document.documentElement.clientHeight
+      )
+        return;
 
       event.preventDefault();
-      start = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+      start = {
+        x: event.clientX,
+        y: event.clientY,
+        pointerId: event.pointerId,
+      };
     }
 
     function pointerMove(event: PointerEvent) {
@@ -104,7 +238,8 @@ export default function NoteEditor({
     }
 
     function pointerUp(event: PointerEvent) {
-      if (!start || event.pointerId !== start.pointerId || event.button !== 0) return;
+      if (!start || event.pointerId !== start.pointerId || event.button !== 0)
+        return;
 
       const left = Math.min(start.x, event.clientX);
       const right = Math.max(start.x, event.clientX);
@@ -113,18 +248,25 @@ export default function NoteEditor({
       const ids: string[] = [];
       const root = editor.current;
 
-      if (root && right - left >= 4 && bottom - top >= 4) {
-        for (const element of root.querySelectorAll<HTMLElement>("[data-block-id]")) {
+      if (root && Math.hypot(right - left, bottom - top) >= 4) {
+        for (const element of root.querySelectorAll<HTMLElement>(
+          "[data-block-id]",
+        )) {
           const rect = element.getBoundingClientRect();
           const id = element.dataset.blockId;
-          if (id && rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top) {
+          if (
+            id &&
+            rect.left <= right &&
+            rect.right >= left &&
+            rect.top <= bottom &&
+            rect.bottom >= top
+          ) {
             ids.push(id);
           }
         }
       }
 
       setSelectedBlockIds(ids);
-      setSelectedBlockId(null);
       if (ids.length > 0) {
         setEditingCodeId(null);
         root?.focus({ preventScroll: true });
@@ -146,7 +288,45 @@ export default function NoteEditor({
     };
   }, []);
 
-  function selectOption(option: SlashMenuOption) {
+  function changeSelectionFormat(change: Partial<NoteTextFormat>) {
+    if (!textSelection) return;
+    const { blockId, start, end } = textSelection;
+    const block = blocks.find((item) => item.id === blockId);
+    if (block?.type !== "TEXT") return;
+
+    const format = { ...textSelection.format, ...change };
+    setTextSelection({ ...textSelection, format });
+    onBlockChange(applyTextFormat(block, start, end, format));
+  }
+
+  function convertSelection(type: "HEADING" | "CODE" | "TABLE") {
+    if (!textSelection) return;
+    setTextSelection(null);
+
+    const { blockId, start, end } = textSelection;
+    const block = blocks.find((item) => item.id === blockId);
+    if (block?.type !== "TEXT") return;
+
+    const before = block.text.slice(0, start);
+    const selected = block.text.slice(start, end);
+    const id = before ? crypto.randomUUID() : block.id;
+    const converted: NoteBlock =
+      type === "HEADING"
+        ? { id, type, text: selected, level: 2 }
+        : type === "CODE"
+          ? { id, type, text: selected, language: "plain" }
+          : { id, type, cells: [[selected]] };
+
+    const replacement: NoteBlock[] = [];
+    if (before) replacement.push(sliceTextBlock(block, 0, start));
+    replacement.push(converted);
+    replacement.push(
+      sliceTextBlock(block, end, block.text.length, crypto.randomUUID()),
+    );
+    onInsertBlocks(blockId, replacement);
+  }
+
+  function selectOption(option: SlashMenuOption, level: NoteHeadingLevel = 2) {
     if (!slashMenu) return;
     setSlashMenu(null);
 
@@ -156,11 +336,13 @@ export default function NoteEditor({
     }
 
     const { blockId, text, lineStart, lineEnd } = slashMenu;
-    const before = text.slice(0, Math.max(0, lineStart - 1));
-    const after = text.slice(lineEnd + 1);
+    const original = blocks.find((block) => block.id === blockId);
+    if (original?.type !== "TEXT") return;
+
+    const source = editFormattedText(original, text);
     const id = crypto.randomUUID();
     const replacement: NoteBlock[] = [
-      { id: blockId, type: "TEXT", text: before },
+      sliceTextBlock(source, 0, Math.max(0, lineStart - 1)),
     ];
 
     switch (option) {
@@ -168,10 +350,10 @@ export default function NoteEditor({
         replacement.push({ id, type: "TEXT", text: "" });
         break;
       case "HEADING":
-        replacement.push({ id, type: "HEADING", text: "", level: 2 });
+        replacement.push({ id, type: "HEADING", text: "", level });
         break;
       case "CODE":
-        replacement.push({id, type: "CODE", text: "", language: "plain"});
+        replacement.push({ id, type: "CODE", text: "", language: "plain" });
         break;
 
       case "TABLE":
@@ -188,7 +370,9 @@ export default function NoteEditor({
 
     // 표나 소제목 다음에도 본문을 이어 쓸 수 있게 한다.
     if (lineEnd < text.length || option !== "TEXT") {
-      replacement.push({ id: crypto.randomUUID(), type: "TEXT", text: after });
+      replacement.push(
+        sliceTextBlock(source, lineEnd + 1, text.length, crypto.randomUUID()),
+      );
     }
 
     onInsertBlocks(blockId, replacement);
@@ -230,7 +414,9 @@ export default function NoteEditor({
   }
 
   // 블록 좌우 가장자리는 나란히 배치하고, 가운데는 위아래로 배치한다.
-  function getDropPosition(event: DragEvent<HTMLDivElement>): BlockDropPosition {
+  function getDropPosition(
+    event: DragEvent<HTMLDivElement>,
+  ): BlockDropPosition {
     const rect = event.currentTarget.getBoundingClientRect();
     if (onMoveBlockBeside) {
       const x = event.clientX - rect.left;
@@ -254,24 +440,13 @@ export default function NoteEditor({
       tabIndex={-1}
       onKeyDown={handleEditorKeyDown}
     >
-      <div
-        aria-hidden="true"
-        title="이 영역에서 드래그하여 블록 선택"
-        style={{
-          position: "absolute",
-          inset: "0 auto 0 0",
-          width: 20,
-          backgroundColor: "rgba(37, 99, 235, 0.12)",
-          borderRadius: 4,
-          cursor: "crosshair",
-        }}
-      />
       {groupNoteRows(blocks).map((row) => (
         <div
           key={row[0].id}
           style={{
             display: "grid",
-            gridTemplateColumns: row.length === 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)",
+            gridTemplateColumns:
+              row.length === 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)",
             gap: 12,
           }}
         >
@@ -280,27 +455,34 @@ export default function NoteEditor({
             const menu = slashMenu?.blockId === block.id ? slashMenu : null;
             const selectedByBox = selectedBlockIds.includes(block.id);
             // 박스로 선택한 코드 블록도 몸통에서 이동할 수 있다.
-            const selectedForMove = selectedBlockId === block.id ||
-              (block.type === "CODE" && selectedByBox);
+            const selectedForMove = block.type === "CODE" && selectedByBox;
             return (
               //onDragOver 블록 이동추가
               <div
                 key={block.id}
                 data-block-id={block.id}
+                data-block-selected={selectedByBox || undefined}
                 onDragOver={(event) => {
                   if (!draggedBlockId || draggedBlockId === block.id) return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "move";
                   const position = getDropPosition(event);
                   setDropTarget((previous) =>
-                    previous?.blockId === block.id && previous.position === position
+                    previous?.blockId === block.id &&
+                    previous.position === position
                       ? previous
                       : { blockId: block.id, position },
                   );
                 }}
                 onDragLeave={(event) => {
-                  if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
-                  setDropTarget((previous) => previous?.blockId === block.id ? null : previous);
+                  if (
+                    event.relatedTarget instanceof Node &&
+                    event.currentTarget.contains(event.relatedTarget)
+                  )
+                    return;
+                  setDropTarget((previous) =>
+                    previous?.blockId === block.id ? null : previous,
+                  );
                 }}
                 onDrop={(event) => {
                   if (!draggedBlockId || draggedBlockId === block.id) return;
@@ -317,9 +499,6 @@ export default function NoteEditor({
                 style={{
                   minWidth: 0,
                   marginBlock: 8,
-                  outline: selectedByBox
-                    ? "2px solid #2563eb"
-                    : undefined,
                   position: "relative",
                 }}
               >
@@ -338,6 +517,7 @@ export default function NoteEditor({
                 <button
                   type="button"
                   draggable
+                  className="note-block-handle"
                   aria-label="블록 이동 손잡이"
                   style={{ cursor: "grab" }}
                   onDragStart={(event) => {
@@ -353,163 +533,48 @@ export default function NoteEditor({
                   ⁝⁝
                 </button>
 
-                <button
-                  type="button"
-                  aria-pressed={selectedForMove}
-                  onClick={() => {
-                    if (block.type === "CODE" && selectedByBox) {
-                      setSelectedBlockIds((ids) => ids.filter((id) => id !== block.id));
-                    }
-                    if (block.type === "CODE") setEditingCodeId(null);
-                    setSelectedBlockId(selectedForMove ? null : block.id);
-                  }}
-                  onBlur={() =>{
-                    if (block.type !== "CODE") setSelectedBlockId(null);
-                  }}
-                  onKeyDown={(event) => {
-                    if (
-                      !selectedForMove ||
-                      event.nativeEvent.isComposing
-                    )
-                      return;
-                    if (event.key === "Escape") {
-                      event.preventDefault();
-                      setSelectedBlockId(null);
-                      setSelectedBlockIds((ids) => ids.filter((id) => id !== block.id));
-                    } else if (
-                      event.key === "Backspace" ||
-                      event.key === "Delete"
-                    ) {
-                      event.preventDefault();
-                      if (event.repeat) return;
-                      setSelectedBlockId(null);
-                      setSelectedBlockIds((ids) => ids.filter((id) => id !== block.id));
-                      if (menu) setSlashMenu(null);
-                      onDeleteBlocks([block.id]);
-                    }
-                  }}
-                >
-                  {selectedForMove
-                    ? "블록 선택됨 · Backspace로 삭제"
-                    : "블록 선택"}
-                </button>
                 {block.type === "TABLE" ? (
-                  <>
-                    {/* 바깥 배열은 행, 안쪽 배열은 셀로 그린다. */}
-                    <table aria-label="표">
-                      <tbody>
-                        {block.cells.map((row, rowIndex) => (
-                          <tr key={rowIndex}>
-                            {row.map((cell, columnIdex) => (
-                              <td key={columnIdex}>
-                                <input
-                                  aria-label={`${rowIndex + 1}행 ${columnIdex + 1}열`}
-                                  value={cell}
-                                  onChange={(event) => {
-                                    const text = event.target.value;
-                                    // 선택한 행과 열의 셀만 바꾼 새 배열을 만든다.
-                                    const cells = block.cells.map(
-                                      (currentRow, r) =>
-                                        r === rowIndex
-                                          ? currentRow.map((value, c) =>
-                                              c === columnIdex ? text : value,
-                                            )
-                                          : currentRow,
-                                    );
-                                    onBlockChange({ ...block, cells });
-                                  }}
-                                />
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        //기존 열 수만큼 빈 칸을 만들어 새 행을 붙인다.
-                        const columnCount = block.cells[0]?.length ?? 2;
-                        const newRow = Array.from(
-                          { length: columnCount },
-                          () => "",
-                        );
-
-                        onBlockChange({
-                          ...block,
-                          cells: [...block.cells, newRow],
-                        });
-                      }}
-                    >
-                      행 추가
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onBlockChange({
-                          ...block,
-                          //모든 행에 (...row) 빈칸 하나를 붙여 새 열을 만든다.
-                          cells: block.cells.map((row) => [...row, ""]),
-                        })
-                      }
-                    >
-                      열 추가
-                    </button>
-                  </>
+                  <NoteTableEditor block={block} onChange={onBlockChange} />
                 ) : block.type === "HEADING" ? (
-                  <>
-                    <input
-                      aria-label="소제목"
-                      value={block.text}
-                      style={{ fontSize: headingSizes[block.level] }}
-                      onChange={(event) =>
-                        onBlockChange({ ...block, text: event.target.value })
-                      }
-                    />
-                    {/* 제목 크기를 선택하면 부모에 새 level을 전달한다. */}
-                    <select
-                      aria-label="소제목 크기"
-                      value={block.level}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        //선택값은 문자열이므로 1,2,3 으로 변환한다.
-                        const level = value === "1" ? 1 : value === "3" ? 3 : 2;
-                        onBlockChange({ ...block, level });
-                      }}
-                    >
-                      <option value={1}>큰 제목</option>
-                      <option value={2}>중간 제목</option>
-                      <option value={3}>작은 제목</option>
-                    </select>
-                  </>
+                  <input
+                    className="note-block-heading"
+                    aria-label={noteHeadingLevels[block.level - 1].label}
+                    placeholder={noteHeadingLevels[block.level - 1].label}
+                    value={block.text}
+                    style={{
+                      fontSize: noteHeadingLevels[block.level - 1].size,
+                    }}
+                    onChange={(event) =>
+                      onBlockChange({
+                        ...block,
+                        text: event.currentTarget.value,
+                      })
+                    }
+                  />
                 ) : block.type === "PAGE" ? (
                   <Link to={`/mypage/${block.pageId}`}>
-                    {childNotes.find((child) => child.id === block.pageId)?.title ??
-                      `페이지 ${block.pageId}`}
+                    {childNotes.find((child) => child.id === block.pageId)
+                      ?.title ?? `페이지 ${block.pageId}`}
                   </Link>
                 ) : block.type === "CODE" ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedBlockId(null);
-                        setSelectedBlockIds([]);
-                        setEditingCodeId(editingCodeId === block.id ? null : block.id);
-                      }}
-                    >
-                      {editingCodeId === block.id ? "편집 완료" : "코드 편집"}
-                    </button>
                     {editingCodeId === block.id ? (
                       <textarea
                         aria-label="코드 블록"
+                        onBlur={() => setEditingCodeId(null)}
                         value={block.text}
                         autoFocus
                         onChange={(event) =>
-                          onBlockChange({ ...block, text: event.currentTarget.value })
+                          onBlockChange({
+                            ...block,
+                            text: event.currentTarget.value,
+                          })
                         }
                         onKeyDown={(event) => {
-                          if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+                          if (
+                            event.key === "Escape" &&
+                            !event.nativeEvent.isComposing
+                          ) {
                             event.preventDefault();
                             setEditingCodeId(null);
                           }
@@ -524,12 +589,29 @@ export default function NoteEditor({
                           borderRadius: 8,
                           backgroundColor: "#f5f5f5",
                           color: "#222",
-                          fontFamily: "monospace",
-                          resize: "vertical",
+                          fontFamily: "var(--note-code-font)",
+                          resize: "none",
                         }}
                       />
                     ) : (
                       <pre
+                        tabIndex={0}
+                        aria-label="코드 블록 편집"
+                        title="더블클릭하거나 Enter를 눌러 편집"
+                        onDoubleClick={() => {
+                          setSelectedBlockIds([]);
+                          setEditingCodeId(block.id);
+                        }}
+                        onKeyDown={(event) => {
+                          if (
+                            event.key !== "Enter" ||
+                            event.nativeEvent.isComposing
+                          )
+                            return;
+                          event.preventDefault();
+                          setSelectedBlockIds([]);
+                          setEditingCodeId(block.id);
+                        }}
                         draggable={selectedForMove}
                         data-code-drag={selectedForMove ? "" : undefined}
                         onDragStart={(event) => {
@@ -548,8 +630,9 @@ export default function NoteEditor({
                           boxSizing: "border-box",
                           padding: 16,
                           borderRadius: 8,
-                          backgroundColor: selectedForMove ? "#dbeafe" : "#f5f5f5",
+                          backgroundColor: "#f5f5f5",
                           color: "#222",
+                          fontFamily: "var(--note-code-font)",
                           whiteSpace: "pre-wrap",
                           overflowWrap: "anywhere",
                           cursor: selectedForMove ? "grab" : "crosshair",
@@ -560,49 +643,188 @@ export default function NoteEditor({
                     )}
                   </>
                 ) : block.type === "IMAGE" ? (
-                  <img
-                    src={block.src}
-                    alt={block.alt}
-                    style={{ display: "block", width: wideImages ? "100%" : "auto", maxWidth: wideImages ? "100%" : "400px", height: "auto" }}
-                  />
+                  <div className="note-image-resize" data-wide={wideImages}>
+                    <img src={block.src} alt={block.alt} />
+                  </div>
                 ) : (
-                  <textarea
+                  <RichNoteInput
+                    block={block}
                     aria-label="본문"
-                    rows={4}
-                    style={{
-                      display: "block",
-                      width: "100%",
-                      boxSizing: "border-box",
-                      padding: 10,
-                      font: "inherit",
-                      resize: "vertical",
+                    text={menu?.text ?? block.text}
+                    onPointerDown={() => setTextSelection(null)}
+                    onPointerUp={(event) => {
+                      if (event.button !== 0 || menu) return;
+                      const {
+                        start,
+                        end,
+                        text: value,
+                      } = readNoteInput(event.currentTarget);
+                      if (!value.slice(start, end).trim()) return;
+
+                      const { clientWidth, clientHeight } =
+                        document.documentElement;
+                      const above = event.clientY > clientHeight / 2;
+                      setTextSelection({
+                        blockId: block.id,
+                        start,
+                        end,
+                        left: Math.max(
+                          8,
+                          Math.min(event.clientX, clientWidth - 264),
+                        ),
+                        top: event.clientY + (above ? -8 : 8),
+                        above,
+                        format: textFormatAt(block, start),
+                      });
                     }}
-                    placeholder="본문을 입력하거나 새 줄에 / 를 입력해 블록을 추가하세요."
-                    value={menu?.text ?? block.text}
-                    onChange={(event) => {
-                      const { value: text, selectionStart } = event.currentTarget;
+                    onBlur={(event) => {
+                      if (
+                        !selectionMenu.current?.contains(event.relatedTarget)
+                      ) {
+                        setTextSelection(null);
+                      }
+                      if (
+                        menu &&
+                        !(
+                          event.relatedTarget instanceof Element &&
+                          event.relatedTarget.closest("[data-slash-menu]")
+                        )
+                      ) {
+                        setSlashMenu(null);
+                      }
+                    }}
+                    onTextInput={(element) => {
+                      setTextSelection(null);
+                      const { text, start: selectionStart } =
+                        readNoteInput(element);
                       const lineStart =
                         selectionStart === 0
                           ? 0
                           : text.lastIndexOf("\n", selectionStart - 1) + 1;
                       const nextBreak = text.indexOf("\n", selectionStart);
-                      const lineEnd = nextBreak === -1 ? text.length : nextBreak;
+                      const lineEnd =
+                        nextBreak === -1 ? text.length : nextBreak;
 
                       // 현재 줄에 슬래시만 있을 때 본문에 저장하지 않고 메뉴를 연다.
                       if (text.slice(lineStart, lineEnd).trim() === "/") {
+                        const blockRect = element
+                          .closest("[data-block-id]")
+                          ?.getBoundingClientRect();
+                        if (!blockRect) return;
+
+                        const selection = window.getSelection();
+                        const caret = selection?.rangeCount
+                          ? selection.getRangeAt(0).getBoundingClientRect()
+                          : null;
+                        const anchor = caret?.height
+                          ? caret
+                          : element.getBoundingClientRect();
+
+                        const above =
+                          document.documentElement.clientHeight -
+                            anchor.bottom <
+                          240;
+                        setSlashOptionIndex(0);
                         setSlashMenu({
                           blockId: block.id,
                           text,
                           lineStart,
                           lineEnd,
+                          left:
+                            Math.min(
+                              anchor.left,
+                              document.documentElement.clientWidth - 240,
+                            ) - blockRect.left,
+                          top:
+                            (above ? anchor.top - 6 : anchor.bottom + 6) -
+                            blockRect.top,
+                          above,
                         });
                         return;
                       }
 
                       setSlashMenu(null);
-                      onBlockChange({ ...block, text });
+                      onBlockChange(editFormattedText(block, text));
                     }}
                     onKeyDown={(event) => {
+                      if (menu && !event.nativeEvent.isComposing) {
+                        if (
+                          event.key === "ArrowDown" ||
+                          event.key === "ArrowUp"
+                        ) {
+                          event.preventDefault();
+                          const step = event.key === "ArrowDown" ? 1 : -1;
+                          setSlashOptionIndex(
+                            (index) =>
+                              (index + step + slashOptions.length) %
+                              slashOptions.length,
+                          );
+                          return;
+                        }
+                        if (event.key === "Enter" && !event.shiftKey) {
+                          event.preventDefault();
+                          const option =
+                            slashOptions[slashOptionIndex] ?? slashOptions[0];
+                          selectOption(option.type, option.level);
+                          return;
+                        }
+                      }
+                      if (
+                        event.key === "Enter" &&
+                        event.shiftKey &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault();
+                        insertNoteInputText(event.currentTarget, "\n");
+                        onBlockChange(
+                          editFormattedText(
+                            block,
+                            readNoteInput(event.currentTarget).text,
+                          ),
+                        );
+                        setSlashMenu(null);
+                        setTextSelection(null);
+                        return;
+                      }
+                      if (
+                        event.key === "Enter" &&
+                        !event.shiftKey &&
+                        !event.nativeEvent.isComposing &&
+                        !menu
+                      ) {
+                        event.preventDefault();
+                        const {
+                          text: value,
+                          start: selectionStart,
+                          end: selectionEnd,
+                        } = readNoteInput(event.currentTarget);
+                        const id = crypto.randomUUID();
+                        nextTextBlockId.current = id;
+                        setTextSelection(null);
+                        onInsertBlocks(block.id, [
+                          sliceTextBlock(
+                            editFormattedText(block, value),
+                            0,
+                            selectionStart,
+                          ),
+                          sliceTextBlock(
+                            editFormattedText(block, value),
+                            selectionEnd,
+                            value.length,
+                            id,
+                          ),
+                        ]);
+                        return;
+                      }
+                      if (
+                        event.key === "Escape" &&
+                        textSelection &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault();
+                        setTextSelection(null);
+                        return;
+                      }
                       if (
                         event.key !== "Escape" ||
                         event.nativeEvent.isComposing ||
@@ -618,31 +840,39 @@ export default function NoteEditor({
                         menu.text.slice(0, menu.lineStart) +
                         line +
                         menu.text.slice(menu.lineEnd);
-                      if (text !== block.text) onBlockChange({ ...block, text });
+                      if (text !== block.text)
+                        onBlockChange(editFormattedText(block, text));
                     }}
                   />
                 )}
 
-                {/* 슬래시를 입력한 블록 아래에만 메뉴를 보여준다.*/}
+                {/* 슬래시를 입력한 블록에 메뉴를 띄운다. */}
                 {menu && (
-                  <div role="group" aria-label="블록 메뉴">
-                    <button type="button" onClick={() => selectOption("TEXT")}>
-                      텍스트
-                    </button>
-                    <button type="button" onClick={() => selectOption("HEADING")}>
-                      소제목
-                    </button>
-                    <button type="button" onClick={() => selectOption("TABLE")}>
-                      표
-                    </button>
-                    <button type="button" onClick={() => selectOption("CODE")}>
-                      코드 블록
-                    </button>
-                    {onCreateSubpage && (
-                      <button type="button" onClick={() => selectOption("SUBPAGE")}>
-                        페이지 생성
+                  <div
+                    className="note-slash-menu"
+                    data-slash-menu
+                    ref={slashMenuElement}
+                    style={{
+                      left: menu.left,
+                      top: menu.top,
+                      right: "auto",
+                      transform: menu.above ? "translateY(-100%)" : undefined,
+                    }}
+                    role="group"
+                    aria-label="블록 메뉴"
+                  >
+                    <strong>블록 추가</strong>
+                    {slashOptions.map(({ type, label, level }, index) => (
+                      <button
+                        key={label}
+                        type="button"
+                        data-active={index === slashOptionIndex || undefined}
+                        onPointerEnter={() => setSlashOptionIndex(index)}
+                        onClick={() => selectOption(type, level)}
+                      >
+                        {label}
                       </button>
-                    )}
+                    ))}
                   </div>
                 )}
               </div>
@@ -651,20 +881,101 @@ export default function NoteEditor({
         </div>
       ))}
 
-      {dragRect && createPortal(
-        <div
-          aria-hidden="true"
-          style={{
-            position: "fixed",
-            zIndex: 1000,
-            ...dragRect,
-            pointerEvents: "none",
-            border: "1px solid #2583ff",
-            backgroundColor: "rgba(37,131,255,0.2)",
-          }}
-        />,
-        document.body,
-      )}
+      {textSelection &&
+        createPortal(
+          <div
+            className="note-slash-menu note-selection-menu"
+            style={{ left: textSelection.left, top: textSelection.top }}
+            data-above={textSelection.above}
+            role="group"
+            aria-label="선택한 텍스트를 블록으로 변환"
+            ref={selectionMenu}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) {
+                setTextSelection(null);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setTextSelection(null);
+            }}
+          >
+            <strong>선택한 내용 변환</strong>
+            <div className="note-selection-format">
+              <label>
+                크기
+                <select
+                  value={textSelection.format.fontSize ?? 16}
+                  onChange={(event) => {
+                    const fontSize = Number(
+                      event.currentTarget.value,
+                    ) as NoteTextFormat["fontSize"];
+                    changeSelectionFormat({ fontSize });
+                  }}
+                >
+                  {[14, 16, 20, 24, 32].map((size) => (
+                    <option key={size} value={size}>
+                      {size}px
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                색상
+                <select
+                  value={textSelection.format.color ?? ""}
+                  onChange={(event) => {
+                    const color = (event.currentTarget.value ||
+                      undefined) as NoteTextFormat["color"];
+                    changeSelectionFormat({ color });
+                  }}
+                >
+                  <option value="">기본</option>
+                  <option value="red">빨강</option>
+                  <option value="blue">파랑</option>
+                  <option value="green">초록</option>
+                  <option value="purple">보라</option>
+                </select>
+              </label>
+              <label className="note-selection-bold">
+                <input
+                  type="checkbox"
+                  checked={textSelection.format.bold ?? false}
+                  onChange={(event) => {
+                    const bold = event.currentTarget.checked;
+                    changeSelectionFormat({ bold });
+                  }}
+                />
+                굵게
+              </label>
+            </div>
+            <button type="button" onClick={() => convertSelection("HEADING")}>
+              소제목
+            </button>
+            <button type="button" onClick={() => convertSelection("CODE")}>
+              코드 블록
+            </button>
+            <button type="button" onClick={() => convertSelection("TABLE")}>
+              표
+            </button>
+          </div>,
+          document.body,
+        )}
+
+      {dragRect &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            style={{
+              position: "fixed",
+              zIndex: 1000,
+              ...dragRect,
+              pointerEvents: "none",
+              border: "1px solid #2583ff",
+              backgroundColor: "rgba(37,131,255,0.2)",
+            }}
+          />,
+          document.body,
+        )}
     </div>
   );
   //마우스 드레그 선택하기

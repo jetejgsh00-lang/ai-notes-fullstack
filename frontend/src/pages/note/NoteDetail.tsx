@@ -1,6 +1,12 @@
 import { isAxiosError } from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import type { Dispatch, SetStateAction } from "react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useOutletContext,
+} from "react-router-dom";
 import { trashNote } from "../../api/noteApi";
 
 import {
@@ -9,11 +15,17 @@ import {
   fetchNotes,
   updateNote,
   uploadNoteImage,
+  addFavoriteNote,
+  removeFavoriteNote,
 } from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import type { NoteBlock } from "../../types/NoteBlock";
 import NoteBlockEditor from "../../components/note/NoteEditor";
-import { ensureTextBlock, moveNoteBlock, readNoteBlocks } from "../../utils/noteBlocks";
+import {
+  ensureTextBlock,
+  moveNoteBlock,
+  readNoteBlocks,
+} from "../../utils/noteBlocks";
 import type { BlockDropPosition } from "../../utils/noteBlocks";
 
 type DetailResult =
@@ -22,6 +34,82 @@ type DetailResult =
 
 export default function NoteDetail() {
   const { noteId } = useParams();
+  const { sidebarNotes } = useOutletContext<{ sidebarNotes: Note[] }>();
+  const [secondNoteId, setSecondNoteId] = useState("");
+  const splitSide =
+    localStorage.getItem("ai-notes-split-side") === "left" ? "left" : "right";
+  const splitPending = useRef(false);
+  const setSplitPending = useCallback((pending: boolean) => {
+    splitPending.current = pending;
+  }, []);
+
+  function changeSplitNote(nextId: string) {
+    if (nextId === secondNoteId) return;
+    if (
+      splitPending.current &&
+      !window.confirm(
+        "분할로 연 자료에 저장되지 않은 변경 내용이 있습니다. 이 자료를 닫을까요?",
+      )
+    ) {
+      return;
+    }
+    splitPending.current = false;
+    setSecondNoteId(nextId);
+  }
+
+  //자료 선택 메유, 두번째 편집화면울 붙이는단계(분할)
+  const splitNoteId = secondNoteId === noteId ? "" : secondNoteId;
+  const secondPane = splitNoteId ? (
+    <NoteDetailPane
+      key={splitNoteId}
+      noteId={splitNoteId}
+      onPendingChange={setSplitPending}
+    />
+  ) : null;
+
+  return (
+    <main className="note-split-view">
+      <div className="note-split-toolbar">
+        <label>
+          {splitSide === "left" ? "왼쪽에 열 자료" : "오른쪽에 열 자료"}{" "}
+          <select
+            value={splitNoteId}
+            onChange={(event) => changeSplitNote(event.currentTarget.value)}
+          >
+            <option value="" disabled>
+              자료 선택
+            </option>
+            {sidebarNotes
+              .filter((note) => String(note.id) !== noteId)
+              .map((note) => (
+                <option key={note.id} value={note.id}>
+                  {note.title.trim() || "제목 없음"}
+                </option>
+              ))}
+          </select>
+        </label>
+        {splitNoteId && (
+          <button type="button" onClick={() => changeSplitNote("")}>
+            분할 보기 닫기
+          </button>
+        )}
+      </div>
+      <div className="note-split-panes" data-split={Boolean(splitNoteId)}>
+        {splitSide === "left" && secondPane}
+        <NoteDetailPane key={noteId} noteId={noteId} />
+        {splitSide === "right" && secondPane}
+      </div>
+    </main>
+  );
+}
+
+function NoteDetailPane({
+  noteId,
+  onPendingChange,
+}: {
+  noteId?: string;
+  onPendingChange?: (pending: boolean) => void;
+}) {
   const [result, setResult] = useState<DetailResult | null>(null);
   const [notes, setNotes] = useState<Note[]>([]); //조회용
   const [childNotesError, setChildNotesError] = useState("");
@@ -81,15 +169,7 @@ export default function NoteDetail() {
   }
 
   return (
-    <main
-      style={{
-        width: "min(100%, 760px)",
-        margin: "0 auto",
-        padding: "16px 24px",
-        boxSizing: "border-box",
-        textAlign: "left",
-      }}
-    >
+    <section className="note-detail-page">
       {!current ? (
         <p role="status">자료를 불러오는 중입니다.</p>
       ) : "note" in current ? (
@@ -112,6 +192,7 @@ export default function NoteDetail() {
             key={current.noteId}
             noteId={current.noteId}
             note={current.note}
+            onPendingChange={onPendingChange}
             childNotes={childNotes}
           />
 
@@ -132,7 +213,7 @@ export default function NoteDetail() {
       {(!current || !("note" in current)) && (
         <Link to="/mypage">내 자료 목록</Link>
       )}
-    </main>
+    </section>
   );
 }
 
@@ -142,15 +223,55 @@ function NoteEditor({
   noteId,
   note,
   childNotes,
+  onPendingChange,
 }: {
   noteId: string;
   note: Note;
   childNotes: Note[];
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const navigate = useNavigate();
+
+  const { setSidebarNotes, favoriteNotes, setFavoriteNotes } =
+    useOutletContext<{
+      favoriteNotes: Note[];
+      setFavoriteNotes: Dispatch<SetStateAction<Note[]>>;
+      setSidebarNotes: Dispatch<SetStateAction<Note[]>>;
+    }>();
+
   const [title, setTitle] = useState(
     note.title === "제목 없음" ? "" : note.title,
   );
+  const [favoritePending, setFavoritePending] = useState(false);
+  const [favoriteError, setFavoriteError] = useState("");
+  const isFavorite = favoriteNotes.some((item) => item.id === note.id);
+
+  async function handleToggleFavorite() {
+    if (favoritePending) return;
+
+    setFavoritePending(true);
+    setFavoriteError("");
+    try {
+      if (isFavorite) {
+        await removeFavoriteNote(note.id);
+        setFavoriteNotes((previous) =>
+          previous.filter((item) => item.id !== note.id),
+        );
+      } else {
+        await addFavoriteNote(note.id);
+        setFavoriteNotes((previous) =>
+          previous.some((item) => item.id === note.id)
+            ? previous
+            : [note, ...previous],
+        );
+      }
+    } catch {
+      setFavoriteError("즐겨찾기를 변경하지 못했습니다.");
+    } finally {
+      setFavoritePending(false);
+    }
+  }
+
   const [initialBlocks] = useState<NoteBlock[]>(() =>
     readNoteBlocks(note.content, noteId),
   );
@@ -208,6 +329,10 @@ function NoteEditor({
 
   const persistedTitle = title.trim() ? title : "제목 없음";
   const dirty = persistedTitle !== saved.title || content !== saved.content;
+
+  useEffect(() => {
+    onPendingChange?.(dirty || saving);
+  }, [dirty, saving, onPendingChange]);
   const failedDraft =
     failed?.title === persistedTitle && failed.content === content;
 
@@ -276,9 +401,15 @@ function NoteEditor({
     });
   }
 
-  function handleMoveBlock(draggedId: string, targetId: string, position: BlockDropPosition) {
+  function handleMoveBlock(
+    draggedId: string,
+    targetId: string,
+    position: BlockDropPosition,
+  ) {
     const rowId = crypto.randomUUID();
-    commitBlockChange((previous) => moveNoteBlock(previous, draggedId, targetId, position, rowId));
+    commitBlockChange((previous) =>
+      moveNoteBlock(previous, draggedId, targetId, position, rowId),
+    );
   }
 
   //서브페이지 추가 블록
@@ -362,6 +493,10 @@ function NoteEditor({
         pageIds.filter((_, index) => results[index].status === "fulfilled"),
       );
       if (moved.size > 0) {
+        setSidebarNotes((previous) =>
+          previous.filter((item) => !moved.has(item.id)),
+        ); //휴지통에넣으면 사이드바 제목도같이사라짐
+
         setTrashedPageIds((previous) => new Set([...previous, ...moved]));
         const removeTrashedLinks = (items: NoteBlock[]) =>
           ensureTextBlock(
@@ -469,32 +604,55 @@ function NoteEditor({
       {trashing && <p role="status">휴지통으로 보내는 중…</p>}
       {trashError && <p role="alert">{trashError}</p>}
       <article inert={creating}>
-        <h1>자료 편집</h1>
-        <div>
-          <label htmlFor="detail-title">제목</label>
-          <input
-            id="detail-title"
-            placeholder="제목 없음"
-            value={title}
-            maxLength={200}
-            onChange={(event) => setTitle(event.target.value)}
-            onCompositionStart={() => setComposing(true)}
-            onCompositionEnd={() => setComposing(false)}
-            onKeyDown={(event) => {
-              if (
-                event.key !== "Enter" ||
-                event.nativeEvent.isComposing ||
-                composing
-              )
-                return;
-              event.preventDefault();
-              void save();
-              body.current
-                ?.querySelector<HTMLElement>("input, textarea")
-                ?.focus();
-            }}
-          />
+        <div className="note-title-row">
+          <h1 className="note-title-heading">
+            <input
+              id={`detail-title-${noteId}`}
+              className="note-title-input"
+              aria-label="자료 제목"
+              placeholder="제목 없음"
+              value={title}
+              maxLength={200}
+              onChange={(event) => {
+                const nextTitle = event.currentTarget.value;
+                setTitle(nextTitle);
+
+                setSidebarNotes((notes) =>
+                  notes.map((item) =>
+                    item.id === note.id ? { ...item, title: nextTitle } : item,
+                  ),
+                );
+              }}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={() => setComposing(false)}
+              onKeyDown={(event) => {
+                if (
+                  event.key !== "Enter" ||
+                  event.nativeEvent.isComposing ||
+                  composing
+                )
+                  return;
+                event.preventDefault();
+                void save();
+                body.current
+                  ?.querySelector<HTMLElement>("input, textarea")
+                  ?.focus();
+              }}
+            />
+          </h1>
+          <button
+            type="button"
+            className="note-favorite-toggle"
+            aria-label="즐겨찾기"
+            aria-pressed={isFavorite}
+            title={isFavorite ? "즐겨찾기 해제" : "즐겨찾기 등록"}
+            disabled={favoritePending}
+            onClick={() => void handleToggleFavorite()}
+          >
+            {isFavorite ? "★" : "☆"}
+          </button>
         </div>
+        {favoriteError && <p role="alert">{favoriteError}</p>}
         <div
           ref={body}
           role="group"

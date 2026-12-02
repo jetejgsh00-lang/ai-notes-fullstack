@@ -137,8 +137,23 @@ public class PostServiceImpl implements PostService {
     }
 
     @Override
+    @Transactional
     public boolean deletePost(Long id, Long userId) {
-        return postMapper.deletePostById(id, userId) > 0;
+        if (postMapper.deletePostById(id, userId) == 0) {
+            return false;
+        }
+
+        // DB 삭제가 확정된 뒤 게시글용 이미지 복사본을 정리한다.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                //afterCompletion DB 트랜잭션이 끝난 뒤 Spring이 호출해 주는 메서드
+                if (status == TransactionSynchronization.STATUS_COMMITTED) {//STATUS_COMMITTED DB삭제 확정
+                    imageStorageService.deletePostImages(id);
+                }
+            }
+        });
+        return true;
     }
 
 
@@ -174,7 +189,7 @@ public class PostServiceImpl implements PostService {
                     yield block.path("text").isTextual()
                         && level.isIntegralNumber()
                         && level.canConvertToInt()
-                        && level.asInt() >= 1 && level.asInt() <= 3;
+                        && level.asInt() >= 1 && level.asInt() <= 5;
                 }
                 case "TABLE" -> isValidTableCells(block.path("cells"));
                 case "IMAGE" -> block.path("src").isTextual() && block.path("alt").isTextual();

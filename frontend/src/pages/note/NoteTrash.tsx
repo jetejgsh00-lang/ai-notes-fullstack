@@ -1,15 +1,20 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import type { Dispatch, SetStateAction } from "react";
+import { Link, useOutletContext } from "react-router-dom";
 import {
   fetchTrashedNotes,
   permanentlyDeleteNote,
   restoreNote,
   emptyTrash,
+  fetchNotes,
 } from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
 
 export default function NoteTrash() {
+  const { setSidebarNotes } = useOutletContext<{
+    setSidebarNotes: Dispatch<SetStateAction<Note[]>>;
+  }>();
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [error, setError] = useState("");
   const [deleteError, setDeleteError] = useState("");
@@ -98,6 +103,12 @@ export default function NoteTrash() {
 
     try {
       await restoreNote(noteId);
+
+      void fetchNotes()
+        .then(setSidebarNotes)
+        .catch(() => {
+          setDeleteError("자료는 복원되었지만 왼쪽 목록을 갱신하지못했습니다.");
+        });
       setNotes(
         (previous) => previous?.filter((note) => note.id !== noteId) ?? null,
       );

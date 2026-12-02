@@ -8,9 +8,12 @@ import { readNoteBlocks } from "../../utils/noteBlocks";
 import NoteEditor from "../../components/note/NoteEditor";
 
 import {
+  createPostComment,
   deletePost,
+  fetchPostComments,
   fetchPostDetail,
   type Post,
+  type PostComment,
   updatePost,
 } from "../../api/postApi";
 
@@ -26,6 +29,12 @@ export default function PostDetail() {
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [comments, setComments] = useState<PostComment[] | null>(null);
+  const [commentsError, setCommentsError] = useState("");
+  //댓글입력상태
+  const [commentContent, setCommentContent] = useState("");
+  const [postingComment, setPostingComment] = useState(false);
+  const [commentSubmitError, setCommentSubmitError] = useState("");
 
   const { postId } = useParams<{ postId: string }>();
   const [result, setResult] = useState<
@@ -33,6 +42,7 @@ export default function PostDetail() {
   >(null);
   const [myId, setMyId] = useState<number | null>(null);
 
+  //게시글조회
   useEffect(() => {
     if (!postId) return;
     const controller = new AbortController();
@@ -54,6 +64,27 @@ export default function PostDetail() {
       });
     return () => controller.abort();
   }, [postId]);
+  //댓글 조회
+  useEffect(() => {
+    if (!postId) return;
+    //controller.signal.aborted 참거짓으로 취소가 켜진지 알려줌
+    const controller = new AbortController();
+    setComments(null);
+    setCommentsError("");
+
+    fetchPostComments(postId, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setComments(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCommentsError("댓글을 불러오지 못했습니다.");
+        }
+      });
+    return () => controller.abort();
+  }, [postId]);
+
+  //게시글삭제
   const current = result?.id === postId ? result : null;
 
   useEffect(() => {
@@ -68,6 +99,40 @@ export default function PostDetail() {
       });
     return () => controller.abort();
   }, []);
+  //댓글등록함수
+  async function handleCreateComment(
+    event: FormEvent<HTMLFormElement>,
+    postId: number,
+  ) {
+    event.preventDefault();
+    if (postingComment || myId === null) return;
+
+    const content = commentContent.trim();
+    if (!content) {
+      setCommentSubmitError("댓글 내용을 입력해주세요.");
+      return;
+    }
+    setPostingComment(true);
+    setCommentSubmitError("");
+
+    try {
+      await createPostComment(postId, content);
+      setCommentContent("");
+
+      try {
+        setComments(await fetchPostComments(String(postId)));
+        setCommentsError("");
+      } catch {
+        setCommentsError(
+          "댓글은 등록되었지만, 목록을 다시 불러오지 못했습니다.",
+        );
+      }
+    } catch {
+      setCommentSubmitError("댓글을 등록 하지못했습니다.");
+    } finally {
+      setPostingComment(false);
+    }
+  }
 
   //삭제
   async function handleDelete(id: number) {
@@ -91,24 +156,25 @@ export default function PostDetail() {
     if (!draft || saving || deleting || myId !== post.userId) return;
 
     const title = draft.title.trim();
-    const content = draft.blocks === null
-      ? draft.content
-      : draft.blocks
-          .flatMap((block) => {
-            switch (block.type) {
-              case "TEXT":
-              case "HEADING":
-                return [block.text];
-              case "TABLE":
-                return block.cells.map((row) => row.join(" | "));
-              case "IMAGE":
-                return [block.alt.trim() || "첨부 사진"];
-              default:
-                return [];
-            }
-          })
-          .filter((text) => text.trim())
-          .join("\n\n");
+    const content =
+      draft.blocks === null
+        ? draft.content
+        : draft.blocks
+            .flatMap((block) => {
+              switch (block.type) {
+                case "TEXT":
+                case "HEADING":
+                  return [block.text];
+                case "TABLE":
+                  return block.cells.map((row) => row.join(" | "));
+                case "IMAGE":
+                  return [block.alt.trim() || "첨부 사진"];
+                default:
+                  return [];
+              }
+            })
+            .filter((text) => text.trim())
+            .join("\n\n");
 
     if (!title || !content.trim()) {
       setEditError("제목과 본문을 입력해주세요.");
@@ -123,7 +189,12 @@ export default function PostDetail() {
       await updatePost(post.id, title, content, contentBlocks);
       setResult({
         id: String(post.id),
-        post: { ...post, title, content, contentBlocks: contentBlocks ?? post.contentBlocks },
+        post: {
+          ...post,
+          title,
+          content,
+          contentBlocks: contentBlocks ?? post.contentBlocks,
+        },
       });
       setDraft(null);
     } catch {
@@ -217,6 +288,14 @@ export default function PostDetail() {
       ) : (
         <article className="post-detail">
           <h1>{current.post.title}</h1>
+          <p className="post-meta">
+            {current.post.authorNickname && <span>{current.post.authorNickname}</span>}
+            {current.post.createdAt && (
+              <time dateTime={current.post.createdAt}>
+                {current.post.createdAt.slice(0, 10)}
+              </time>
+            )}
+          </p>
           {current.post.contentBlocks ? (
             <div className="post-blocks">
               <ReadOnlyNoteBody
@@ -316,6 +395,55 @@ export default function PostDetail() {
               {deleteError && <p role="alert">{deleteError}</p>}
             </>
           )}
+
+          <section className="post-comments" aria-labelledby="comments-heading">
+            <h2 id="comments-heading">댓글</h2>
+            {myId !== null ? (
+              <form
+                onSubmit={(event) =>
+                  void handleCreateComment(event, current.post.id)
+                }
+              >
+                <label htmlFor="comment-content">댓글 내용</label>
+                <textarea
+                  id="comment-content"
+                  value={commentContent}
+                  onChange={(event) => setCommentContent(event.target.value)}
+                  maxLength={1000}
+                  disabled={postingComment}
+                  required
+                />
+                {commentSubmitError && <p role="alert">{commentSubmitError}</p>}
+                <button type="submit" disabled={postingComment}>
+                  {postingComment ? "등록 중..." : "댓글 등록"}
+                </button>
+              </form>
+            ) : (
+              <p>
+                댓글을 쓰려면 <Link to="/login">로그인</Link>해 주세요.
+              </p>
+            )}
+
+            {commentsError ? (
+              <p role="alert">{commentsError}</p>
+            ) : comments === null ? (
+              <p role="status">댓글을 불러오는중입니다.</p>
+            ) : comments.length === 0 ? (
+              <p>댓글이 없습니다.</p>
+            ) : (
+              <ul>
+                {comments.map((comment) => (
+                  <li key={comment.id}>
+                    <strong>{comment.authorNickname}</strong>
+                    <p style={{ whiteSpace: "pre-wrap" }}>{comment.content}</p>
+                    <time dateTime={comment.createdAt}>
+                      {comment.createdAt.slice(0, 10)}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </article>
       )}
       <Link to="/posts">게시글 목록</Link>
