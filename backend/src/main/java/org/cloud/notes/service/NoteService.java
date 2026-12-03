@@ -2,6 +2,7 @@ package org.cloud.notes.service;
 
 import java.util.List;
 
+import org.cloud.notes.dto.NoteCategoryDto;
 import org.cloud.notes.dto.NoteDto;
 
 public interface NoteService {
@@ -17,6 +18,9 @@ public interface NoteService {
     boolean deleteNote(Long id, Long userId);
     //노트 삭제
     
+
+
+
     //휴지통
     
     List<NoteDto> listTrashedNotes(Long userId);
@@ -34,4 +38,25 @@ public interface NoteService {
     boolean addFavorite(Long id, Long userId);
 
     void removeFavorite(Long id, Long userId);
+
+
+
+
+
+    // 내 카테고리 목록을 조회한다.
+    List<NoteCategoryDto> listCategories(Long userId);
+
+    // 카테고리를 만들고 새 번호를 반환한다.
+    Long createCategory(Long userId, String name);
+
+    // 내 카테고리의 이름을 변경하거나 삭제한다.
+    boolean renameCategory(Long id, Long userId, String name);
+    boolean deleteCategory(Long id, Long userId);
+
+    // 최상위 자료의 카테고리를 변경한다. null이면 미분류다.
+    boolean changeNoteCategory(Long noteId, Long userId, Long categoryId);
+
+    //페이지끼리 블록이동
+    void moveBlock(Long userId, Long sourceNoteId,
+            Long targetNoteId, String blockId, String targetBlockId, String position );
 }

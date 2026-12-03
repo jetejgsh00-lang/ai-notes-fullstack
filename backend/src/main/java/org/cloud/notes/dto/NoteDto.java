@@ -18,4 +18,5 @@ public class NoteDto {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime deletedAt;//휴지통
+    private Long categoryId; // null이면 미분류
 }

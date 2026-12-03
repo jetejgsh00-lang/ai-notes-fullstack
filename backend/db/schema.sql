@@ -14,10 +14,21 @@ CREATE TABLE `users` (
   UNIQUE KEY `uk_users_login_id` (`login_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE `note_categories` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint NOT NULL,
+  `name` varchar(80) NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_note_categories_user_name` (`user_id`, `name`),
+  CONSTRAINT `fk_note_categories_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `notes` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `user_id` bigint NOT NULL,
   `parent_note_id` bigint DEFAULT NULL,
+  `category_id` bigint DEFAULT NULL,
   `title` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
   `content` text COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '원본 메모 블록 JSON',
   `ai_content` text COLLATE utf8mb4_unicode_ci COMMENT 'AI 정리 결과 블록 JSON. 정리 전에는 NULL',
@@ -27,6 +38,8 @@ CREATE TABLE `notes` (
   PRIMARY KEY (`id`),
   KEY `idx_notes_user_created` (`user_id`,`created_at`),
   KEY `idx_notes_parent` (`parent_note_id`),
+  KEY `idx_notes_category` (`category_id`),
+  CONSTRAINT `fk_notes_category` FOREIGN KEY (`category_id`) REFERENCES `note_categories` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_notes_parent` FOREIGN KEY (`parent_note_id`) REFERENCES `notes` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_notes_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

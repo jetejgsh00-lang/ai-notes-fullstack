@@ -8,4 +8,5 @@ export interface Note {
   createAt: string;
   updatedAt: string;
   deletedAt: string | null;
+  categoryId: number | null;
 }

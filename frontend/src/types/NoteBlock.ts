@@ -28,7 +28,7 @@ export type NoteHeadingLevel = (typeof noteHeadingLevels)[number]["level"];
 export type NoteBlock = { id: string; rowId?: string } & (
   | { type: "TEXT"; text: string; format?: NoteTextFormat; formats?: NoteTextRange[] }
   | { type: "HEADING"; text: string; level: NoteHeadingLevel }
-  | { type: "TABLE"; cells: string[][]; columnWidths?: number[]; headerRow?: boolean; headerColumn?: boolean }
+  | { type: "TABLE"; cells: string[][]; columnWidths?: number[]; rowHeight?: number; headerRow?: boolean; headerColumn?: boolean }
   | { type: "PAGE"; pageId: number; reference?: boolean; referenceTitle?: string }
   | { type: "IMAGE"; src: string; alt: string }
   | { type: "CODE"; text: string; language: string }

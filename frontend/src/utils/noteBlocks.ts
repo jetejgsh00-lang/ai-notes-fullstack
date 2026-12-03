@@ -144,6 +144,13 @@ export function moveNoteBlock(
   });
 }
 
+export function getTableRowHeight(block: Extract<NoteBlock, { type: "TABLE" }>) {
+  const height = block.rowHeight;
+  return typeof height === "number" && Number.isFinite(height)
+    ? Math.min(240, Math.max(28, height))
+    : undefined;
+}
+
 export function getTableColumnWidths(block: Extract<NoteBlock, { type: "TABLE" }>) {
   const count = block.cells.reduce((max, row) => Math.max(max, row.length), 0);
   return Array.from({ length: count }, (_, index) => {

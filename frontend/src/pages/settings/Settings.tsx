@@ -5,8 +5,6 @@ import { useEffect, useState } from "react";
 export default function Settings() {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [theme, setTheme] = useState<UserSettings["theme"]>("light");
-  const [imageSize, setImageSize] = useState<"small" | "wide">(() =>
-  localStorage.getItem("ai-notes-image-size") === "wide" ? "wide" : "small");//사용자 설정에서 이미지 크기 가져오기
   const [splitSide, setSplitSide] = useState<"left" | "right">(() =>
     localStorage.getItem("ai-notes-split-side") === "left" ? "left" : "right",
   );
@@ -42,7 +40,6 @@ export default function Settings() {
     try {
       await saveSettings(theme, settings.shortcuts);
       // 이미지 크기는 현재 브라우저에 저장한다.
-      localStorage.setItem("ai-notes-image-size", imageSize);
       localStorage.setItem("ai-notes-split-side", splitSide);
       document.documentElement.dataset.theme = theme;
       setMessage("설정을 저장했습니다.");
@@ -81,24 +78,6 @@ export default function Settings() {
             <option value="light">밝은 화면</option>
             <option value="dark">어두운 화면</option>
           </select>
-
-          <div>
-            <label htmlFor="image-size">노트 이미지 크기</label>
-            <select
-              name="image-size"
-              id="image-size"
-              value={imageSize}
-              disabled={saving}
-              onChange={(event) => {
-                setImageSize(event.target.value === "wide" ? "wide" : "small");
-                setMessage("");
-              }}
-            >
-              <option value="small">작은 이미지</option>
-              <option value="wide">넓은 이미지</option>
-            </select>
-          </div>
-
 
           <div>
             <label htmlFor="split-side">분할 화면 위치</label>

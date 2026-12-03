@@ -21,7 +21,8 @@
     </insert>
 
     <select id="selectNotesByUserId" resultType="NoteDto">
-        SELECT id, user_id, parent_note_id, title, content, ai_content, created_at, updated_at
+        SELECT id, user_id, parent_note_id, category_id AS categoryId,
+         title, content, ai_content, created_at, updated_at
         FROM notes
         WHERE user_id = #{userId}
           AND deleted_at IS NULL
@@ -29,12 +30,23 @@
     </select>
 
     <select id="selectNoteById" resultType="NoteDto">
-        SELECT id, user_id, parent_note_id, title, content, ai_content, created_at, updated_at
+        SELECT id, user_id, parent_note_id, category_id AS categoryId,
+         title, content, ai_content, created_at, updated_at
         FROM notes
         WHERE id = #{id}
           AND user_id = #{userId}
           AND deleted_at IS NULL
     </select>
+
+    <select id="selectNoteByIdForUpdate" resultType="NoteDto">
+	    SELECT id, content
+	    FROM notes
+	    WHERE id = #{id}
+	      AND user_id = #{userId}
+	      AND deleted_at IS NULL
+	    FOR UPDATE
+	</select>
+
 
     <update id="updateNote" parameterType="NoteDto">
         UPDATE notes
@@ -165,4 +177,25 @@
             WHERE f.user_id = #{userId} AND f.note_id = #{id}
         )
     </select>
+
+
+
+    <!-- 내 최상위 자료에 내 카테고리를 지정하거나 미분류로 변경한다. -->
+	<update id="updateNoteCategory">
+	    UPDATE notes
+	    SET category_id = #{categoryId,jdbcType=BIGINT}
+	    WHERE id = #{id}
+	      AND user_id = #{userId}
+	      AND parent_note_id IS NULL
+	      AND deleted_at IS NULL
+	      AND (
+	          #{categoryId,jdbcType=BIGINT} IS NULL
+	          OR EXISTS (
+	              SELECT 1
+	              FROM note_categories
+	              WHERE id = #{categoryId,jdbcType=BIGINT}
+	                AND user_id = #{userId}
+	          )
+	      )
+	</update>
 </mapper>

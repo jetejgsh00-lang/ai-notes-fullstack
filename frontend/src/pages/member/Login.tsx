@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { getCurrentMember, login, logout } from "../../api/memberApi";
 import type { Member } from "../../api/memberApi";
+import { ActionIcon } from "../../components/IconButton";
 import "../../App.css";
 
 function Login() {
@@ -79,15 +80,37 @@ function Login() {
 
   return (
     <main className="login-screen">
-      <section className="login-card" aria-labelledby="login-heading">
+      <section
+        className={member ? "login-card login-welcome-card" : "login-card"}
+        aria-labelledby="login-heading"
+      >
         <p className="login-brand">AI Notes</p>
-        <h1 id="login-heading">{member ? "로그인 완료" : "로그인"}</h1>
+        <h1 id="login-heading">{member ? `환영합니다, ${member.nickname}님!` : "로그인"}</h1>
         {checkingSession ? (
           <p role="status">로그인 상태를 확인하는 중입니다.</p>
         ) : member ? (
-          <p role="status">
-            <strong>{member.nickname}</strong>님, 로그인되었습니다.
-          </p>
+          <div className="login-welcome">
+            <p className="login-intro">
+              AI Notes는 공부한 내용과 자료를 한곳에 정리하는 노트 서비스예요.
+            </p>
+            <ul className="login-feature-list" aria-label="AI Notes에서 할 수 있는 일">
+              <li>
+                <span className="login-feature-icon"><ActionIcon icon="newNote" /></span>
+                <h2>자료 작성</h2>
+                <p>텍스트, 표, 이미지를 넣어 나만의 노트를 만들어요.</p>
+              </li>
+              <li>
+                <span className="login-feature-icon"><ActionIcon icon="folderAdd" /></span>
+                <h2>자료 정리</h2>
+                <p>카테고리로 분류하고 자주 보는 자료는 즐겨찾기에 담아요.</p>
+              </li>
+              <li>
+                <span className="login-feature-icon"><ActionIcon icon="board" /></span>
+                <h2>자료 공유</h2>
+                <p>정리한 자료를 공용 게시판에 올리고 댓글로 이야기를 나눠요.</p>
+              </li>
+            </ul>
+          </div>
         ) : (
           <form className="login-form" onSubmit={handleLogin}>
             {state?.joined && <p role="status">가입이 완료되었습니다. 로그인해 주세요.</p>}
@@ -120,6 +143,7 @@ function Login() {
         {member && error && <p className="login-error" role="alert">{error}</p>}
         {!checkingSession && (
           <nav className="login-links" aria-label="로그인 화면 메뉴">
+            {member && <Link className="login-start-link" to="/mypage">내 자료 열기</Link>}
             {member ? (
               <button type="button" disabled={submitting} onClick={handleLogout}>
                 {submitting ? "로그아웃 중…" : "로그아웃"}

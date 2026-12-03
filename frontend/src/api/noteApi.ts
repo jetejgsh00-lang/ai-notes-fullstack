@@ -1,5 +1,7 @@
 import api from "./axios";
 
+import type { NoteCategory } from "../types/NoteCategory";
+import type { BlockDropPosition } from "../utils/noteBlocks";
 import type { Note } from "../types/Note";
 
 export async function fetchNotes(): Promise<Note[]> {
@@ -74,6 +76,20 @@ export async function updateNote(
     },
   );
 }
+//블록이동 타입
+export async function moveNoteBlockBetweenNotes(
+  sourceNoteId: string,
+  targetNoteId: string,
+  blockId: string,
+  targetBlockId: string,
+  position: BlockDropPosition,
+): Promise<void> {
+  await api.post(
+    `/notes/${sourceNoteId}/blocks/move`,
+    { targetNoteId: Number(targetNoteId), blockId, targetBlockId, position },
+    { headers: await noteCsrfHeaders() },
+  );
+}
 
 export async function trashNote(noteId: string): Promise<void> {
   //휴지통
@@ -131,6 +147,54 @@ export async function addFavoriteNote(noteId: number): Promise<void> {
 
 export async function removeFavoriteNote(noteId: number): Promise<void> {
   await api.delete(`/notes/${noteId}/favorite`, {
+    headers: await noteCsrfHeaders(),
+  });
+}
+//카테고리 조회
+export async function fetchNoteCategories(
+  signal?: AbortSignal,
+): Promise<NoteCategory[]> {
+  const { data } = await api.get<NoteCategory[]>("/notes/categories", {
+    signal,
+  }); //로그인한 회원의 카테고리 배열을 가져옴
+  return data;
+}
+//(내자료)새카테고리를 만듬
+export async function createNoteCategory(name: string): Promise<number> {
+  const { data } = await api.post<number>(
+    "/notes/categories",
+    { name },
+    { headers: await noteCsrfHeaders() },
+  );
+  return data;
+}
+
+//기본 자료를 카테고리로 옮기는 함수
+
+export async function changeNoteCategory(
+  noteId: number,
+  categoryId: number | null,
+): Promise<void> {
+  await api.patch(
+    `/notes/${noteId}/category`,
+    { categoryId },
+    { headers: await noteCsrfHeaders() },
+  );
+}
+//카테고리 이름 변경 삭제
+export async function renameNoteCategory(
+  categoryId: number,
+  name: string,
+): Promise<void> {
+  await api.patch(
+    `/notes/categories/${categoryId}`,
+    { name },
+    { headers: await noteCsrfHeaders() },
+  );
+}
+
+export async function deleteNoteCategory(categoryId: number): Promise<void> {
+  await api.delete(`/notes/categories/${categoryId}`, {
     headers: await noteCsrfHeaders(),
   });
 }

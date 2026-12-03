@@ -1,6 +1,6 @@
 import { isAxiosError } from "axios";
 import { useEffect, useRef, useState } from "react"; //useRef 렌더링이 일어나도 같은값을 보관하는훅
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, FormEvent, SetStateAction } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
 
 import {
@@ -8,9 +8,17 @@ import {
   fetchNote,
   fetchNotes,
   trashNote,
+  fetchNoteCategories,
+  createNoteCategory,
+  changeNoteCategory,
+  renameNoteCategory,
+  deleteNoteCategory,
 } from "../../api/noteApi";
+import type { NoteCategory } from "../../types/NoteCategory";
 import type { Note } from "../../types/Note";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
+import IconButton from "../../components/IconButton";
+import NotePageIcon from "../../components/note/NotePageIcon";
 import { readNoteBlocks } from "../../utils/noteBlocks";
 import {
   fetchSearchHistory,
@@ -19,9 +27,13 @@ import {
   deleteSearchHistory,
 } from "../../api/searchHistoryApi";
 
+const NOTES_PER_PAGE = 10;
+
 export default function NoteList() {
-  const { setSidebarNotes } = useOutletContext<{
+  const { setSidebarNotes, pinnedCategory, pinCategory } = useOutletContext<{
     setSidebarNotes: Dispatch<SetStateAction<Note[]>>;
+    pinnedCategory: NoteCategory | null;
+    pinCategory: (category: NoteCategory | null) => void;
   }>();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
@@ -39,6 +51,20 @@ export default function NoteList() {
   const [trashing, setTrashing] = useState(false);
   const [trashError, setTrashError] = useState("");
   const [searchSort, setSearchSort] = useState<"match" | "updated">("match");
+  const [categories, setCategories] = useState<NoteCategory[]>([]);
+  const categoryDialog = useRef<HTMLDialogElement>(null);
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const [categoryCreateError, setCategoryCreateError] = useState("");
+  const [movingNoteId, setMovingNoteId] = useState<number | null>(null);
+  const [classifying, setClassifying] = useState(false);
+  const [categoryMoveError, setCategoryMoveError] = useState("");
+  //카테고리 이름 변경,삭제
+  const [managingCategory, setManagingCategory] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<
+    "all" | "uncategorized" | number
+  >("all"); //초기화먼저시켜줘야함
+  const [categoryError, setCategoryError] = useState("");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     let active = true;
@@ -62,7 +88,34 @@ export default function NoteList() {
     };
   }, []);
 
+  useEffect(() => {
+    //카테고리목록가져오기
+    const controller = new AbortController();
+
+    fetchNoteCategories(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setCategories(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCategoryError("카테고리 목록을 불러오지 못했습니다.");
+        }
+      });
+    return () => controller.abort();
+  }, []);
+  //
   const rootNotes = notes?.filter((note) => note.parentNoteId === null) ?? []; //부모없는 상위자료만 골라담음
+  const categoryNotes = rootNotes.filter((note) => {
+    //표시목록 고르기
+    if (selectedCategory === "all") return true;
+    if (selectedCategory === "uncategorized") return note.categoryId == null;
+
+    return note.categoryId === selectedCategory;
+  });
+  const pageCount = Math.max(1, Math.ceil(categoryNotes.length / NOTES_PER_PAGE));
+  const currentPage = Math.min(page, pageCount);
+  const pageStart = (currentPage - 1) * NOTES_PER_PAGE;
+  const pageNotes = categoryNotes.slice(pageStart, pageStart + NOTES_PER_PAGE);
   const query = keyword.trim().toLowerCase();
 
   const visibleNotes = query
@@ -132,7 +185,8 @@ export default function NoteList() {
   }
 
   async function handleTrashSelected() {
-    if (!selectingForTrash || trashing || creating || selectedIds.length === 0) return;
+    if (!selectingForTrash || trashing || creating || selectedIds.length === 0)
+      return;
     if (
       !window.confirm(
         `선택한 자료 ${selectedIds.length}개를 휴지통으로 보낼까요?`,
@@ -186,7 +240,9 @@ export default function NoteList() {
     try {
       await saveSearchHistory(term);
       setRecentSearches(await fetchSearchHistory());
-    } catch {}
+    } catch {
+      // 검색 기록 저장에 실패해도 검색 결과를 유지한다.
+    }
   }
 
   async function handleDeleteSearch(id: number) {
@@ -267,56 +323,296 @@ export default function NoteList() {
     }
     return null;
   }
+  //내 자료’ 화면에 카테고리 이름 입력칸과 추가 버튼을 연결
+  async function handleCreateCategory(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (creatingCategory) return;
+
+    const form = event.currentTarget;
+    const name = String(new FormData(form).get("categoryName") ?? "").trim();
+    if (!name) return;
+
+    setCreatingCategory(true);
+    setCategoryCreateError("");
+
+    try {
+      const categoryId = await createNoteCategory(name);
+      form.reset();
+
+      try {
+        setCategories(await fetchNoteCategories());
+        setSelectedCategory(categoryId);
+        setPage(1);
+        setSelectedIds([]);
+        setCategoryError("");
+      } catch {
+        setCategoryError("카테고리는 추가되었지만 목록을 불러오지 못했습니다.");
+      }
+    } catch (cause) {
+      setCategoryCreateError(
+        isAxiosError(cause) && cause.response?.status === 409
+          ? "이미 같은 이름의 카테고리가 있습니다."
+          : "카테고리를 추가하지 못했습니다.",
+      );
+    } finally {
+      setCreatingCategory(false);
+    }
+  }
+
+  async function handleChangeNoteCategory(
+    noteId: number,
+    categoryId: number | null,
+  ) {
+    if (movingNoteId !== null) return;
+
+    setMovingNoteId(noteId);
+    setCategoryMoveError("");
+
+    try {
+      await changeNoteCategory(noteId, categoryId);
+      const updateCategory = (note: Note) =>
+        note.id === noteId ? { ...note, categoryId } : note;
+      setNotes(
+        (previous) => previous?.map(updateCategory) ?? null,
+      );
+      setSidebarNotes((previous) => previous.map(updateCategory));
+    } catch {
+      setCategoryMoveError("자료의 카테고리를 변경하지 못했습니다.");
+    } finally {
+      setMovingNoteId(null);
+    }
+  }
+
+  async function handleRenameCategory(category: NoteCategory) {
+    if (managingCategory) return;
+
+    const name = window
+      .prompt("새 카테고리 이름을 입력해 주세요.", category.name)
+      ?.trim();
+    if (!name || name === category.name) return;
+
+    setManagingCategory(true);
+    setCategoryError("");
+
+    try {
+      await renameNoteCategory(category.id, name);
+      if (pinnedCategory?.id === category.id) pinCategory({ ...category, name });
+      setCategories((previous) =>
+        previous.map((item) =>
+          item.id === category.id ? { ...item, name } : item,
+        ),
+      );
+    } catch (cause) {
+      setCategoryError(
+        isAxiosError(cause) && cause.response?.status === 409
+          ? "이미 같은 이름의 카테고리가 있습니다."
+          : "카테고리 이름을 변경하지 못했습니다.",
+      );
+    } finally {
+      setManagingCategory(false);
+    }
+  }
+  async function handleDeleteCategory(category: NoteCategory) {
+    if (managingCategory || movingNoteId !== null) return;
+    if (
+      !window.confirm(
+        `'${category.name}'을 삭제할까요? 자료는 미분류로 이동합니다.`,
+      )
+    ) {
+      return;
+    }
+    setManagingCategory(true);
+    setCategoryError("");
+
+    try {
+      await deleteNoteCategory(category.id);
+      if (pinnedCategory?.id === category.id) pinCategory(null);
+      setCategories((previous) =>
+        previous.filter((item) => item.id !== category.id),
+      );
+
+      const clearCategory = (note: Note) =>
+        note.categoryId === category.id ? { ...note, categoryId: null } : note;
+
+      setNotes((previous) => previous?.map(clearCategory) ?? null);
+      setSidebarNotes((previous) => previous.map(clearCategory));
+      if (selectedCategory === category.id) {
+        setSelectedCategory("uncategorized");
+        setPage(1);
+        setSelectedIds([]);
+      }
+    } catch {
+      setCategoryError("카테고리를 삭제하지 못했습니다.");
+    } finally {
+      setManagingCategory(false);
+    }
+  }
+
   return (
     <main>
       <h1>내 자료</h1>
       <div className="note-list-actions">
-        <button
-          type="button"
+        <IconButton
+          icon="newNote"
+          label={creating ? "자료 만드는 중…" : "새 자료 작성"}
           onClick={handleCreateNote}
           disabled={creating || trashing}
-        >
-          {creating ? "자료 만드는 중…" : "새 자료 작성"}
-        </button>
-        <button type="button" onClick={handleOpenSearch}>
-          자료 검색
-        </button>
-        {rootNotes.length > 0 && !needsLogin && (
-          selectingForTrash ? (
+        />
+        <IconButton icon="search" label="자료 검색" aria-haspopup="dialog" onClick={handleOpenSearch} />
+        {!needsLogin && (
+          <IconButton
+            icon="folderAdd"
+            label="카테고리 추가"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setCategoryCreateError("");
+              setCategoryMoveError("");
+              categoryDialog.current?.showModal();
+            }}
+          />
+        )}
+        {classifying && (
+          <button
+            type="button"
+            disabled={movingNoteId !== null}
+            onClick={() => setClassifying(false)}
+          >
+            분류 닫기
+          </button>
+        )}
+        {!classifying && categoryNotes.length > 0 &&
+          !needsLogin &&
+          (selectingForTrash ? (
             <>
-              <button
-                type="button"
+              <IconButton
+                icon="trash"
+                label={trashing ? "휴지통으로 보내는 중…" : "선택한 자료 삭제"}
                 onClick={handleTrashSelected}
                 disabled={selectedIds.length === 0 || trashing || creating}
-              >
-                {trashing ? "휴지통으로 보내는 중…" : "선택한 자료 삭제"}
-              </button>
-              <button
-                type="button"
+              />
+              <IconButton
+                icon="close"
+                label="삭제 선택 취소"
                 disabled={trashing}
                 onClick={() => {
                   setSelectingForTrash(false);
                   setSelectedIds([]);
                   setTrashError("");
                 }}
-              >
-                취소
-              </button>
+              />
             </>
           ) : (
-            <button
-              type="button"
+            <IconButton
+              icon="selectTrash"
+              label="삭제할 자료 선택"
               disabled={creating}
               onClick={() => {
                 setTrashError("");
                 setSelectingForTrash(true);
               }}
-            >
-              선택 삭제
-            </button>
-          )
-        )}
+            />
+          ))}
       </div>
+      <label>
+        카테고리
+        <select
+          value={selectedCategory}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setSelectedCategory(
+              value === "all" || value === "uncategorized"
+                ? value
+                : Number(value),
+            );
+            setPage(1);
+            setSelectedIds([]);
+          }}
+        >
+          <option value="all">전체</option>
+          <option value="uncategorized">미분류</option>
+          {categories.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {categoryError && <p role="alert">{categoryError}</p>}
+
+      <dialog
+        ref={categoryDialog}
+        className="note-category-dialog"
+        aria-labelledby="note-category-dialog-title"
+      >
+        <header>
+          <h2 id="note-category-dialog-title">카테고리 설정</h2>
+          <button type="button" onClick={() => categoryDialog.current?.close()}>
+            닫기
+          </button>
+        </header>
+        <form onSubmit={handleCreateCategory}>
+          <label htmlFor="category-name">새 카테고리 이름</label>
+          <div className="note-category-fields">
+            <input id="category-name" name="categoryName" maxLength={80} required />
+            <button type="submit" disabled={creatingCategory || managingCategory}>
+              {creatingCategory ? "추가 중…" : "추가"}
+            </button>
+          </div>
+          {categoryCreateError && <p role="alert">{categoryCreateError}</p>}
+        </form>
+        {categoryError && <p role="alert">{categoryError}</p>}
+        <button
+          type="button"
+          disabled={rootNotes.length === 0 || trashing || movingNoteId !== null}
+          onClick={() => {
+            setSelectedCategory("all");
+            setPage(1);
+            setSelectingForTrash(false);
+            setSelectedIds([]);
+            setCategoryMoveError("");
+            setClassifying(true);
+            categoryDialog.current?.close();
+          }}
+        >
+          분류
+        </button>
+        {categories.length > 0 && (
+          <ul className="note-category-items" aria-label="등록된 카테고리">
+            {categories.map((category) => (
+              <li key={category.id}>
+                <span>{category.name}</span>
+                <button
+                  type="button"
+                  disabled={creatingCategory || managingCategory}
+                  aria-label={`${category.name} 메뉴 고정`}
+                  aria-pressed={pinnedCategory?.id === category.id}
+                  onClick={() => pinCategory(
+                    pinnedCategory?.id === category.id ? null : category,
+                  )}
+                >
+                  {pinnedCategory?.id === category.id ? "고정 해제" : "메뉴 고정"}
+                </button>
+                <button
+                  type="button"
+                  disabled={creatingCategory || managingCategory}
+                  aria-label={`${category.name} 이름 변경`}
+                  onClick={() => void handleRenameCategory(category)}
+                >
+                  이름 변경
+                </button>
+                <button
+                  type="button"
+                  disabled={creatingCategory || managingCategory || movingNoteId !== null}
+                  aria-label={`${category.name} 삭제`}
+                  onClick={() => void handleDeleteCategory(category)}
+                >
+                  삭제
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </dialog>
 
       <dialog ref={searchDialog} aria-label="자료 검색">
         <label htmlFor="note-search">자료 제목 검색</label>
@@ -456,7 +752,8 @@ export default function NoteList() {
 
       {createError && <p role="alert">{createError}</p>}
       {trashError && <p role="alert">{trashError}</p>}
-
+      {categoryMoveError && <p role="alert">{categoryMoveError}</p>}
+      {movingNoteId !== null && <p role="status">분류 저장 중…</p>}
 
       {needsLogin ? (
         <p>
@@ -466,11 +763,11 @@ export default function NoteList() {
         <p role="alert">{error}</p>
       ) : notes === null ? (
         <p role="status">자료를 불러오는중...</p>
-      ) : rootNotes.length === 0 ? (
+      ) : categoryNotes.length === 0 ? (
         <p>저장된 자료가 없습니다.</p>
       ) : (
         <ul>
-          {rootNotes.map((note) => {
+          {pageNotes.map((note) => {
             return (
               //부모페이지
               <li key={note.id}>
@@ -490,16 +787,57 @@ export default function NoteList() {
                     }}
                   />
                 )}
-                <Link to={`/mypage/${note.id}`}>{note.title}</Link>
-                {" • "}수정일 {note.updatedAt.slice(0, 10)}
+                <Link className="note-list-title" to={`/mypage/${note.id}`}>
+                  <NotePageIcon noteId={note.id} userId={note.userId} />
+                  {note.title}
+                </Link>
+                <time className="note-list-updated" dateTime={note.updatedAt}>
+                  수정일 {note.updatedAt.slice(0, 10)}
+                </time>
+                {classifying && (
+                  <select
+                    aria-label={`${note.title} 카테고리 변경`}
+                    value={note.categoryId ?? ""}
+                    disabled={movingNoteId !== null}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      void handleChangeNoteCategory(
+                        note.id,
+                        value === "" ? null : Number(value),
+                      );
+                    }}
+                  >
+                    <option value="">미분류</option>
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </li>
             );
           })}
         </ul>
       )}
+      {!needsLogin && !error && pageCount > 1 && (
+        <nav className="note-list-pagination" aria-label="내 자료 페이지">
+          {Array.from({ length: pageCount }, (_, index) => index + 1).map(
+            (pageNumber) => (
+              <button
+                key={pageNumber}
+                type="button"
+                aria-current={pageNumber === currentPage ? "page" : undefined}
+                aria-label={`${pageNumber}페이지`}
+                onClick={() => setPage(pageNumber)}
+              >
+                {pageNumber}
+              </button>
+            ),
+          )}
+        </nav>
+      )}
       <Link to="/posts">공용 게시판</Link>
-
-
     </main>
   );
 }

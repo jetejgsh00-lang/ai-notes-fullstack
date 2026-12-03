@@ -2,10 +2,12 @@ package org.cloud.notes.service;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.DosFileAttributeView;
 import java.util.Set;
 import java.util.UUID;
@@ -15,6 +17,8 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -36,8 +40,7 @@ public class ImageStorageServiceImpl implements ImageStorageService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "빈 이미지 파일입니다.");
         }
 
-        String imageId = UUID.randomUUID().toString();
-        Path directory = uploadDirectory.resolve(userId.toString()).resolve(noteId.toString());
+        UUID imageId = UUID.randomUUID();
 
         try (var input = new BufferedInputStream(image.getInputStream())) {
             String imageType = URLConnection.guessContentTypeFromStream(input);
@@ -46,19 +49,51 @@ public class ImageStorageServiceImpl implements ImageStorageService {
                         "JPEG, PNG, GIF 이미지를 선택해 주세요.");
             }
 
-            Files.createDirectories(directory);
-            Path temporaryFile = Files.createTempFile(directory, "upload-", ".tmp");
-            try {
-                Files.copy(input, temporaryFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                Files.move(temporaryFile, directory.resolve(imageId));
-            } finally {
-                Files.deleteIfExists(temporaryFile);
-            }
+            writeNoteImage(userId, noteId, imageId, input);
         } catch (IOException exception) {
             throw new UncheckedIOException("노트 이미지를 저장하지 못했습니다.", exception);
         }
 
         return "/api/notes/" + noteId + "/images/" + imageId;
+    }
+
+    @Override
+    public String copyToNote(Long userId, Long sourceNoteId, UUID imageId, Long targetNoteId) {
+        Resource source = load(userId, sourceNoteId, imageId);
+        UUID targetImageId = UUID.randomUUID();
+        Path destination = uploadDirectory.resolve(userId.toString())
+                .resolve(targetNoteId.toString()).resolve(targetImageId.toString());
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != STATUS_ROLLED_BACK) return;
+                    try {
+                        Files.deleteIfExists(destination);
+                    } catch (IOException exception) {
+                        throw new UncheckedIOException("롤백된 자료의 이미지 복사본을 삭제하지 못했습니다.", exception);
+                    }
+                }
+            });
+        }
+        try (var input = source.getInputStream()) {
+            writeNoteImage(userId, targetNoteId, targetImageId, input);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("대상 자료에 이미지를 복사하지 못했습니다.", exception);
+        }
+        return "/api/notes/" + targetNoteId + "/images/" + targetImageId;
+    }
+
+    private void writeNoteImage(Long userId, Long noteId, UUID imageId, InputStream input) throws IOException {
+        Path directory = uploadDirectory.resolve(userId.toString()).resolve(noteId.toString());
+        Files.createDirectories(directory);
+        Path temporaryFile = Files.createTempFile(directory, "upload-", ".tmp");
+        try {
+            Files.copy(input, temporaryFile, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temporaryFile, directory.resolve(imageId.toString()));
+        } finally {
+            Files.deleteIfExists(temporaryFile);
+        }
     }
 
     @Override

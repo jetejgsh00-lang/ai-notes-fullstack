@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { NoteBlock } from "../../types/NoteBlock";
-import { getTableColumnWidths } from "../../utils/noteBlocks";
+import { getTableColumnWidths, getTableRowHeight } from "../../utils/noteBlocks";
 
 type TableBlock = Extract<NoteBlock, { type: "TABLE" }>;
 
@@ -12,11 +12,18 @@ export default function NoteTableEditor({
   onChange: (block: TableBlock) => void;
 }) {
   const widths = getTableColumnWidths(block);
+  const rowHeight = getTableRowHeight(block);
+  const table = useRef<HTMLTableElement>(null);
+  const tableResize = useRef<{ pointerId: number; x: number; y: number; rowHeight: number } | null>(null);
+  const [tablePreview, setTablePreview] = useState<{
+    columnWidths: number[];
+    rowHeight?: number;
+  } | null>(null);
   const [draggedColumn, setDraggedColumn] = useState<number | null>(null);
   const [dropColumn, setDropColumn] = useState<number | null>(null);
   const [preview, setPreview] = useState<{ column: number; width: number } | null>(null);
   const resize = useRef<{ column: number; pointerId: number; x: number; width: number } | null>(null);
-  const displayedWidths = widths.map((width, index) =>
+  const displayedWidths = tablePreview?.columnWidths ?? widths.map((width, index) =>
     preview?.column === index ? preview.width : width,
   );
 
@@ -38,10 +45,25 @@ export default function NoteTableEditor({
     return Math.min(640, Math.max(72, Math.round(width)));
   }
 
+  function resizeWholeTable(dx: number, dy: number, startRowHeight: number) {
+    const totalWidth = widths.reduce((sum, width) => sum + width, 0);
+    const scale = (totalWidth + dx) / totalWidth;
+    const nextRowHeight = Math.round(startRowHeight + dy / Math.max(1, block.cells.length));
+    return {
+      columnWidths: widths.map((width) => resizedWidth(width * scale)),
+      rowHeight: dy === 0 ? rowHeight : Math.min(240, Math.max(28, nextRowHeight)),
+    };
+  }
+
+  function currentRowHeight() {
+    return rowHeight ?? table.current?.rows[0]?.getBoundingClientRect().height ?? 36;
+  }
+
   return (
     <div className="note-table-editor">
       <div className="note-table-scroll">
         <table
+          ref={table}
           className="note-sized-table"
           aria-label="표"
           style={{ width: displayedWidths.reduce((sum, width) => sum + width, 0) }}
@@ -56,7 +78,7 @@ export default function NoteTableEditor({
               const header = block.headerRow === true && rowIndex === 0;
 
               return (
-                <tr key={rowIndex}>
+                <tr key={rowIndex} style={{ height: tablePreview ? tablePreview.rowHeight : rowHeight }}>
                   {widths.map((width, column) => {
                     const rowHeader = block.headerColumn === true && column === 0;
                     const Cell = header || rowHeader ? "th" : "td";
@@ -171,34 +193,76 @@ export default function NoteTableEditor({
       <div className="note-table-row-actions">
         <button
           type="button"
+          className="note-table-add-row"
+          aria-label="행 추가"
+          title="행 추가"
           onClick={() => onChange({ ...block, cells: [...block.cells, Array.from({ length: widths.length || 2 }, () => "")] })}
         >
-          행 추가
+          +
         </button>
-        <button
-          type="button"
-          aria-pressed={block.headerRow === true}
-          onClick={() => onChange({ ...block, headerRow: block.headerRow !== true })}
-        >
-          제목 행
-        </button>
-        <button
-          type="button"
-          aria-pressed={block.headerColumn === true}
-          onClick={() => onChange({ ...block, headerColumn: block.headerColumn !== true })}
-        >
-          제목 열
-        </button>
+        {widths.length > 0 && (
+          <button
+            type="button"
+            className="note-table-resize"
+            aria-label="표 전체 크기 조절"
+            title="드래그하거나 화살표로 표 전체 크기 조절"
+            onPointerDown={(event) => {
+              if (event.button !== 0 || tableResize.current) return;
+              event.currentTarget.focus();
+              event.currentTarget.setPointerCapture(event.pointerId);
+              tableResize.current = {
+                pointerId: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                rowHeight: currentRowHeight(),
+              };
+            }}
+            onPointerMove={(event) => {
+              const start = tableResize.current;
+              if (start?.pointerId !== event.pointerId) return;
+              setTablePreview(resizeWholeTable(
+                event.clientX - start.x, event.clientY - start.y, start.rowHeight,
+              ));
+            }}
+            onPointerUp={(event) => {
+              const start = tableResize.current;
+              if (start?.pointerId !== event.pointerId) return;
+              tableResize.current = null;
+              setTablePreview(null);
+              const dx = event.clientX - start.x;
+              const dy = event.clientY - start.y;
+              if (dx || dy) onChange({ ...block, ...resizeWholeTable(dx, dy, start.rowHeight) });
+            }}
+            onLostPointerCapture={() => {
+              tableResize.current = null;
+              setTablePreview(null);
+            }}
+            onKeyDown={(event) => {
+              const dx = event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0;
+              const dy = event.key === "ArrowUp" ? -4 : event.key === "ArrowDown" ? 4 : 0;
+              if (!dx && !dy) return;
+              event.preventDefault();
+              onChange({
+                ...block,
+                ...resizeWholeTable(dx, dy * block.cells.length, currentRowHeight()),
+              });
+            }}
+          >
+            ↘
+          </button>
+        )}
       </div>
       <button
         className="note-table-add-column"
         type="button"
+        aria-label="열 추가"
+        title="열 추가"
         onClick={() => onChange({
           ...block,
           cells: block.cells.map((row) => [...widths.map((_, index) => row[index] ?? ""), ""]),
         })}
       >
-        열 추가
+        +
       </button>
     </div>
   );

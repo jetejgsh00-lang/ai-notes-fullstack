@@ -1,5 +1,5 @@
 import { noteHeadingLevels } from "../../types/NoteBlock";
-import { getTableColumnWidths } from "../../utils/noteBlocks";
+import { getTableColumnWidths, getTableRowHeight } from "../../utils/noteBlocks";
 import FormattedNoteText from "./FormattedNoteText";
 import { readNoteBlocks } from "../../utils/noteBlocks";
 import { Link } from "react-router-dom";
@@ -34,6 +34,7 @@ export default function ReadOnlyNoteBody({
           }
           case "TABLE": {
             const widths = getTableColumnWidths(block);
+            const rowHeight = getTableRowHeight(block);
             const header = block.headerRow === true ? block.cells[0] : undefined;
             const body = header ? block.cells.slice(1) : block.cells;
             return (
@@ -49,14 +50,14 @@ export default function ReadOnlyNoteBody({
                   </colgroup>
                   {header && (
                     <thead>
-                      <tr>{widths.map((_, index) => (
+                      <tr style={{ height: rowHeight }}>{widths.map((_, index) => (
                         <th key={index} scope="col">{header[index]}</th>
                       ))}</tr>
                     </thead>
                   )}
                   <tbody>
                     {body.map((row, rowIndex) => (
-                      <tr key={rowIndex}>{widths.map((_, index) => (
+                      <tr key={rowIndex} style={{ height: rowHeight }}>{widths.map((_, index) => (
                         block.headerColumn === true && index === 0 ? (
                           <th key={index} scope="row">{row[index]}</th>
                         ) : (

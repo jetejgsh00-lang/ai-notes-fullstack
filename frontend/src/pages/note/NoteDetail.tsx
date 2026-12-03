@@ -1,6 +1,13 @@
 import { sliceTextBlock } from "../../utils/noteTextFormats";
 import { isAxiosError } from "axios";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -19,12 +26,15 @@ import {
   uploadNoteImage,
   addFavoriteNote,
   removeFavoriteNote,
+  moveNoteBlockBetweenNotes,
 } from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import type { NoteBlock } from "../../types/NoteBlock";
 import NoteBlockEditor from "../../components/note/NoteEditor";
 import NoteOutline from "../../components/note/NoteOutline";
 import NoteBreadcrumb from "../../components/note/NoteBreadcrumb";
+import IconButton from "../../components/IconButton";
+import NotePageIcon from "../../components/note/NotePageIcon";
 import {
   ensureTextBlock,
   groupNoteRows,
@@ -37,16 +47,46 @@ type DetailResult =
   | { noteId: string; note: Note }
   | { noteId: string; status?: number };
 
+type SplitBlockDrag = {
+  applyMovedNote: (note: Note) => void;
+  noteId: string;
+  block: NoteBlock;
+  remove: () => void;
+  isSaved: () => boolean;
+  setMoveLock: (locked: boolean) => void;
+};
+
+const SplitBlockDragContext = createContext<{
+  current: SplitBlockDrag | null;
+} | null>(null);
+
 export default function NoteDetail() {
   const { noteId } = useParams();
+  const navigate = useNavigate();
   const { sidebarNotes } = useOutletContext<{ sidebarNotes: Note[] }>();
   const [secondNoteId, setSecondNoteId] = useState("");
+  const [splitNavigationMessage, setSplitNavigationMessage] = useState("");
+  const splitBlockDrag = useRef<SplitBlockDrag | null>(null);
   const [pathHost, setPathHost] = useState<HTMLDivElement | null>(null);
   const [shareHost, setShareHost] = useState<HTMLDivElement | null>(null);
   const [favoriteHost, setFavoriteHost] = useState<HTMLDivElement | null>(null);
-  const splitSide =
-    localStorage.getItem("ai-notes-split-side") === "left" ? "left" : "right";
+  const [splitSide] = useState(() =>
+    localStorage.getItem("ai-notes-split-side") === "left" ? "left" : "right",
+  );
+  const [pendingRoleSwap, setPendingRoleSwap] = useState<{
+    previousPrimary: string;
+    nextPrimary: string;
+  } | null>(null);
+  // 주소가 바뀌는 렌더에서 두 패널의 역할도 함께 전환한다.
+  if (pendingRoleSwap && noteId === pendingRoleSwap.nextPrimary) {
+    setSecondNoteId(pendingRoleSwap.previousPrimary);
+    setPendingRoleSwap(null);
+  }
   const splitPending = useRef(false);
+  const primaryPending = useRef(false);
+  const setPrimaryPending = useCallback((pending: boolean) => {
+    primaryPending.current = pending;
+  }, []);
   const setSplitPending = useCallback((pending: boolean) => {
     splitPending.current = pending;
   }, []);
@@ -62,32 +102,87 @@ export default function NoteDetail() {
       return;
     }
     splitPending.current = false;
+    setSplitNavigationMessage("");
     setSecondNoteId(nextId);
+  }
+
+  function openSplitAncestor(id: number, secondary: boolean) {
+    const nextId = String(id);
+    const otherNoteId = secondary ? noteId : secondNoteId;
+    if (nextId === otherNoteId) {
+      setSplitNavigationMessage("상위 페이지가 반대편에 이미 열려 있습니다.");
+      return;
+    }
+
+    if (secondary) {
+      changeSplitNote(nextId);
+      return;
+    }
+
+    if (
+      primaryPending.current &&
+      !window.confirm(
+        "저장되지 않은 변경 내용이 있습니다. 상위 페이지로 이동할까요?",
+      )
+    )
+      return;
+
+    primaryPending.current = false;
+    setSplitNavigationMessage("");
+    navigate(`/mypage/${nextId}`);
   }
 
   //자료 선택 메유, 두번째 편집화면울 붙이는단계(분할)
   const splitNoteId = secondNoteId === noteId ? "" : secondNoteId;
+  function swapPrimaryNote() {
+    if (!noteId || !splitNoteId || pendingRoleSwap) return;
+
+    setSplitNavigationMessage("");
+    setPendingRoleSwap({ previousPrimary: noteId, nextPrimary: splitNoteId });
+    navigate(`/mypage/${splitNoteId}`, { replace: true });
+  }
+
   const secondPane = splitNoteId ? (
     <NoteDetailPane
       key={splitNoteId}
       noteId={splitNoteId}
+      scrollLabel="분할 자료"
       onPendingChange={setSplitPending}
+      onOpenAncestor={(id) => openSplitAncestor(id, true)}
     />
   ) : null;
+  const primaryPane = (
+    <NoteDetailPane
+      key={noteId}
+      noteId={noteId}
+      scrollLabel={splitNoteId ? "기본 자료" : undefined}
+      pathHost={pathHost}
+      shareHost={shareHost}
+      favoriteHost={favoriteHost}
+      onPendingChange={setPrimaryPending}
+      onOpenAncestor={
+        splitNoteId ? (id) => openSplitAncestor(id, false) : undefined
+      }
+    />
+  );
 
   return (
-    <main className="note-split-view">
+    <main className="note-split-view" data-split={Boolean(splitNoteId)}>
       <header className="note-workspace-header">
         <div className="note-header-path" ref={setPathHost} />
         <div className="note-header-share" ref={setShareHost} />
         <div className="note-split-toolbar">
           <label>
             <select
-              aria-label={splitSide === "left" ? "왼쪽에 열 자료" : "오른쪽에 열 자료"}
+              aria-label={
+                splitSide === "left" ? "왼쪽 분할자료" : "오른쪽 분할자료"
+              }
               value={splitNoteId}
               onChange={(event) => changeSplitNote(event.currentTarget.value)}
             >
-              <option value="" disabled>자료 선택</option>
+              <option value="" disabled>
+                분할자료
+              </option>
               {sidebarNotes
                 .filter((note) => String(note.id) !== noteId)
                 .map((note) => (
@@ -98,40 +193,51 @@ export default function NoteDetail() {
             </select>
           </label>
           {splitNoteId && (
-            <button type="button" onClick={() => changeSplitNote("")}>
-              분할 보기 닫기
-            </button>
+            <>
+              <IconButton
+                icon="switchBase"
+                label="기준 자료 바꾸기"
+                disabled={pendingRoleSwap !== null}
+                onClick={swapPrimaryNote}
+              />
+              <IconButton icon="closeSplit" label="분할 보기 닫기" onClick={() => changeSplitNote("")} />
+            </>
           )}
         </div>
         <div className="note-header-favorite" ref={setFavoriteHost} />
       </header>
-      <div className="note-split-panes" data-split={Boolean(splitNoteId)}>
-        {splitSide === "left" && secondPane}
-        <NoteDetailPane
-          key={noteId}
-          noteId={noteId}
-          pathHost={pathHost}
-          shareHost={shareHost}
-          favoriteHost={favoriteHost}
-        />
-        {splitSide === "right" && secondPane}
-      </div>
+      {splitNoteId && splitNavigationMessage && (
+        <p role="status">{splitNavigationMessage}</p>
+      )}
+      <SplitBlockDragContext.Provider
+        value={splitNoteId ? splitBlockDrag : null}
+      >
+        <div className="note-split-panes" data-split={Boolean(splitNoteId)}>
+          {splitSide === "left"
+            ? [secondPane, primaryPane]
+            : [primaryPane, secondPane]}
+        </div>
+      </SplitBlockDragContext.Provider>
     </main>
   );
 }
 
 function NoteDetailPane({
   noteId,
+  scrollLabel,
   pathHost,
   favoriteHost,
   shareHost,
   onPendingChange,
+  onOpenAncestor,
 }: {
   noteId?: string;
+  scrollLabel?: string;
   pathHost?: HTMLDivElement | null;
   favoriteHost?: HTMLDivElement | null;
   shareHost?: HTMLDivElement | null;
   onPendingChange?: (pending: boolean) => void;
+  onOpenAncestor?: (id: number) => void;
 }) {
   const [result, setResult] = useState<DetailResult | null>(null);
   const [notes, setNotes] = useState<Note[]>([]); //조회용
@@ -182,7 +288,7 @@ function NoteDetailPane({
   if (currentNote) visited.add(currentNote.id);
   let parentId = currentNote?.parentNoteId ?? null;
 
-  while (parentId !== null && ~visited.has(parentId)) {
+  while (parentId !== null && !visited.has(parentId)) {
     const parent = notes.find((note) => note.id === parentId);
     if (!parent) break;
 
@@ -192,11 +298,19 @@ function NoteDetailPane({
   }
 
   const breadcrumbs = currentNote && (
-    <NoteBreadcrumb ancestors={ancestors} title={currentNote.title} />
+    <NoteBreadcrumb
+      ancestors={ancestors}
+      title={currentNote.title}
+      onOpenAncestor={onOpenAncestor}
+    />
   );
 
   return (
-    <section className="note-detail-page">
+    <section
+      className="note-detail-page"
+      aria-label={scrollLabel}
+      tabIndex={scrollLabel ? 0 : undefined}
+    >
       {!current ? (
         <p role="status">자료를 불러오는 중입니다.</p>
       ) : "note" in current ? (
@@ -217,9 +331,14 @@ function NoteDetailPane({
           {childNotesError && <p role="alert">{childNotesError}</p>}
         </>
       ) : current.status === 401 ? (
-        <p>
-          자료를 보려면 <Link to="/login">로그인</Link>해 주세요.
-        </p>
+        <div className="note-login-notice">
+          <h1>로그인이 필요해요</h1>
+          <p>이 자료를 보려면 로그인해 주세요.</p>
+          <div className="note-login-actions">
+            <Link to="/login">로그인</Link>
+            <Link to="/mypage">내 자료 목록</Link>
+          </div>
+        </div>
       ) : (
         <p role="alert">
           {current.status === 404
@@ -228,7 +347,7 @@ function NoteDetailPane({
         </p>
       )}
 
-      {(!current || !("note" in current)) && (
+      {(!current || (!("note" in current) && current.status !== 401)) && (
         <Link to="/mypage">내 자료 목록</Link>
       )}
     </section>
@@ -255,6 +374,9 @@ function NoteEditor({
   onPendingChange?: (pending: boolean) => void;
 }) {
   const navigate = useNavigate();
+  const splitBlockDrag = useContext(SplitBlockDragContext);
+  const pendingBlockMoves = useRef(new Map<string, () => void>());
+  const [blockMoveError, setBlockMoveError] = useState("");
 
   const { setSidebarNotes, favoriteNotes, setFavoriteNotes } =
     useOutletContext<{
@@ -343,6 +465,26 @@ function NoteEditor({
   const [composing, setComposing] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
+  //블록을 옮길동안 자동저장잠금
+  const moveLocked = useRef(false);
+  const [movingBlock, setMovingBlock] = useState(false);
+  function setBlockMoveLock(locked: boolean) {
+    moveLocked.current = locked;
+    setMovingBlock(locked);
+  }
+  //블록 옮기고 자료를 편집화면에적용
+  function applyMovedNote(updatedNote: Note) {
+    const nextBlocks = readNoteBlocks(updatedNote.content, noteId);
+
+    setBlockState({ blocks: nextBlocks, undoStack: [] });
+    setTitle(updatedNote.title === "제목 없음" ? "" : updatedNote.title);
+    setSaved({
+      title: updatedNote.title,
+      content: JSON.stringify(nextBlocks),
+    });
+    setFailed(null);
+  }
+
   const creatingSubpage = useRef(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
@@ -353,6 +495,13 @@ function NoteEditor({
 
   const persistedTitle = title.trim() ? title : "제목 없음";
   const dirty = persistedTitle !== saved.title || content !== saved.content;
+
+  //블록옮기기전에 저장된상태인지확인
+  const hasUnsavedChanges = useRef(true);
+
+  useEffect(() => {
+    hasUnsavedChanges.current = dirty || saving || composing;
+  }, [dirty, saving, composing]);
 
   useEffect(() => {
     onPendingChange?.(dirty || saving);
@@ -436,6 +585,103 @@ function NoteEditor({
     );
   }
 
+  function startSplitBlockDrag(id: string) {
+    if (!splitBlockDrag) return false;
+    const block = blocks.find((item) => item.id === id);
+    if (!block || (block.type === "PAGE" && !block.reference)) return false;
+
+    splitBlockDrag.current = {
+      noteId,
+      block,
+      applyMovedNote,
+      setMoveLock: setBlockMoveLock,
+      isSaved: () =>
+        !hasUnsavedChanges.current && !inFlight.current && !moveLocked.current,
+      remove: () => {
+        commitBlockChange((previous) =>
+          previous.includes(block)
+            ? ensureTextBlock(previous.filter((item) => item !== block))
+            : previous,
+        );
+      },
+    };
+    return true;
+  }
+
+  async function receiveSplitBlock(
+    targetId: string,
+    position: BlockDropPosition,
+  ) {
+    const drag = splitBlockDrag?.current;
+    if (!drag || drag.noteId === noteId) return;
+
+    setBlockMoveError("");
+    //자료저장상태
+    if (
+      !drag.isSaved() ||
+      hasUnsavedChanges.current ||
+      inFlight.current ||
+      moveLocked.current
+    ) {
+      setBlockMoveError("양쪽 자료의 저장이 끝난 뒤 블록을 다시 옮겨주세요.");
+      return;
+    }
+    //블록을 서버이동 API연동//조건
+
+    if (
+      drag.block.type === "TEXT" ||
+      drag.block.type === "HEADING" ||
+      drag.block.type === "TABLE" ||
+      drag.block.type === "CODE" ||
+      drag.block.type === "IMAGE"
+    ) {
+      drag.setMoveLock(true);
+      setBlockMoveLock(true);
+
+      let needsRefresh = false;
+
+      try {
+        await moveNoteBlockBetweenNotes(
+          drag.noteId,
+          noteId,
+          drag.block.id,
+          targetId,
+          position,
+        );
+
+        needsRefresh = true;
+        const [source, target] = await Promise.all([
+          fetchNote(drag.noteId),
+          fetchNote(noteId),
+        ]);
+
+        drag.applyMovedNote(source);
+        applyMovedNote(target);
+        needsRefresh = false;
+      } catch {
+        setBlockMoveError(
+          needsRefresh
+            ? "블록은 이동했지만 화면을 갱신하지 못했습니다. 새로고침해 주세요."
+            : "블록을 옮기지 못했습니다.",
+        );
+      } finally {
+        if (!needsRefresh) {
+          drag.setMoveLock(false);
+          setBlockMoveLock(false);
+        }
+      }
+      return;
+    }
+
+    const moved = { ...drag.block, id: crypto.randomUUID(), rowId: undefined };
+    const rowId = crypto.randomUUID();
+    pendingBlockMoves.current.set(moved.id, drag.remove);
+    commitBlockChange((previous) => {
+      const next = [...previous, moved];
+      return moveNoteBlock(next, moved.id, targetId, position, rowId);
+    });
+  }
+
   //서브페이지 추가 블록
   async function handleCreateSubpage(sourceBlockId: string) {
     if (creatingSubpage.current) return;
@@ -490,7 +736,12 @@ function NoteEditor({
       if (range && row?.length === 1 && last?.type === "TEXT") {
         // 커서 앞뒤의 텍스트와 서식을 유지하면서 그 사이에 블록을 넣는다.
         const before = sliceTextBlock(last, 0, range.start);
-        const after = sliceTextBlock(last, range.end, last.text.length, crypto.randomUUID());
+        const after = sliceTextBlock(
+          last,
+          range.end,
+          last.text.length,
+          crypto.randomUUID(),
+        );
         return ensureTextBlock([
           ...previous.slice(0, index - 1),
           ...(before.text ? [before] : []),
@@ -520,7 +771,9 @@ function NoteEditor({
     const removeSelected = (items: NoteBlock[]) =>
       ensureTextBlock(
         items.filter(
-          (block) => (block.type === "PAGE" && !block.reference) || !selectedIds.has(block.id),
+          (block) =>
+            (block.type === "PAGE" && !block.reference) ||
+            !selectedIds.has(block.id),
         ),
       );
 
@@ -561,7 +814,9 @@ function NoteEditor({
         setBlockState((previous) => {
           const remaining = removeTrashedLinks(previous.blocks);
           const hasSelectedContentBlocks = remaining.some(
-            (block) => (block.type !== "PAGE" || block.reference) && selectedIds.has(block.id),
+            (block) =>
+              (block.type !== "PAGE" || block.reference) &&
+              selectedIds.has(block.id),
           );
           const undoStack = previous.undoStack.map(removeTrashedLinks);
 
@@ -586,7 +841,7 @@ function NoteEditor({
   }
 
   const save = useCallback(async () => {
-    if (!dirty || inFlight.current) return;
+    if (!dirty || inFlight.current || moveLocked.current) return;
 
     inFlight.current = true;
     setSaving(true);
@@ -594,6 +849,13 @@ function NoteEditor({
     try {
       await updateNote(noteId, persistedTitle, content);
       setSaved({ title: persistedTitle, content });
+      // 대상 자료 저장이 끝난 뒤에만 원본 블록을 제거한다.
+      for (const block of blocks) {
+        const remove = pendingBlockMoves.current.get(block.id);
+        if (!remove) continue;
+        pendingBlockMoves.current.delete(block.id);
+        remove();
+      }
     } catch (cause) {
       const status = isAxiosError(cause) ? cause.response?.status : undefined;
       setFailed({
@@ -608,16 +870,16 @@ function NoteEditor({
       inFlight.current = false;
       setSaving(false);
     }
-  }, [noteId, persistedTitle, content, dirty]);
+  }, [noteId, persistedTitle, content, dirty, blocks]);
 
   useEffect(() => {
-    if (!dirty || saving || composing || failedDraft) return;
+    if (!dirty || saving || composing || failedDraft || movingBlock) return;
     const timeout = window.setTimeout(() => void save(), 700);
     return () => window.clearTimeout(timeout);
-  }, [dirty, saving, composing, failedDraft, save]);
+  }, [dirty, saving, composing, failedDraft, movingBlock, save]);
 
   useEffect(() => {
-    if (!dirty && !saving) return;
+    if (!dirty && !saving && !movingBlock) return;
 
     function warnBeforeLeaving(event: BeforeUnloadEvent) {
       event.preventDefault();
@@ -626,7 +888,7 @@ function NoteEditor({
 
     window.addEventListener("beforeunload", warnBeforeLeaving);
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
-  }, [dirty, saving]);
+  }, [dirty, saving, movingBlock]);
 
   //
   function handleShareToBoard() {
@@ -653,23 +915,19 @@ function NoteEditor({
     });
   }
   const shareButton = (
-    <button type="button" onClick={handleShareToBoard}>
-      게시판에 올리기
-    </button>
+    <IconButton icon="publish" label="게시판에 올리기" onClick={handleShareToBoard} />
   );
 
   const favoriteButton = (
-    <button
-      type="button"
+    <IconButton
+      icon="star"
+      filled={isFavorite}
       className="note-favorite-toggle"
-      aria-label="즐겨찾기"
+      label={isFavorite ? "즐겨찾기 해제" : "즐겨찾기 등록"}
       aria-pressed={isFavorite}
-      title={isFavorite ? "즐겨찾기 해제" : "즐겨찾기 등록"}
       disabled={favoritePending || creating}
       onClick={() => void handleToggleFavorite()}
-    >
-      {isFavorite ? "★" : "☆"}
-    </button>
+    />
   );
 
   return (
@@ -680,8 +938,11 @@ function NoteEditor({
       {shareHost && createPortal(shareButton, shareHost)}
       {trashing && <p role="status">휴지통으로 보내는 중…</p>}
       {trashError && <p role="alert">{trashError}</p>}
-      <article inert={creating}>
+      {blockMoveError && <p role="alert">{blockMoveError}</p>}
+      {movingBlock && !blockMoveError && <p role="status">블록을 옮기는 중…</p>}
+      <article inert={creating || movingBlock}>
         <div className="note-title-row">
+          <NotePageIcon noteId={note.id} userId={note.userId} editable />
           <h1 className="note-title-heading">
             <input
               id={`detail-title-${noteId}`}
@@ -762,6 +1023,23 @@ function NoteEditor({
               onCreateSubpage={handleCreateSubpage}
               onMoveBlock={handleMoveBlock}
               onMoveBlockBeside={handleMoveBlock}
+              splitDrag={
+                splitBlockDrag
+                  ? {
+                      start: startSplitBlockDrag,
+                      end: () => {
+                        splitBlockDrag.current = null;
+                      },
+                      canDrop: () =>
+                        Boolean(
+                          splitBlockDrag.current &&
+                          splitBlockDrag.current.noteId !== noteId,
+                        ),
+                      drop: (targetId, position) =>
+                        void receiveSplitBlock(targetId, position),
+                    }
+                  : undefined
+              }
               pageNotes={pageNotes}
               onUndo={handleUndo}
             />

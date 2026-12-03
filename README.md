@@ -1,6 +1,6 @@
 # AI Notes
 
-React·TypeScript 프런트엔드와 Spring Boot·MyBatis·MySQL 백엔드로 구성한 개인 학습 노트 프로젝트입니다. 노트 편집과 자동 저장, 하위 페이지, 자료 검색, 휴지통, 공용 게시판과 테마 설정을 제공합니다.
+React·TypeScript 프런트엔드와 Spring Boot·MyBatis·MySQL 백엔드로 구성한 개인 학습 노트 프로젝트입니다. 노트 편집과 자동 저장, 하위 페이지, 카테고리 분류, 자료 검색, 휴지통, 공용 게시판을 제공합니다. 분할 보기에서는 두 자료를 따로 스크롤하며 블록을 옮길 수 있습니다.
 
 ## 프런트엔드
 
@@ -11,28 +11,32 @@ React·TypeScript 프런트엔드와 Spring Boot·MyBatis·MySQL 백엔드로 �
 | `main.tsx` | React 앱을 브라우저에 렌더링하고 공통 스타일을 불러옵니다. |
 | `App.tsx` | 로그인, 게시판, 내 자료, 휴지통 등 화면 경로를 설정합니다. |
 | `App.css`, `index.css`, `theme.css` | 각각 화면 스타일, 전역 기본 스타일, 밝은·어두운 테마 색상 변수를 정의합니다. |
-| `components/Layout.tsx`, `components/Layout.css` | 스크롤을 따라가는 공통 사이드바, 접기·펼치기, 일반 자료와 즐겨찾기 목록을 처리합니다. |
-| `components/note/NoteEditor.tsx` | 슬래시 메뉴와 5단계 제목, 블록 선택·이동·삭제, 본문 범위 서식 메뉴를 처리합니다. |
+| `components/Layout.tsx`, `components/Layout.css` | 공통 사이드바와 펼침 애니메이션, 즐겨찾기·고정 카테고리·일반 자료 메뉴, 로그인 상태에 따른 로그아웃을 처리합니다. |
+| `components/IconButton.tsx` | 기능별 SVG 아이콘, 버튼 접근성 이름과 설명을 제공합니다. |
+| `components/note/NotePageIcon.tsx` | 자료별 아이콘 선택과 표시를 담당합니다. 선택값은 브라우저에 계정별로 저장합니다. |
+| `components/note/NoteBreadcrumb.tsx` | 현재 자료의 상위 경로와 분할 보기 안에서의 상위 페이지 이동을 연결합니다. |
+| `components/note/NoteEditor.tsx` | 슬래시 메뉴, 5단계 제목, 범위별 서식, 블록 선택·이동·삭제, 분할 패널 간 드래그를 처리합니다. |
 | `components/note/ReadOnlyNoteBody.tsx` | 검색·공유 미리보기, 게시글 상세, 휴지통에서 텍스트·제목·표·사진 블록을 읽기 전용으로 표시합니다. |
 | `components/note/RichNoteInput.tsx` | 본문을 편집하면서 선택 범위별 크기·색상·굵기를 표시합니다. |
 | `components/note/FormattedNoteText.tsx` | 저장된 텍스트 범위 서식을 읽기 전용 화면에 표시합니다. |
-| `components/note/NoteTableEditor.tsx` | 표 셀 편집, 열 너비 변경·이동, 제목 행과 제목 열을 처리합니다. |
+| `components/note/NoteTableEditor.tsx` | 표 셀 편집, 행·열 추가, 열 이동, 전체 크기 변경과 제목 행·열을 처리합니다. |
 | `components/note/TiptapTest.tsx` | 편집기 동작을 시험하는 별도 화면입니다. |
-| `pages/member/Login.tsx`, `Join.tsx` | 로그인 상태 확인과 로그인·로그아웃, 회원가입을 처리합니다. |
+| `pages/member/Login.tsx`, `Join.tsx` | 로그인 상태 확인과 로그인·로그아웃, 로그인 완료 안내, 회원가입을 처리합니다. |
 | `pages/post/PostList.tsx` | 공용 게시글의 검색·페이지 나누기·작성자·작성일 표시를 처리합니다. |
 | `pages/post/PostWrite.tsx` | 새 게시글을 등록하고, 공유할 노트의 블록과 사진을 미리 보여줍니다. |
 | `pages/post/PostDetail.tsx` | 게시글의 본문 블록과 작성자 정보, 댓글 목록과 댓글 등록을 표시하고 게시글의 수정·삭제를 처리합니다. |
-| `pages/note/NoteList.tsx` | 최상위 자료 목록, 새 자료 생성, 선택 삭제, 검색창·미리보기·최근 검색어를 처리합니다. |
-| `pages/note/NoteDetail.tsx` | 노트 경로, 자동 저장, 하위 페이지, 실행 취소, 게시판 공유, 즐겨찾기와 두 자료 분할 보기를 처리합니다. |
+| `pages/note/NoteList.tsx` | 최상위 자료 목록을 10개씩 표시하고, 카테고리 설정·분류, 자료 생성·삭제, 검색·미리보기·최근 검색어를 처리합니다. |
+| `pages/note/NoteDetail.tsx` | 자동 저장, 하위 페이지, 실행 취소, 게시판 공유, 즐겨찾기와 분할 보기를 처리합니다. 분할 패널의 기준 자료 전환, 개별 스크롤, 블록 이동 후 화면 갱신을 담당합니다. |
 | `pages/note/NoteWrite.tsx` | 별도 작성 폼 코드입니다. 현재 라우트에서는 새 자료를 생성한 뒤 상세 편집기를 바로 엽니다. |
 | `pages/note/NoteTrash.tsx` | 휴지통 목록, 미리보기, 복원, 개별·선택 영구 삭제, 전체 비우기를 제공합니다. |
 | `pages/note/NoteTrashDetail.tsx` | 휴지통 자료와 하위 페이지를 읽기 전용으로 열고 복원·영구 삭제 요청을 처리합니다. |
-| `pages/settings/Settings.tsx` | 화면 테마, 노트 이미지 크기, 분할 화면의 좌우 위치를 설정합니다. |
+| `pages/settings/Settings.tsx` | 화면 테마와 분할 화면의 기본 좌우 위치를 설정합니다. |
 | `api/axios.ts` | 공통 Axios 클라이언트와 API 기본 경로를 설정합니다. |
 | `api/memberApi.ts`, `postApi.ts` | 각각 로그인·로그아웃·회원가입 요청과 게시글 조회·등록·수정·삭제 요청을 보냅니다. |
-| `api/noteApi.ts` | 노트 조회·생성·수정, 이미지, 휴지통, 즐겨찾기 요청을 보냅니다. |
+| `api/noteApi.ts` | 노트 조회·생성·수정, 이미지, 휴지통, 즐겨찾기, 카테고리 관리와 자료 간 블록 이동 요청을 보냅니다. |
 | `api/searchHistoryApi.ts`, `settingsApi.ts` | 각각 검색 기록 조회·저장·삭제와 환경설정 조회·저장 요청을 보냅니다. |
 | `types/Note.ts`, `NoteBlock.ts`, `UserSettings.ts` | 각각 노트 응답, 편집 블록 종류, 환경설정 응답의 타입을 정의합니다. |
+| `types/NoteCategory.ts` | 카테고리 번호, 소유자, 이름, 생성 시각의 타입을 정의합니다. |
 | `utils/noteTextFormats.ts` | 텍스트 범위를 나누고 서식을 적용하거나, 편집 시 서식 위치를 갱신합니다. |
 | `utils/noteBlocks.ts` | 저장된 본문을 블록 배열로 읽고 유효성을 검사합니다. 필요하면 기본 텍스트 블록을 추가합니다. |
 
@@ -62,7 +66,7 @@ Java 소스는 [backend/src/main/java/org/cloud/notes](backend/src/main/java/org
 | 파일 | 역할 |
 |---|---|
 | `MemberController.java`, `MemberService.java`, `MemberServiceImpl.java` | 회원 가입·인증 관련 요청을 받고 회원 로직을 정의·구현합니다. |
-| `NoteController.java`, `NoteService.java`, `NoteServiceImpl.java` | 개인 노트와 하위 페이지, 휴지통 API를 제공하고 노트 처리 로직을 정의·구현합니다. |
+| `NoteController.java`, `NoteService.java`, `NoteServiceImpl.java` | 개인 노트와 하위 페이지, 휴지통, 카테고리 API를 제공하고 두 자료의 블록 이동을 한 트랜잭션으로 처리합니다. |
 | `PostCommentService.java`, `PostCommentServiceImpl.java` | 게시글 댓글 조회·등록·수정·삭제 로직을 정의하고 처리합니다. |
 | `PostController.java`, `PostService.java`, `PostServiceImpl.java` | 공용 게시글·공개 이미지·댓글 API와 공유 블록 저장 및 작성자 권한 확인을 처리합니다. |
 | `SearchHistoryController.java`, `SearchHistoryService.java`, `SearchHistoryServiceImpl.java` | 회원별 검색 기록 API와 검색어 검증·저장·삭제 로직을 담당합니다. |
@@ -71,7 +75,7 @@ Java 소스는 [backend/src/main/java/org/cloud/notes](backend/src/main/java/org
 | `NoteBlockValidator.java` | 노트 블록 검증을 위한 인터페이스입니다. |
 | `AiKeyController.java`, `AiKeyService.java` | AI 키 관리 API와 서비스 구현을 위한 빈 클래스입니다. |
 | `AiService.java`, `AiServiceImpl.java` | AI 연동 인터페이스와 구현을 위한 파일입니다. |
-| `ImageStorageService.java`, `ImageStorageServiceImpl.java` | 노트 이미지 저장·조회, 게시글용 복사본 생성·조회, 등록 롤백과 게시글 삭제 시 복사본 정리를 담당합니다. |
+| `ImageStorageService.java`, `ImageStorageServiceImpl.java` | 노트 이미지 저장·조회, 다른 자료와 게시글에 사진 복사, 롤백이나 게시글 삭제 시 복사본 정리를 담당합니다. |
 | `RecordCleanupJob.java`, `RecordRetentionService.java` | 오래된 기록의 정기 정리를 위한 빈 클래스입니다. |
 
 ### DTO
@@ -80,6 +84,7 @@ Java 소스는 [backend/src/main/java/org/cloud/notes](backend/src/main/java/org
 |---|---|
 | `UserDto.java`, `RegisterRequestDto.java` | 각각 회원 데이터와 회원가입 입력값입니다. |
 | `NoteDto.java`, `NoteCreateRequestDto.java`, `NoteBlockDto.java` | 각각 노트 데이터, 새 노트 입력값, 본문 블록 데이터입니다. |
+| `NoteCategoryDto.java` | 카테고리 번호, 소유자, 이름과 생성 시각을 담습니다. |
 | `PostCommentDto.java` | 댓글 본문, 작성자 닉네임, 작성 시각을 담습니다. |
 | `PostDto.java`, `SearchHistoryDto.java`, `UserSettingsDto.java` | 각각 게시글, 검색 기록, 회원별 환경설정 데이터입니다. |
 | `ChatRoomDto.java`, `ChatMessageDto.java` | 각각 AI 대화방과 개별 메시지 데이터입니다. |
@@ -93,7 +98,8 @@ Java 인터페이스는 매퍼 메서드를 선언하고 [매퍼 XML](backend/sr
 | 매퍼 파일 | 담당 데이터 |
 |---|---|
 | `UserMapper.java`, `UserMapper.xml` | 회원 등록과 로그인 아이디 조회 |
-| `NoteMapper.java`, `NoteMapper.xml` | 노트와 하위 페이지, 휴지통, 즐겨찾기 조회·등록·해제 |
+| `NoteMapper.java`, `NoteMapper.xml` | 노트·하위 페이지·휴지통·즐겨찾기·카테고리 분류와 블록 이동용 행 잠금 조회 |
+| `NoteCategoryMapper.java`, `NoteCategoryMapper.xml` | 회원별 카테고리 목록, 추가, 이름 변경, 삭제 |
 | `PostCommentMapper.java`, `PostCommentMapper.xml` | 댓글 목록과 작성자 닉네임 조회 및 댓글 등록·수정·삭제 |
 | `PostMapper.java`, `PostMapper.xml` | 공용 게시글 조회·등록·수정·삭제와 공유 블록 JSON 저장 |
 | `SearchHistoryMapper.java`, `SearchHistoryMapper.xml` | 회원별 검색 기록과 기간이 지난 검색 기록 삭제 SQL |
@@ -115,3 +121,15 @@ ALTER TABLE posts ADD COLUMN content_blocks JSON NULL;
 ### 댓글과 즐겨찾기 테이블
 
 `backend/db/schema.sql`에 게시글 댓글용 `post_comments`와 회원별 노트 즐겨찾기용 `note_favorites`가 있습니다. 기존 DB에는 필요한 테이블의 `CREATE TABLE IF NOT EXISTS` 문만 실행합니다.
+
+### 노트 카테고리 스키마
+
+새 DB에는 `backend/db/schema.sql`의 카테고리 정의가 포함되어 있습니다. 기존 DB에서 카테고리 기능을 처음 적용할 경우, 해당 파일의 `CREATE TABLE note_categories` 문을 실행한 뒤 아래 내용을 한 번 적용합니다.
+
+```sql
+ALTER TABLE notes
+  ADD COLUMN category_id BIGINT NULL,
+  ADD INDEX idx_notes_category (category_id),
+  ADD CONSTRAINT fk_notes_category
+    FOREIGN KEY (category_id) REFERENCES note_categories (id) ON DELETE SET NULL;
+```

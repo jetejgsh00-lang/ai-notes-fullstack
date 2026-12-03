@@ -1,16 +1,30 @@
 import { useRef } from "react";
+import type { MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Note } from "../../types/Note";
 
 export default function NoteBreadcrumb({
   ancestors,
   title,
+  onOpenAncestor,
 }: {
   ancestors: Note[];
   title: string;
+  onOpenAncestor?: (id: number) => void;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const collapsed = ancestors.length >= 3;
+
+  function handleAncestorClick(event: MouseEvent<HTMLAnchorElement>, id: number) {
+    if (
+      !onOpenAncestor || event.defaultPrevented || event.button !== 0 ||
+      event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+    ) return;
+
+    event.preventDefault();
+    if (menu.current) menu.current.open = false;
+    onOpenAncestor(id);
+  }
 
   return (
     <nav className="note-breadcrumb" aria-label="현재 자료 경로">
@@ -38,7 +52,12 @@ export default function NoteBreadcrumb({
             <ol>
               {ancestors.map((parent) => (
                 <li key={parent.id}>
-                  <Link to={`/mypage/${parent.id}`}>{parent.title}</Link>
+                  <Link
+                    to={`/mypage/${parent.id}`}
+                    onClick={(event) => handleAncestorClick(event, parent.id)}
+                  >
+                    {parent.title}
+                  </Link>
                 </li>
               ))}
             </ol>
@@ -48,7 +67,13 @@ export default function NoteBreadcrumb({
         ancestors.map((parent) => (
           <span className="note-breadcrumb-segment" key={parent.id}>
             <span aria-hidden="true">/</span>
-            <Link to={`/mypage/${parent.id}`} title={parent.title}>{parent.title}</Link>
+            <Link
+              to={`/mypage/${parent.id}`}
+              title={parent.title}
+              onClick={(event) => handleAncestorClick(event, parent.id)}
+            >
+              {parent.title}
+            </Link>
           </span>
         ))
       )}

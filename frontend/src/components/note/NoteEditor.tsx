@@ -14,6 +14,7 @@ import {
   textFormatAt,
 } from "../../utils/noteTextFormats";
 import NoteTableEditor from "./NoteTableEditor";
+import NotePageIcon from "./NotePageIcon";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -30,6 +31,12 @@ import type { ClipboardEvent, DragEvent, KeyboardEvent } from "react";
 
 // 부모에서 블록 목록과 변경 함수를 받는다.
 interface NoteEditorProps {
+  splitDrag?: {
+    start: (id: string) => boolean;
+    end: () => void;
+    canDrop: () => boolean;
+    drop: (targetId: string, position: BlockDropPosition) => void;
+  };
   onMoveBlockBeside?: (
     draggedId: string,
     targetId: string,
@@ -65,11 +72,25 @@ export default function NoteEditor({
   onMoveBlockBeside,
   onUndo,
   onPasteBlocks,
+  splitDrag,
   pageNotes = [],
 }: NoteEditorProps) {
-  //저장한 노트 크기 저장
-  const wideImages = localStorage.getItem("ai-notes-image-size") === "wide";
   const [editingCodeId, setEditingCodeId] = useState<string | null>(null);
+  const [tableMenuId, setTableMenuId] = useState<string | null>(null);
+  const tableMenu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!tableMenuId) return;
+    function closeOnOutsidePointer(event: PointerEvent) {
+      const menu = tableMenu.current;
+      if (event.target instanceof Node &&
+          (menu?.contains(event.target) ||
+            menu?.parentElement?.querySelector(".note-block-handle")?.contains(event.target))) return;
+      setTableMenuId(null);
+    }
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+  }, [tableMenuId]);
 
   //dropTarget은 블록 위치를 옮길위치 표시,처음은 null
   const [dropTarget, setDropTarget] = useState<{
@@ -473,14 +494,26 @@ export default function NoteEditor({
 
   // 블록 좌우 가장자리는 나란히 배치하고, 가운데는 위아래로 배치한다.
   function startBlockDrag(event: DragEvent<HTMLElement>, blockId: string) {
+    setTableMenuId(null);
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", blockId);
+    if (splitDrag?.start(blockId)) {
+      event.dataTransfer.setData("application/x-ai-notes-split-block", "move");
+    }
     setDraggedBlockId(blockId);
   }
 
   function finishBlockDrag() {
+    splitDrag?.end();
     setDraggedBlockId(null);
     setDropTarget(null);
+  }
+
+  function isSplitDrop(event: DragEvent<HTMLElement>) {
+    return (
+      event.dataTransfer.types.includes("application/x-ai-notes-split-block") &&
+      splitDrag?.canDrop()
+    );
   }
 
   function getDropPosition(
@@ -533,6 +566,7 @@ export default function NoteEditor({
             // 현재 블록에 메뉴를 표시할지 확인한다.
             const menu = slashMenu?.blockId === block.id ? slashMenu : null;
             const selectedByBox = selectedBlockIds.includes(block.id);
+            const tableMenuOpen = block.type === "TABLE" && tableMenuId === block.id;
             // 박스로 선택한 코드 블록도 몸통에서 이동할 수 있다.
             const selectedForMove = block.type === "CODE" && selectedByBox;
             const linkedPage = block.type === "PAGE"
@@ -544,8 +578,14 @@ export default function NoteEditor({
                 key={block.id}
                 data-block-id={block.id}
                 data-block-selected={selectedByBox || undefined}
+                onKeyDown={(event) => {
+                  if (!tableMenuOpen || event.key !== "Escape") return;
+                  event.stopPropagation();
+                  setTableMenuId(null);
+                  event.currentTarget.querySelector<HTMLButtonElement>(".note-block-handle")?.focus();
+                }}
                 onDragOver={(event) => {
-                  if (!draggedBlockId || draggedBlockId === block.id) return;
+                  if (!isSplitDrop(event) && (!draggedBlockId || draggedBlockId === block.id)) return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "move";
                   const position = getDropPosition(event);
@@ -567,6 +607,12 @@ export default function NoteEditor({
                   );
                 }}
                 onDrop={(event) => {
+                  if (isSplitDrop(event)) {
+                    event.preventDefault();
+                    splitDrag?.drop(block.id, getDropPosition(event));
+                    setDropTarget(null);
+                    return;
+                  }
                   if (!draggedBlockId || draggedBlockId === block.id) return;
                   event.preventDefault();
                   const position = getDropPosition(event);
@@ -600,13 +646,42 @@ export default function NoteEditor({
                   type="button"
                   draggable
                   className="note-block-handle"
-                  aria-label="블록 이동 손잡이"
+                  aria-label={block.type === "TABLE" ? "표 옵션 및 이동 손잡이" : "블록 이동 손잡이"}
+                  aria-expanded={block.type === "TABLE" ? tableMenuOpen : undefined}
+                  onClick={block.type === "TABLE" ? () =>
+                    setTableMenuId((previous) => previous === block.id ? null : block.id)
+                    : undefined}
                   style={{ cursor: "grab" }}
                   onDragStart={(event) => startBlockDrag(event, block.id)}
                   onDragEnd={finishBlockDrag}
                 >
                   ⁝⁝
                 </button>
+                {tableMenuOpen && (
+                  <div
+                    ref={tableMenu}
+                    className="note-slash-menu note-table-options"
+                    role="group"
+                    aria-label="표 옵션"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={block.headerRow === true}
+                      onClick={() => onBlockChange({ ...block, headerRow: block.headerRow !== true })}
+                    >
+                      제목 행
+                      {block.headerRow && <span aria-hidden="true">✓</span>}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={block.headerColumn === true}
+                      onClick={() => onBlockChange({ ...block, headerColumn: block.headerColumn !== true })}
+                    >
+                      제목 열
+                      {block.headerColumn && <span aria-hidden="true">✓</span>}
+                    </button>
+                  </div>
+                )}
 
                 {selectedByBox && block.type !== "CODE" && (
                   // 선택한 동안에는 입력칸이나 링크 위에서도 블록을 끌 수 있다.
@@ -654,10 +729,10 @@ export default function NoteEditor({
                   />
                 ) : block.type === "PAGE" ? (
                   <Link className="note-page-block-link" to={`/mypage/${block.pageId}`}>
-                    <span
-                      className="note-page-block-icon"
-                      data-has-content={Boolean(linkedPage && noteHasBodyContent(linkedPage.content, linkedPage.id))}
-                      aria-hidden="true"
+                    <NotePageIcon
+                      noteId={block.pageId}
+                      userId={linkedPage?.userId}
+                      hasContent={Boolean(linkedPage && noteHasBodyContent(linkedPage.content, linkedPage.id))}
                     />
                     <span>{linkedPage?.title ?? block.referenceTitle ?? `페이지 ${block.pageId}`}</span>
                   </Link>
@@ -718,7 +793,7 @@ export default function NoteEditor({
                     )}
                   </>
                 ) : block.type === "IMAGE" ? (
-                  <div className="note-image-resize" data-wide={wideImages}>
+                  <div className="note-image-resize">
                     <img src={block.src} alt={block.alt} />
                   </div>
                 ) : (

@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.security.Principal;
 import java.util.List;
 
+import org.cloud.notes.dto.NoteCategoryDto;
 import org.cloud.notes.dto.NoteCreateRequestDto;
 import org.cloud.notes.dto.NoteDto;
 import org.cloud.notes.dto.UserDto;
@@ -34,6 +35,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 
@@ -50,9 +54,52 @@ public class NoteController {
 	public List<NoteDto> list(Principal principal) {
 		return noteService.selectNotesByUserId(currentUserId(principal));
 	}
-	
-	
-	
+	//-----------------------------------------------------
+	  //로그인 한 회원의 카테고리 목록을 조회
+    @GetMapping("/categories")
+    public List<NoteCategoryDto> listCategories(Principal principal) {
+		return noteService.listCategories(currentUserId(principal));
+	}
+
+    @PostMapping("/categories")
+    public ResponseEntity<Long> createCategory(@RequestBody CategoryNameRequest request, Principal principal) {
+		Long categoryId = noteService.createCategory(currentUserId(principal), request.name());
+		return ResponseEntity.status(HttpStatus.CREATED).body(categoryId);
+	}
+    //카테고리의 이름변경
+    @PatchMapping("/categories/{categoryId}")
+    public ResponseEntity<Void> renameCategory(@PathVariable("categoryId")Long categoryId, @RequestBody CategoryNameRequest request, Principal principal) {
+		if (!noteService.renameCategory(categoryId, currentUserId(principal), request.name())) {
+			return ResponseEntity.notFound().build();
+		}
+
+		return ResponseEntity.noContent().build();
+	}
+    //카테고리를 삭제하면 연결자료는 미분류
+    @DeleteMapping("/categories/{categoryId}")
+    public ResponseEntity<Void> deleteCategory(@PathVariable("categoryId")Long categoryId, Principal principal) {
+		if (!noteService.deleteCategory(categoryId, currentUserId(principal))) {
+			return ResponseEntity.notFound().build();
+		}
+		return ResponseEntity.noContent().build();
+	}
+    //최사위 자료의 카테고리를 변경
+    @PatchMapping("/{id}/category")
+    public ResponseEntity<Void> changeNoteCategory(@PathVariable("id")Long id, @RequestBody NoteCategoryRequest request, Principal principal) {
+		if (!noteService.changeNoteCategory(id, currentUserId(principal), request.categoryId())) {
+			return ResponseEntity.notFound().build();//404
+		}
+		return ResponseEntity.noContent().build();//204
+	}
+    //블록 이동 API연결
+    @PostMapping("/{id}/blocks/move")
+    public ResponseEntity<Void> moveBlock(@PathVariable("id") Long sourceNoteId, @Valid @RequestBody MoveBlockRequest request, Principal principal) {
+		noteService.moveBlock(currentUserId(principal), sourceNoteId, request.targetNoteId(), request.blockId(), request.targetBlockId(), request.position());
+	return ResponseEntity.noContent().build();
+    }
+
+	//-----------------------------------------------------
+
 	@GetMapping("/{id}")//해당 노트 번호를 반환
 	public NoteDto detail(@PathVariable("id") Long id, Principal principal) {
 		NoteDto note = noteService.selectNoteById(id,currentUserId(principal));
@@ -139,6 +186,8 @@ public class NoteController {
         return ResponseEntity.noContent().build();
     }
 
+
+
     public record NoteUpdateRequest(@Size(max = 200) String title, String content) {}
 
 	private Long currentUserId(Principal principal) {
@@ -151,6 +200,8 @@ public class NoteController {
 		return user.getId();
 	}
 	
+
+
 	@GetMapping("/trash")
 	public List<NoteDto> listTrashedNotes(Principal principal) {
 		return noteService.listTrashedNotes(currentUserId(principal));
@@ -163,6 +214,7 @@ public class NoteController {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 		}
 	}//노트복원
+
 	@DeleteMapping("/trash/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void permanentlyDeleteNote(@PathVariable("id") Long id, Principal principal) {
@@ -189,6 +241,7 @@ public class NoteController {
 		return note;
 	}
 
+
     // 현재 회원의 즐겨찾기 목록을 조회한다.
     @GetMapping("/favorites")
     public List<NoteDto> listFavorites(Principal principal) {
@@ -208,4 +261,18 @@ public class NoteController {
         noteService.removeFavorite(id, currentUserId(principal));
         return ResponseEntity.noContent().build();
     }
+
+
+
+    public record CategoryNameRequest(String name) {}
+
+    public record NoteCategoryRequest(Long categoryId) {}
+
+    public record MoveBlockRequest(//어떤자료의 어떤블록을 옮길건지
+            @NotNull @Positive Long targetNoteId,
+            @NotBlank String blockId,
+            @NotBlank String targetBlockId,
+            @NotBlank String position
+        ) {}
+
 }

@@ -1,18 +1,38 @@
 package org.cloud.notes.service;
 
+import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
+import org.cloud.notes.dto.NoteCategoryDto;
 import org.cloud.notes.dto.NoteDto;
+import org.cloud.notes.mapper.NoteCategoryMapper;
 import org.cloud.notes.mapper.NoteMapper;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import lombok.RequiredArgsConstructor;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @RequiredArgsConstructor
 public class NoteServiceImpl implements NoteService {
 
+    private static final Pattern NOTE_IMAGE_PATH = Pattern.compile(
+            "/api/notes/([1-9][0-9]{0,18})/images/([0-9a-fA-F-]{36})");
+
     private final NoteMapper noteMapper;
+    private final NoteCategoryMapper noteCategoryMapper;
+    private final ObjectMapper objectMapper;
+    private final ImageStorageService imageStorageService;
 
     @Override
     public NoteDto selectNoteById(Long id, Long userId) {
@@ -101,4 +121,238 @@ public class NoteServiceImpl implements NoteService {
     public void removeFavorite(Long id, Long userId) {
         noteMapper.deleteFavorite(userId, id);
     }
+
+
+    //카테고리
+
+    @Override
+    public List<NoteCategoryDto> listCategories(Long userId) {
+        return noteCategoryMapper.selectCategoriesByUserId(userId);
+    }
+
+
+    @Override
+    public Long createCategory(Long userId, String name) {
+        NoteCategoryDto category = new NoteCategoryDto();
+        category.setUserId(userId);
+        category.setName(validateCategoryName(name));
+
+        try {
+			noteCategoryMapper.insertCategory(category);
+		} catch (DuplicateKeyException e) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 같은 이름의 카테고리가 있습니다.");
+		}
+        return category.getId();
+    }
+
+
+    @Override
+    public boolean renameCategory(Long id, Long userId, String name) {
+        String validName = validateCategoryName(name);
+
+        try {
+			return noteCategoryMapper.updateCategoryName(id, userId, validName) > 0;
+		} catch (DuplicateKeyException e) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 같은 이름의 카테고리가 있습니다.");
+		}
+    }
+
+
+    @Override
+    public boolean deleteCategory(Long id, Long userId) {
+        return noteCategoryMapper.deleteCategory(id, userId) > 0;
+    }
+
+
+    @Override
+    public boolean changeNoteCategory(Long noteId, Long userId, Long categoryId) {
+        return noteMapper.updateNoteCategory(noteId, userId, categoryId) > 0;
+    }
+
+    @Override
+    @Transactional
+    public void moveBlock(Long userId, Long sourceNoteId, Long targetNoteId, String blockId, String targetBlockId,
+            String position) {
+
+        if (sourceNoteId.equals(targetNoteId)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서로 다른 자료를 선택해주세요.");
+		}
+
+        long firstId = Math.min(sourceNoteId, targetNoteId);
+        long secondId = Math.max(sourceNoteId, targetNoteId);
+
+        NoteDto first = noteMapper.selectNoteByIdForUpdate(firstId, userId);
+        NoteDto second = noteMapper.selectNoteByIdForUpdate(secondId, userId);
+
+        if (first == null || second == null) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이동에 필요한 자료를 찾을 수 없습니다.");
+		}
+
+        NoteDto source = firstId == sourceNoteId ? first : second;//A->B
+        NoteDto target = firstId == sourceNoteId ? second : first;//B->A
+
+        ArrayNode sourceBlocks = readMoveBlocks(source.getContent());
+        ArrayNode targetBlocks = readMoveBlocks(target.getContent());
+
+        //원본에서 옮길 블록을 찾고, 대상에서 놓을 기준블록을 찾음
+        int sourceIndex = findBlockIndex(sourceBlocks, blockId);
+        int targetIndex = findBlockIndex(targetBlocks, targetBlockId);
+
+        if (sourceIndex == -1 || targetIndex == -1) {//
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이동할 블록이나 대상 블록을 찾을수없습니다.");
+		}
+        //찾은 블록이 이동할수있는 종류인지 확인(대상 자료에 놓을 블록을 만듬)
+
+        if (!(sourceBlocks.get(sourceIndex) instanceof ObjectNode sourceBlock)) {//ObjectNode 객체를 하나읽고수정
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "블록 형식이 올바르지 않습니다.");
+		}
+
+        String type = sourceBlock.path("type").asText();
+        if (!Set.of("TEXT", "HEADING", "TABLE", "CODE", "IMAGE").contains(type)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이 종류의 블록은 아직 이동할 수 없습니다.");
+		}
+
+        ObjectNode movedBlock = sourceBlock.deepCopy();
+        movedBlock.put("id", UUID.randomUUID().toString());//안겹치게 UUID
+        movedBlock.remove("rowId");
+
+
+        //대상 배열에 블록 넣음(블록 사이에 넣기)
+        int rowStart = targetIndex;
+        int rowEnd = targetIndex;
+        String rowId = targetBlocks.get(targetIndex).path("rowId").asText("");
+
+        if (!rowId.isBlank()) {
+			if (targetIndex > 0 && rowId.equals(targetBlocks.get(targetIndex - 1).path("rowId").asText(""))) {
+				rowStart--;
+			}
+
+			if (targetIndex + 1 < targetBlocks.size() && rowId.equals(targetBlocks.get(targetIndex + 1).path("rowId").asText(""))) {
+				rowEnd++;
+			}
+		}
+
+        int insertIndex = switch (position) {
+            case "before" -> rowStart;
+
+            case "after" -> rowEnd + 1;
+
+            case "left", "right" -> {
+                if (!(targetBlocks.get(targetIndex) instanceof ObjectNode targetBlock)) {
+					throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "대상 블록 형식이 올바르지않습니다.");
+				}
+                //대상블록과 기존의 블록을 독립된 줄로만듬
+                if (rowStart < targetIndex && targetBlocks.get(rowStart) instanceof ObjectNode previousBlock) {
+					previousBlock.remove("rowId");
+				}
+
+                if (rowEnd > targetIndex && targetBlocks.get(rowEnd) instanceof ObjectNode nextBlock) {
+                    nextBlock.remove("rowId");
+				}
+
+                String newRowId = UUID.randomUUID().toString();
+                targetBlock.put("rowId", newRowId);
+                movedBlock.put("rowId", newRowId);
+
+                yield "left".equals(position) ? targetIndex : targetIndex + 1;//블록 삽입위치반환
+                //yield 는 switch 블록의 결과를 insertIndex에 넘겨주는 역할
+            }
+
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"지원하지 않는 블록 배치 방향입니다.");
+         };
+
+        if ("IMAGE".equals(type)) {
+            copyMovedImage(userId, targetNoteId, movedBlock);
+        }
+         targetBlocks.insert(insertIndex, movedBlock);
+
+
+         //원본 배열에서 옮긴 블록을 제거
+         String sourceRowId = sourceBlock.path("rowId").asText("");
+         sourceBlocks.remove(sourceIndex);
+  //sourceBlocks.remove(sourceIndex)로 원본에서 해당 블록을 빼. 옮긴 블록 옆에 다른 블록이 있었다면,
+  //남은 블록의 rowId도 지워서 독립된 줄로 돌려놔
+         if (!sourceRowId.isBlank()) {
+			for (var block : sourceBlocks) {
+				if (block instanceof ObjectNode remainingBlock && sourceRowId.equals(remainingBlock.path("rowId").asText(""))) {
+					remainingBlock.remove("rowId");
+				}
+			}
+		}
+
+         //두 자료의 본문을 DB에 저장
+         source.setUserId(userId);
+         source.setContent(objectMapper.writeValueAsString(sourceBlocks));
+
+         target.setUserId(userId);
+         target.setContent(objectMapper.writeValueAsString(targetBlocks));
+
+         if (noteMapper.updateNote(source) != 1 || noteMapper.updateNote(target) != 1) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "블록 이동을 저장하지 못했습니다.");
+		}
+    }
+
+
+
+    //생성과 이름변경에서 같은 이름큐칙을 적용
+    private String validateCategoryName(String name) {
+		if (name == null || name.isBlank()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "카테고리 이름을 입력해주세요.");
+		}
+
+		String trimmed = name.strip();
+		if (trimmed.codePointCount(0, trimmed.length()) > 80) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "카테고리 이름은 80자 까지 입력할수있습니다.");
+		}
+
+		return trimmed;
+	}
+    //원본에서 옮길 블록을 찾고, 대상에서 놓을 기준 블록찾음
+    private void copyMovedImage(Long userId, Long targetNoteId, ObjectNode movedBlock) {
+        var match = NOTE_IMAGE_PATH.matcher(movedBlock.path("src").asText(""));
+        if (!match.matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "저장된 노트 이미지 주소가 올바르지 않습니다.");
+        }
+
+        long imageNoteId;
+        UUID imageId;
+        try {
+            imageNoteId = Long.parseLong(match.group(1));
+            imageId = UUID.fromString(match.group(2));
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "저장된 노트 이미지 주소가 올바르지 않습니다.", exception);
+        }
+
+        if (noteMapper.selectNoteById(imageNoteId, userId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "사진이 저장된 자료를 찾을 수 없습니다.");
+        }
+        movedBlock.put("src", imageStorageService.copyToNote(userId, imageNoteId, imageId, targetNoteId));
+    }
+
+    private int findBlockIndex(ArrayNode blocks, String blockId) {
+        for (int index = 0; index < blocks.size(); index++) {
+			var id = blocks.get(index).path("id");
+			if (id.isTextual() && id.asText().equals(blockId)) {
+				return index;
+			}
+		}
+        return -1;//못찾을 때 배열에 없는 값으로 반환
+    }
+
+
+    //원본, 대상자료 블록을 읽음
+    private ArrayNode readMoveBlocks(String content) {
+        if (content != null && !content.isBlank()) {
+			try {//instanceof 객체가 특정타입인지 확인
+				if (objectMapper.readTree(content) instanceof ArrayNode blocks) {
+					return blocks;
+				}
+			} catch (JacksonException e) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "자료 본문의 JSON을 읽을 수 없습니다.",e);
+			}
+		}
+
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "자료 본문이 블록 베열 형식이어야 합니다.");
+    }
+
 }

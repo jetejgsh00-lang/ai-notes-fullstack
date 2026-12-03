@@ -313,6 +313,85 @@ button:disabled { cursor: default; opacity: 0.5; }
 }
 
 .login-card h1 { margin-bottom: 0.15rem; }
+.login-welcome-card {
+  width: min(100%, 50rem);
+  gap: 1rem;
+  padding: clamp(1.3rem, 5vw, 2.75rem);
+}
+
+.login-welcome-card h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 5vw, 2.65rem);
+  overflow-wrap: anywhere;
+}
+
+.login-welcome {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.login-intro {
+  margin: 0;
+  color: var(--ink-muted);
+  line-height: 1.6;
+}
+
+.login-feature-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 0.35rem;
+  padding: 0;
+  list-style: none;
+}
+
+.login-feature-list li {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background: var(--surface-muted);
+}
+
+.login-feature-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.4rem;
+  block-size: 2.4rem;
+  border-radius: 0.6rem;
+  color: var(--primary);
+  background: var(--accent-bg);
+}
+
+.login-feature-icon svg {
+  inline-size: 1.3rem;
+  block-size: 1.3rem;
+}
+
+.login-feature-list h2 {
+  margin: 0.65rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.login-feature-list p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.login-start-link {
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.45rem;
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+@media (max-width: 620px) {
+  .login-feature-list { grid-template-columns: minmax(0, 1fr); }
+}
 .login-brand { color: var(--ink-muted); font-weight: 650; }
 .login-form { display: grid; gap: 0.65rem; }
 .login-form button { margin-top: 0.35rem; }
@@ -450,6 +529,124 @@ button:disabled { cursor: default; opacity: 0.5; }
   }
 }
 
+.workspace-content .note-category-dialog {
+  width: min(30rem, calc(100% - 2rem));
+  padding: 1.25rem;
+}
+
+.note-category-dialog header,
+.note-category-fields,
+.note-category-items li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.note-category-dialog header {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.note-category-dialog h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.note-category-fields {
+  margin-top: 0.35rem;
+}
+
+.note-category-fields input,
+.note-category-items span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace-content .note-category-items {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+
+.note-category-items li {
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.note-category-items button[aria-pressed="true"] {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+
+.note-list-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.375rem;
+  margin-block: 1rem;
+}
+
+.note-list-pagination button {
+  min-width: 2rem;
+}
+
+.note-list-pagination button[aria-current="page"] {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  font-weight: 700;
+}
+
+.icon-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  padding: 0;
+}
+
+.icon-button > svg {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+}
+
+.icon-button:focus-visible::after {
+  content: attr(data-icon-label);
+  position: absolute;
+  inset-block-start: calc(100% + 0.35rem);
+  inset-inline-end: 0;
+  z-index: 25;
+  padding: 0.35rem 0.55rem;
+  border-radius: 0.35rem;
+  background: var(--text-h);
+  color: var(--bg);
+  font-size: 0.75rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.note-list-actions .icon-button:focus-visible::after,
+.workspace-menu-toggle:focus-visible::after {
+  inset-inline: 0 auto;
+}
+
+.note-list-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+
+.note-list-updated {
+  margin-inline: 0.65rem;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  opacity: 0.8;
+}
+
 .note-list-actions {
   display: flex;
   flex-wrap: wrap;
@@ -557,17 +754,13 @@ button:disabled { cursor: default; opacity: 0.5; }
 .note-image-resize {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  width: fit-content;
+  width: min(400px, 100%);
   min-width: min(5rem, 100%);
   min-height: 4rem;
   max-width: 100%;
   overflow: hidden;
   resize: both;
   border-radius: 6px;
-}
-
-.note-image-resize[data-wide="true"] {
-  width: 100%;
 }
 
 [data-block-id] .note-image-resize img {
@@ -578,10 +771,6 @@ button:disabled { cursor: default; opacity: 0.5; }
   max-width: 100%;
   object-fit: contain;
   object-position: top left;
-}
-
-.note-image-resize[data-wide="false"] {
-  width: min(400px, 100%);
 }
 
 .workspace-content > .note-split-view {
@@ -641,6 +830,10 @@ button:disabled { cursor: default; opacity: 0.5; }
   text-overflow: ellipsis;
 }
 
+.note-split-toolbar {
+  flex-wrap: wrap;
+}
+
 @media (max-width: 760px) {
   .note-split-toolbar label > span { display: none; }
 }
@@ -655,9 +848,65 @@ button:disabled { cursor: default; opacity: 0.5; }
   gap: 1rem;
 }
 
+.workspace-content > .note-split-view[data-split="true"] {
+  display: flex;
+  flex-direction: column;
+  block-size: calc(100dvh - 2 * clamp(1rem, 3vw, 2.5rem));
+  min-block-size: 20rem;
+}
+
+.note-split-view[data-split="true"] > .note-split-panes {
+  flex: 1;
+  min-block-size: 0;
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.note-split-panes[data-split="true"] > .note-detail-page {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding-inline-end: 0.5rem;
+}
+
 .note-detail-page {
   min-width: 0;
   padding-block: 1rem;
+}
+
+.note-login-notice {
+  max-width: 28rem;
+  margin: clamp(1rem, 6vw, 4rem) auto;
+  text-align: center;
+}
+
+.note-login-notice h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.note-login-notice p {
+  margin: 0.5rem 0 1.25rem;
+  color: var(--ink-muted);
+}
+
+.note-login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.note-login-actions a {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+  text-underline-offset: 0.2em;
+}
+
+.note-login-actions a:first-child {
+  color: var(--primary);
+  font-weight: 650;
 }
 
 .note-split-panes[data-split="true"] > .note-detail-page + .note-detail-page {
@@ -689,6 +938,7 @@ button:disabled { cursor: default; opacity: 0.5; }
   background: transparent;
   border: 0;
   font: inherit;
+  font-weight: 650;
   letter-spacing: inherit;
 }
 
@@ -823,26 +1073,64 @@ button:disabled { cursor: default; opacity: 0.5; }
 }
 
 .note-table-row-actions {
-  grid-row: 2;
-  grid-column: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+  display: contents;
 }
 
 .note-table-add-column {
   grid-row: 1;
   grid-column: 2;
+  margin-inline-start: 0.3rem;
 }
 
-.note-table-row-actions button,
-.note-table-add-column {
-  border-radius: 0;
-  font-size: 0.8rem;
+.note-table-add-row {
+  grid-row: 2;
+  grid-column: 1;
+  margin-block-start: 0.3rem;
 }
 
-.note-table-row-actions [aria-pressed="true"] {
+.note-table-options {
+  inset-block-start: 0.45rem;
+  inset-inline: 0 auto;
+}
+
+.note-table-options button {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.note-table-options button[aria-pressed="true"] {
   background: var(--accent-bg);
+}
+
+.note-table-editor :is(.note-table-add-row, .note-table-add-column, .note-table-resize) {
+  opacity: 0.55;
+}
+
+.note-table-editor :is(.note-table-add-row, .note-table-add-column, .note-table-resize):is(:hover, :focus-visible, :active) {
+  opacity: 1;
+}
+
+.note-table-editor :is(.note-table-add-row, .note-table-add-column) {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-block-size: 1.1rem;
+  min-inline-size: 1.1rem;
+  border-radius: 0.25rem;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.note-table-row-actions .note-table-resize {
+  grid-row: 2;
+  grid-column: 2;
+  margin-block-start: 0.3rem;
+  margin-inline-start: 0.3rem;
+  padding: 0.1rem;
+  font-size: 0.75rem;
+  cursor: nwse-resize;
+  touch-action: none;
 }
 
 [data-block-selected="true"]::after {
@@ -1062,6 +1350,23 @@ textarea.note-code-body { resize: none; }
   display: inline-flex;
   align-items: baseline;
   gap: 0.42rem;
+  font-weight: 600;
+}
+
+.note-page-icon-picker {
+  flex: none;
+  inline-size: 2.35rem;
+  block-size: 2.35rem;
+  padding: 0.15rem;
+  appearance: none;
+  text-align: center;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.note-page-emoji {
+  flex: none;
+  line-height: 1;
 }
 
 .note-page-block-icon {

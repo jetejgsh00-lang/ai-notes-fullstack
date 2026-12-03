@@ -1,12 +1,25 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import type { Note } from "../types/Note";
+import type { NoteCategory } from "../types/NoteCategory";
 
 import { fetchSettings } from "../api/settingsApi";
-import { fetchFavoriteNotes, fetchNotes } from "../api/noteApi";
+import { getCurrentMember, logout } from "../api/memberApi";
+import { fetchFavoriteNotes, fetchNoteCategories, fetchNotes } from "../api/noteApi";
 import "./Layout.css";
-function SidebarNoteLink({ id, title, favorite = false }: { id: number; title: string; favorite?: boolean }) {
+import IconButton, { ActionIcon } from "./IconButton";
+import NotePageIcon from "./note/NotePageIcon";
+
+function pinnedCategoryKey(userId: number) {
+  return `ai-notes-sidebar-category-${userId}`;
+}
+function SidebarNoteLink({ id, userId, title, favorite = false }: {
+  id: number;
+  userId: number;
+  title: string;
+  favorite?: boolean;
+}) {
   const label = title.trim() || "제목 없음";
   const [preview, setPreview] = useState<{ left: number; top: number; width: number }>();
 
@@ -44,6 +57,7 @@ function SidebarNoteLink({ id, title, favorite = false }: { id: number; title: s
         onClick={() => setPreview(undefined)}
       >
         {favorite && <span className="sidebar-favorite-star" aria-hidden="true">★</span>}
+        <NotePageIcon noteId={id} userId={userId} />
         {label}
       </NavLink>
       {preview && createPortal(
@@ -57,11 +71,69 @@ function SidebarNoteLink({ id, title, favorite = false }: { id: number; title: s
 //NavLink: 경로 이동 (useNavigate는 작업이 끝나고 이동하는 데에 더 잘맞음)
 //Outlet: 현제 주소에 맞는 자식화면을 공통 메뉴 옆에 보여줌
 export default function Layout() {
-  const [menuOpen, setMenuOpen] = useState(true);
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(() => window.matchMedia("(min-width: 641px)").matches);
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   //표시할자료
   const [sidebarNotes, setSidebarNotes] = useState<Note[]>([]);
   //즐겨찾기목록
   const [favoriteNotes, setFavoriteNotes] = useState<Note[]>([]);
+  const [pinnedCategory, setPinnedCategory] = useState<NoteCategory | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getCurrentMember(controller.signal)
+      .then(() => {
+        if (!controller.signal.aborted) setSignedIn(true);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSignedIn(false);
+      });
+    return () => controller.abort();
+  }, []);
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError("");
+
+    try {
+      await logout();
+      navigate("/login", { replace: true });
+    } catch {
+      setLogoutError("로그아웃하지 못했습니다. 다시 시도해 주세요.");
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  function pinCategory(category: NoteCategory | null) {
+    if (category) {
+      localStorage.setItem(pinnedCategoryKey(category.userId), String(category.id));
+    } else if (pinnedCategory) {
+      localStorage.removeItem(pinnedCategoryKey(pinnedCategory.userId));
+    }
+    setPinnedCategory(category);
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchNoteCategories(controller.signal)
+      .then((categories) => {
+        if (controller.signal.aborted) return;
+        setPinnedCategory((current) =>
+          current ?? categories.find((category) =>
+            localStorage.getItem(pinnedCategoryKey(category.userId)) === String(category.id),
+          ) ?? null,
+        );
+      })
+      .catch(() => {
+        // 로그인 전에는 개인 카테고리 메뉴를 표시하지 않는다.
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -114,76 +186,137 @@ export default function Layout() {
   }, []);
 
   const favoriteIds = new Set(favoriteNotes.map((note) => note.id));
+  const pinnedNotes = pinnedCategory
+    ? sidebarNotes.filter((note) => note.categoryId === pinnedCategory.id)
+    : [];
+  const pinnedNoteIds = new Set(pinnedNotes.map((note) => note.id));
   const regularNotes = sidebarNotes
-    .filter((note) => note.parentNoteId === null && !favoriteIds.has(note.id))
+    .filter((note) =>
+      note.parentNoteId === null && !favoriteIds.has(note.id) && !pinnedNoteIds.has(note.id),
+    )
     .slice(0, 4);
 
   return (
     <div className="workspace-layout" data-menu-open={menuOpen}>
-      <aside className="workspace-sidebar">
-        <button
-          type="button"
-          className="workspace-menu-toggle"
-          aria-expanded={menuOpen}
-          aria-controls="workspace-navigation"
-          onClick={() => setMenuOpen((open) => !open)}
-        >
-          {menuOpen ? "접기" : "메뉴"}
-        </button>
+      <IconButton
+        icon={menuOpen ? "collapse" : "menu"}
+        label={menuOpen ? "메뉴 접기" : "메뉴 열기"}
+        className="workspace-menu-toggle"
+        aria-expanded={menuOpen}
+        aria-controls="workspace-navigation"
+        onClick={() => setMenuOpen((open) => !open)}
+      />
+      <aside
+        className="workspace-sidebar"
+        inert={!menuOpen}
+        onClick={(event) => {
+          if (
+            window.matchMedia("(max-width: 640px)").matches &&
+            event.target instanceof Element && event.target.closest("a") &&
+            !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+          ) setMenuOpen(false);
+        }}
+      >
         <nav
           id="workspace-navigation"
           aria-label="공통 메뉴"
-          hidden={!menuOpen}
         >
           <ul>
             <li className="sidebar-notes-trigger">
-              <NavLink to="/mypage" end>
+              <NavLink className="workspace-nav-link" to="/mypage" end>
+                <ActionIcon icon="notes" />
                 내 자료
               </NavLink>
 
-              <ul className="sidebar-notes">
-                {favoriteNotes.length > 0 && (
-                  <li className="sidebar-note-group">
-                    <span className="sidebar-note-label">즐겨찾기</span>
-                    <ul aria-label="즐겨찾기 자료">
-                      {favoriteNotes.map((note) => (
-                        <li key={note.id}>
-                          <SidebarNoteLink
-                            id={note.id}
-                            title={sidebarNotes.find((item) => item.id === note.id)?.title ?? note.title}
-                            favorite
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
+              <div className="sidebar-notes-reveal">
+                <ul className="sidebar-notes">
+                  {favoriteNotes.length > 0 && (
+                    <li className="sidebar-note-group">
+                      <span className="sidebar-note-label">즐겨찾기</span>
+                      <ul aria-label="즐겨찾기 자료">
+                        {favoriteNotes.map((note) => (
+                          <li key={note.id}>
+                            <SidebarNoteLink
+                              id={note.id}
+                              userId={note.userId}
+                              title={sidebarNotes.find((item) => item.id === note.id)?.title ?? note.title}
+                              favorite
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  )}
+                  {pinnedCategory && (
+                    <li className="sidebar-note-group">
+                      <span className="sidebar-note-label">{pinnedCategory.name}</span>
+                      {pinnedNotes.length > 0 ? (
+                        <ul aria-label={`${pinnedCategory.name} 자료`}>
+                          {pinnedNotes.map((note) => (
+                            <li key={note.id}>
+                              <SidebarNoteLink id={note.id} userId={note.userId} title={note.title} />
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="sidebar-note-label">분류된 자료가 없어요</span>
+                      )}
+                    </li>
+                  )}
+                  {regularNotes.length > 0 && (
+                    <li className="sidebar-note-group">
+                      <span className="sidebar-note-label">일반 자료</span>
+                      <ul aria-label="일반 자료">
+                        {regularNotes.map((note) => (
+                          <li key={note.id}>
+                              <SidebarNoteLink id={note.id} userId={note.userId} title={note.title} />
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  )}
+                </ul>
+              </div>
+            </li>
+            <li>
+              <NavLink className="workspace-nav-link" to="/posts">
+                <ActionIcon icon="board" />
+                공용 게시판
+              </NavLink>
+            </li>
+            <li>
+              <NavLink className="workspace-nav-link" to="/mypage/settings">
+                <ActionIcon icon="settings" />
+                환경설정
+              </NavLink>
+            </li>
+            <li>
+              <NavLink className="workspace-nav-link" to="/mypage/trash">
+                <ActionIcon icon="trash" />
+                휴지통
+              </NavLink>
+            </li>
+            {signedIn !== null && (
+              <li>
+                {signedIn ? (
+                  <button
+                    type="button"
+                    className="workspace-nav-link workspace-logout"
+                    disabled={loggingOut}
+                    onClick={() => void handleLogout()}
+                  >
+                    <ActionIcon icon="signOut" />
+                    {loggingOut ? "로그아웃 중…" : "로그아웃"}
+                  </button>
+                ) : (
+                  <NavLink className="workspace-nav-link" to="/login">
+                    <ActionIcon icon="signIn" />
+                    로그인
+                  </NavLink>
                 )}
-                {regularNotes.length > 0 && (
-                  <li className="sidebar-note-group">
-                    <span className="sidebar-note-label">일반 자료</span>
-                    <ul aria-label="일반 자료">
-                      {regularNotes.map((note) => (
-                        <li key={note.id}>
-                          <SidebarNoteLink id={note.id} title={note.title} />
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                )}
-              </ul>
-            </li>
-            <li>
-              <NavLink to="/posts">공용 게시판</NavLink>
-            </li>
-            <li>
-              <NavLink to="/mypage/settings">환경설정</NavLink>
-            </li>
-            <li>
-              <NavLink to="/mypage/trash">휴지통</NavLink>
-            </li>
-            <li>
-              <NavLink to="/login">로그인 화면</NavLink>
-            </li>
+                {logoutError && <p role="alert">{logoutError}</p>}
+              </li>
+            )}
           </ul>
         </nav>
       </aside>
@@ -194,6 +327,8 @@ export default function Layout() {
             setSidebarNotes,
             favoriteNotes,
             setFavoriteNotes,
+            pinnedCategory,
+            pinCategory,
           }}
         />
       </div>
