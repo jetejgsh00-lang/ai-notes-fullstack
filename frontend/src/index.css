@@ -523,10 +523,66 @@ button:disabled { cursor: default; opacity: 0.5; }
   overflow-wrap: anywhere;
 }
 
+.workspace-content .note-search-dialog {
+  box-sizing: border-box;
+  width: 74vw;
+  height: 78dvh;
+  max-height: 88dvh;
+}
+
+.note-search-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.note-search-dialog > :not(.note-search-results) { flex: none; }
+
+.note-search-dialog > [aria-label="최근 검색어"] {
+  max-height: 16dvh;
+  overflow: auto;
+}
+
+.note-search-dialog > .note-search-results {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 5rem;
+}
+
+.note-search-results > h2 { flex: none; }
+
+.note-search-columns {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.note-search-columns > :is(ul, section) {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
+}
+
+.workspace-content .note-search-dialog > .note-search-close {
+  align-self: start;
+  margin-block-start: auto;
+}
+
 @media (max-width: 640px) {
-  .workspace-content dialog div:has(> [aria-label="검색 결과"]) {
-    grid-template-columns: minmax(0, 1fr) !important;
+  .note-search-columns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
   }
+
+  .note-search-columns[data-preview="false"] { grid-template-rows: minmax(0, 1fr); }
 }
 
 .workspace-content .note-category-dialog {
@@ -1436,3 +1492,123 @@ textarea.note-code-body { resize: none; }
 
 .note-breadcrumb-overflow li { padding-block: 0.2rem; }
 .note-breadcrumb-overflow li a { display: block; overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .note-search-results { animation: note-search-reveal 160ms ease-out; }
+}
+
+@keyframes note-search-reveal {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.note-search-columns[data-preview="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.note-search-filters,
+.note-search-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.note-search-results[data-recent="true"] .note-search-columns > ul {
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
+  padding-block: 0.25rem;
+}
+
+.note-search-dialog {
+  --note-search-ui-font: system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
+}
+
+.note-search-dialog :is(.note-search-label, .note-search-filters label) {
+  color: var(--ink-muted);
+  font: 600 0.8rem/1.4 var(--note-search-ui-font);
+}
+
+.note-search-dialog :is(.note-search-filters select, .note-search-filters input, .note-search-filters button, .note-search-preview-actions button, .note-search-preview-actions a, .note-search-close) {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+  padding: 0.35rem 0.55rem;
+  font: 600 0.8rem/1.35 var(--note-search-ui-font);
+}
+
+.note-search-preview-actions { margin-block-end: 0.55rem; }
+
+.note-search-preview-actions a {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.note-search-dialog :is(.note-search-preview-actions a, button):hover {
+  background: var(--accent-bg);
+}
+
+.note-search-result-title {
+  color: var(--text-h);
+  font-size: 0.96rem;
+  font-weight: 680;
+  text-decoration: none;
+}
+
+.note-search-result-title:is(:hover, :focus-visible) { text-decoration: underline; }
+
+.note-search-columns small {
+  color: var(--ink-muted);
+  font-size: 0.76rem;
+}
+
+.note-search-preview-title {
+  margin-block: 0 0.15rem;
+  font-size: 1.2rem;
+  font-weight: 720;
+}
+
+/* 제목은 한 줄로 줄이고 전체 제목은 title 속성에서 표시한다. */
+.note-title-ellipsis {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: min(100%, 32ch);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.note-search-columns > ul > li { min-inline-size: 0; }
+
+.note-list-title,
+.note-page-block-link { max-inline-size: 100%; }
+
+/* 원본 자료가 길어도 등록 버튼을 작성 화면 하단에 유지한다. */
+.post-write-actions {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-block-start: 0.75rem;
+  padding: 0.55rem 0;
+  border-block-start: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.note-selection-label,
+.note-selection-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.note-selection-menu svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--ink-muted);
+}

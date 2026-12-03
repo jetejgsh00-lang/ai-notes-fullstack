@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
-import { noteTextColors, type NoteBlock } from "../../types/NoteBlock";
+import { noteTextColors, noteTextFonts, type NoteBlock } from "../../types/NoteBlock";
 import { formattedTextRuns } from "../../utils/noteTextFormats";
 
 export function readNoteInput(element: HTMLDivElement) {
@@ -84,6 +84,7 @@ export default function RichNoteInput({ block, text, onTextInput, ...props }: Pr
     const nodes = runs.map(({ text, format }) => {
       const span = document.createElement("span");
       span.textContent = text;
+      if (format?.fontFamily) span.style.fontFamily = noteTextFonts[format.fontFamily]?.family ?? "";
       if (format?.fontSize) span.style.fontSize = `${format.fontSize}px`;
       if (format?.bold) span.style.fontWeight = "700";
       if (format?.color) span.style.color = noteTextColors[format.color];

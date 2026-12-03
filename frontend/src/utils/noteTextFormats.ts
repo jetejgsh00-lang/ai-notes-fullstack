@@ -24,10 +24,27 @@ export function sliceTextBlock(block: TextBlock, start: number, end: number, id 
   return { ...block, id, text: block.text.slice(start, end), format: undefined, formats: sliceRanges(block, start, end) };
 }
 
-export function applyTextFormat(block: TextBlock, start: number, end: number, format: NoteTextFormat): TextBlock {
-  const selected = format.bold || format.color || (format.fontSize && format.fontSize !== 16)
-    ? [{ ...format, start, end }]
-    : [];
+export function applyTextFormat(block: TextBlock, start: number, end: number, change: Partial<NoteTextFormat>): TextBlock {
+  if (start >= end) return block;
+  const selected: NoteTextRange[] = [];
+  const addRange = (left: number, right: number, current: NoteTextFormat = {}) => {
+    const format = { ...current, ...change };
+    if (left >= right || !(format.fontFamily || format.fontSize || format.color || format.bold)) return;
+    selected.push({ ...format, start: left, end: right });
+  };
+
+  // 범위 안에 이미 적용된 서식은 유지하고 선택한 속성만 바꾼다.
+  let cursor = start;
+  for (const range of sliceRanges(block, start, end)) {
+    const left = Math.max(cursor, range.start + start);
+    const right = range.end + start;
+    if (right <= left) continue;
+    addRange(cursor, left);
+    addRange(left, right, range);
+    cursor = right;
+  }
+  addRange(cursor, end);
+
   return {
     ...block,
     format: undefined,
@@ -70,7 +87,7 @@ export function editFormattedText(block: TextBlock, text: string): TextBlock {
 
 export function textFormatAt(block: TextBlock, index: number): NoteTextFormat {
   const range = ranges(block).find((item) => item.start <= index && index < item.end);
-  return range ? { fontSize: range.fontSize, bold: range.bold, color: range.color } : {};
+  return range ? { fontFamily: range.fontFamily, fontSize: range.fontSize, bold: range.bold, color: range.color } : {};
 }
 
 export function formattedTextRuns(block: TextBlock) {

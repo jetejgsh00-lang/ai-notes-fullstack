@@ -192,13 +192,17 @@ public class NoteServiceImpl implements NoteService {
         NoteDto target = firstId == sourceNoteId ? second : first;//B->A
 
         ArrayNode sourceBlocks = readMoveBlocks(source.getContent());
-        ArrayNode targetBlocks = readMoveBlocks(target.getContent());
+        boolean append = "end".equals(position);
+        if (!append && (targetBlockId == null || targetBlockId.isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "대상 블록을 선택해주세요.");
+        }
+        ArrayNode targetBlocks = append ? readAppendTarget(target) : readMoveBlocks(target.getContent());
 
         //원본에서 옮길 블록을 찾고, 대상에서 놓을 기준블록을 찾음
         int sourceIndex = findBlockIndex(sourceBlocks, blockId);
-        int targetIndex = findBlockIndex(targetBlocks, targetBlockId);
+        int targetIndex = append ? -1 : findBlockIndex(targetBlocks, targetBlockId);
 
-        if (sourceIndex == -1 || targetIndex == -1) {//
+        if (sourceIndex == -1 || (!append && targetIndex == -1)) {//
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이동할 블록이나 대상 블록을 찾을수없습니다.");
 		}
         //찾은 블록이 이동할수있는 종류인지 확인(대상 자료에 놓을 블록을 만듬)
@@ -220,7 +224,7 @@ public class NoteServiceImpl implements NoteService {
         //대상 배열에 블록 넣음(블록 사이에 넣기)
         int rowStart = targetIndex;
         int rowEnd = targetIndex;
-        String rowId = targetBlocks.get(targetIndex).path("rowId").asText("");
+        String rowId = append ? "" : targetBlocks.get(targetIndex).path("rowId").asText("");
 
         if (!rowId.isBlank()) {
 			if (targetIndex > 0 && rowId.equals(targetBlocks.get(targetIndex - 1).path("rowId").asText(""))) {
@@ -233,6 +237,7 @@ public class NoteServiceImpl implements NoteService {
 		}
 
         int insertIndex = switch (position) {
+            case "end" -> targetBlocks.size();
             case "before" -> rowStart;
 
             case "after" -> rowEnd + 1;
@@ -339,6 +344,21 @@ public class NoteServiceImpl implements NoteService {
         return -1;//못찾을 때 배열에 없는 값으로 반환
     }
 
+
+    private ArrayNode readAppendTarget(NoteDto target) {
+        String content = target.getContent();
+        if (content == null || content.isEmpty()) return objectMapper.createArrayNode();
+
+        try {
+            return readMoveBlocks(content);
+        } catch (ResponseStatusException ignored) {
+            // 예전에 일반 텍스트로 저장된 본문도 첫 블록으로 보존한다.
+            return objectMapper.createArrayNode().add(objectMapper.createObjectNode()
+                    .put("id", target.getId() + "-body")
+                    .put("type", "TEXT")
+                    .put("text", content));
+        }
+    }
 
     //원본, 대상자료 블록을 읽음
     private ArrayNode readMoveBlocks(String content) {

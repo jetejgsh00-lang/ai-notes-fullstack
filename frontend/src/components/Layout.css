@@ -141,8 +141,8 @@
   grid-template-rows: 0fr;
   opacity: 0;
   visibility: hidden;
-  transition: grid-template-rows 200ms ease, opacity 160ms ease,
-    visibility 0s 200ms;
+  transition: grid-template-rows 200ms ease 500ms, opacity 160ms ease 500ms,
+    visibility 0s 700ms;
 }
 
 .sidebar-notes-trigger:is(:hover, :focus-within) > .sidebar-notes-reveal {
@@ -162,8 +162,8 @@
 @media (prefers-reduced-motion: reduce) {
   .workspace-layout,
   .workspace-content,
-  .workspace-sidebar,
-  .sidebar-notes-reveal { transition: none; }
+  .workspace-sidebar { transition: none; }
+  .sidebar-notes-reveal { transition: grid-template-rows 0s 500ms, opacity 0s 500ms, visibility 0s 500ms; }
 }
 
 .workspace-sidebar .sidebar-notes li {

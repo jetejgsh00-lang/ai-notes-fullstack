@@ -81,8 +81,8 @@ export async function moveNoteBlockBetweenNotes(
   sourceNoteId: string,
   targetNoteId: string,
   blockId: string,
-  targetBlockId: string,
-  position: BlockDropPosition,
+  targetBlockId: string | null,
+  position: BlockDropPosition | "end",
 ): Promise<void> {
   await api.post(
     `/notes/${sourceNoteId}/blocks/move`,

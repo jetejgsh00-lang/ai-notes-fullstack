@@ -585,6 +585,8 @@ function NoteEditor({
     );
   }
 
+  const [endDropActive, setEndDropActive] = useState(false);
+
   function startSplitBlockDrag(id: string) {
     if (!splitBlockDrag) return false;
     const block = blocks.find((item) => item.id === id);
@@ -609,8 +611,8 @@ function NoteEditor({
   }
 
   async function receiveSplitBlock(
-    targetId: string,
-    position: BlockDropPosition,
+    targetId: string | null,
+    position: BlockDropPosition | "end",
   ) {
     const drag = splitBlockDrag?.current;
     if (!drag || drag.noteId === noteId) return;
@@ -678,7 +680,7 @@ function NoteEditor({
     pendingBlockMoves.current.set(moved.id, drag.remove);
     commitBlockChange((previous) => {
       const next = [...previous, moved];
-      return moveNoteBlock(next, moved.id, targetId, position, rowId);
+      return position === "end" || !targetId ? next : moveNoteBlock(next, moved.id, targetId, position, rowId);
     });
   }
 
@@ -1041,6 +1043,7 @@ function NoteEditor({
                   : undefined
               }
               pageNotes={pageNotes}
+              currentNoteId={note.id}
               onUndo={handleUndo}
             />
             {imageUploadError && <p role="alert">{imageUploadError}</p>}
@@ -1067,6 +1070,30 @@ function NoteEditor({
           <p role="status">{dirty ? "저장 대기 중…" : "저장됨"}</p>
         )}
       </article>
+      {splitBlockDrag && (
+        <div
+          className="note-end-drop"
+          data-active={endDropActive}
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes("application/x-ai-notes-split-block") ||
+                !splitBlockDrag.current || splitBlockDrag.current.noteId === noteId) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            setEndDropActive(true);
+          }}
+          onDragLeave={() => setEndDropActive(false)}
+          onDrop={(event) => {
+            if (!event.dataTransfer.types.includes("application/x-ai-notes-split-block") ||
+                !splitBlockDrag.current || splitBlockDrag.current.noteId === noteId) return;
+            event.preventDefault();
+            setEndDropActive(false);
+            // 아래 빈 공간에 놓은 블록은 대상 자료의 맨 뒤에 넣는다.
+            void receiveSplitBlock(null, "end");
+          }}
+        >
+          {endDropActive && <span>맨 아래에 이동</span>}
+        </div>
+      )}
     </>
   );
 }

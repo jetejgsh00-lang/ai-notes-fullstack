@@ -1,6 +1,13 @@
 import type { ComponentPropsWithoutRef } from "react";
 
 const iconPaths = {
+  textFont: "M4 19 10 5l6 14m-10-5h8m3 5 3-8 3 8m-5-3h4",
+  textSize: "M5 6h14M12 6v13m-4 0h8M5 6v3m14-3v3",
+  textColor: "M5 16 11 4l6 12m-10-4h8M4 21h16",
+  textBold: "M7 4h6a4 4 0 0 1 0 8H7zm0 8h7a4 4 0 0 1 0 8H7z",
+  heading: "M5 5v14M15 5v14M5 12h10m3 7h3m-1.5 0v-6",
+  codeBlock: "m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18",
+  table: "M3 4h18v16H3zM3 10h18M3 15h18M9 4v16m6-16v16",
   menu: "M4 6h16M4 12h16M4 18h16",
   collapse: "M4 5h16v14H4zM10 5v14m6-10-3 3 3 3",
   notes: "M4 5h6l2 3h8v11H4zM4 8h8",

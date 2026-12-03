@@ -1,4 +1,5 @@
 export interface NoteTextFormat {
+  fontFamily?: keyof typeof noteTextFonts;
   fontSize?: 14 | 16 | 20 | 24 | 32;
   bold?: boolean;
   color?: "red" | "blue" | "green" | "purple";
@@ -8,6 +9,15 @@ export interface NoteTextRange extends NoteTextFormat {
   start: number;
   end: number;
 }
+
+export const noteTextFonts = {
+  serif: { label: "명조", family: '"Noto Serif KR", "바탕", Batang, Georgia, serif' },
+  mono: { label: "고정폭", family: 'D2Coding, Consolas, "Malgun Gothic", monospace' },
+  malgun: { label: "맑은 고딕", family: '"맑은 고딕", "Malgun Gothic", sans-serif' },
+  gulim: { label: "굴림", family: '"굴림", Gulim, sans-serif' },
+  dotum: { label: "돋움", family: '"돋움", Dotum, sans-serif' },
+  gungsuh: { label: "궁서", family: '"궁서", Gungsuh, serif' },
+} as const;
 
 export const noteTextColors = {
   red: "light-dark(#a32238, #ffa2ad)",
@@ -35,4 +45,5 @@ export type NoteBlock = { id: string; rowId?: string } & (
 );
 export type SlashMenuOption =
   | Exclude<NoteBlock["type"], "IMAGE">
-  | "SUBPAGE";
+  | "SUBPAGE"
+  | "LINKPAGE";

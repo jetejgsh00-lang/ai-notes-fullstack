@@ -1,5 +1,7 @@
+import { ActionIcon } from "../IconButton";
 import {
   noteHeadingLevels,
+  noteTextFonts,
   type NoteHeadingLevel,
 } from "../../types/NoteBlock";
 import RichNoteInput, {
@@ -43,6 +45,7 @@ interface NoteEditorProps {
     position: "left" | "right",
   ) => void;
   pageNotes?: Note[];
+  currentNoteId?: number;
   blocks: NoteBlock[];
   onUndo?: () => void;
   onPasteBlocks?: (
@@ -74,6 +77,7 @@ export default function NoteEditor({
   onPasteBlocks,
   splitDrag,
   pageNotes = [],
+  currentNoteId,
 }: NoteEditorProps) {
   const [editingCodeId, setEditingCodeId] = useState<string | null>(null);
   const [tableMenuId, setTableMenuId] = useState<string | null>(null);
@@ -118,6 +122,8 @@ export default function NoteEditor({
   ];
   if (onCreateSubpage)
     slashOptions.push({ type: "SUBPAGE", label: "페이지 생성" });
+  if (currentNoteId !== undefined)
+    slashOptions.push({ type: "LINKPAGE", label: "기존 페이지 연결" });
 
   const [slashMenu, setSlashMenu] = useState<{
     blockId: string;
@@ -128,6 +134,35 @@ export default function NoteEditor({
     top: number;
     above: boolean;
   } | null>(null);
+
+  const pageLinkDialog = useRef<HTMLDialogElement>(null);
+  const [pageLinkSource, setPageLinkSource] = useState<NonNullable<typeof slashMenu> | null>(null);
+  const [linkedPageId, setLinkedPageId] = useState("");
+  const linkablePages = pageNotes.filter((page) => page.id !== currentNoteId);
+
+  function insertPageLink() {
+    const page = linkablePages.find((item) => String(item.id) === linkedPageId);
+    if (!page || !pageLinkSource) return;
+    const { blockId, text, lineStart, lineEnd } = pageLinkSource;
+    const block = blocks.find((item) => item.id === blockId);
+    if (block?.type !== "TEXT") return;
+
+    const source = editFormattedText(block, text);
+    const link: NoteBlock = {
+      id: crypto.randomUUID(),
+      type: "PAGE",
+      pageId: page.id,
+      reference: true,
+      referenceTitle: page.title,
+    };
+    // 기존 페이지를 가리키는 링크만 삽입하고 페이지 계층은 유지한다.
+    onInsertBlocks(blockId, [
+      sliceTextBlock(source, 0, Math.max(0, lineStart - 1)),
+      link,
+      sliceTextBlock(source, lineEnd + 1, text.length, crypto.randomUUID()),
+    ]);
+    pageLinkDialog.current?.close();
+  }
 
   useLayoutEffect(() => {
     const menu = slashMenuElement.current;
@@ -327,7 +362,7 @@ export default function NoteEditor({
 
     const format = { ...textSelection.format, ...change };
     setTextSelection({ ...textSelection, format });
-    onBlockChange(applyTextFormat(block, start, end, format));
+    onBlockChange(applyTextFormat(block, start, end, change));
   }
 
   function convertSelection(type: "HEADING" | "CODE" | "TABLE") {
@@ -360,6 +395,13 @@ export default function NoteEditor({
   function selectOption(option: SlashMenuOption, level: NoteHeadingLevel = 2) {
     if (!slashMenu) return;
     setSlashMenu(null);
+
+    if (option === "LINKPAGE") {
+      setPageLinkSource(slashMenu);
+      setLinkedPageId("");
+      pageLinkDialog.current?.showModal();
+      return;
+    }
 
     if (option === "SUBPAGE") {
       onCreateSubpage?.(slashMenu.blockId);
@@ -572,6 +614,9 @@ export default function NoteEditor({
             const linkedPage = block.type === "PAGE"
               ? pageNotes.find((page) => page.id === block.pageId)
               : undefined;
+            const linkedTitle = block.type === "PAGE"
+              ? linkedPage?.title ?? block.referenceTitle ?? `페이지 ${block.pageId}`
+              : "";
             return (
               //onDragOver 블록 이동추가
               <div
@@ -734,7 +779,7 @@ export default function NoteEditor({
                       userId={linkedPage?.userId}
                       hasContent={Boolean(linkedPage && noteHasBodyContent(linkedPage.content, linkedPage.id))}
                     />
-                    <span>{linkedPage?.title ?? block.referenceTitle ?? `페이지 ${block.pageId}`}</span>
+                    <span className="note-title-ellipsis" title={linkedTitle}>{linkedTitle}</span>
                   </Link>
                 ) : block.type === "CODE" ? (
                   <>
@@ -1038,7 +1083,7 @@ export default function NoteEditor({
             style={{ left: textSelection.left, top: textSelection.top }}
             data-above={textSelection.above}
             role="group"
-            aria-label="선택한 텍스트를 블록으로 변환"
+            aria-label="선택한 텍스트 서식과 블록 변환"
             ref={selectionMenu}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -1049,10 +1094,30 @@ export default function NoteEditor({
               if (event.key === "Escape") setTextSelection(null);
             }}
           >
-            <strong>선택한 내용 변환</strong>
+            <strong>선택한 텍스트</strong>
             <div className="note-selection-format">
               <label>
-                크기
+                <span className="note-selection-label"><ActionIcon icon="textFont" />글꼴</span>
+                <select
+                  value={textSelection.format.fontFamily ?? ""}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    const fontFamily = Object.hasOwn(noteTextFonts, value)
+                      ? value as keyof typeof noteTextFonts
+                      : undefined;
+                    changeSelectionFormat({ fontFamily });
+                  }}
+                >
+                  <option value="">기본</option>
+                  {Object.entries(noteTextFonts).map(([value, font]) => (
+                    <option key={value} value={value} style={{ fontFamily: font.family }}>
+                      {font.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="note-selection-label"><ActionIcon icon="textSize" />크기</span>
                 <select
                   value={textSelection.format.fontSize ?? 16}
                   onChange={(event) => {
@@ -1070,7 +1135,7 @@ export default function NoteEditor({
                 </select>
               </label>
               <label>
-                색상
+                <span className="note-selection-label"><ActionIcon icon="textColor" />색상</span>
                 <select
                   value={textSelection.format.color ?? ""}
                   onChange={(event) => {
@@ -1095,21 +1160,46 @@ export default function NoteEditor({
                     changeSelectionFormat({ bold });
                   }}
                 />
-                굵게
+                <span className="note-selection-label"><ActionIcon icon="textBold" />굵게</span>
               </label>
             </div>
             <button type="button" onClick={() => convertSelection("HEADING")}>
-              소제목
+              <ActionIcon icon="heading" />소제목
             </button>
             <button type="button" onClick={() => convertSelection("CODE")}>
-              코드 블록
+              <ActionIcon icon="codeBlock" />코드 블록
             </button>
             <button type="button" onClick={() => convertSelection("TABLE")}>
-              표
+              <ActionIcon icon="table" />표
             </button>
           </div>,
           document.body,
         )}
+
+      {currentNoteId !== undefined && (
+        <dialog
+          ref={pageLinkDialog}
+          aria-label="기존 페이지 연결"
+          onClose={() => setPageLinkSource(null)}
+        >
+          <form onSubmit={(event) => { event.preventDefault(); insertPageLink(); }}>
+            <h2>기존 페이지 연결</h2>
+            {linkablePages.length ? (
+              <label>
+                연결할 내 자료{" "}
+                <select value={linkedPageId} onChange={(event) => setLinkedPageId(event.currentTarget.value)}>
+                  <option value="">자료 선택</option>
+                  {linkablePages.map((page) => (
+                    <option key={page.id} value={page.id}>{page.title.trim() || "제목 없음"}</option>
+                  ))}
+                </select>
+              </label>
+            ) : <p>연결할 다른 자료가 없습니다.</p>}
+            <button type="submit" disabled={!linkedPageId}>연결</button>
+            <button type="button" onClick={() => pageLinkDialog.current?.close()}>취소</button>
+          </form>
+        </dialog>
+      )}
 
       {dragRect &&
         createPortal(

@@ -40,10 +40,16 @@ export default function NoteList() {
   const [createError, setCreateError] = useState("");
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [keyword, setKeyword] = useState(""); //자료 검색
+  const [settledQuery, setSettledQuery] = useState("");
   const [recentSearches, setRecentSearches] = useState<SearchHistory[]>([]);
   const [searchScope, setSearchScope] = useState<"title" | "all">("title");
   const searchDialog = useRef<HTMLDialogElement>(null);
   const [previewNoteId, setPreviewNoteId] = useState<number | null>(null);
+  const [showPreview, setShowPreview] = useState(true);
+  const [dateFilter, setDateFilter] = useState<"all" | "today" | "week" | "month" | "custom">("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [linkMessage, setLinkMessage] = useState("");
   const [error, setError] = useState(""); //초기값
   const [needsLogin, setNeedsLogin] = useState(false);
   const [selectingForTrash, setSelectingForTrash] = useState(false);
@@ -116,34 +122,56 @@ export default function NoteList() {
   const currentPage = Math.min(page, pageCount);
   const pageStart = (currentPage - 1) * NOTES_PER_PAGE;
   const pageNotes = categoryNotes.slice(pageStart, pageStart + NOTES_PER_PAGE);
-  const query = keyword.trim().toLowerCase();
+  const typedQuery = keyword.trim().toLowerCase();
+  const query = typedQuery ? settledQuery : "";
 
-  const visibleNotes = query
-    ? (notes ?? []).filter((note) => {
-        if (note.title.toLowerCase().includes(query)) return true;
-        if (searchScope === "title") return false;
+  // 입력을 잠깐 멈췄을 때 검색 결과를 갱신한다.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettledQuery(typedQuery), 220);
+    return () => window.clearTimeout(timer);
+  }, [typedQuery]);
 
-        return readNoteBlocks(note.content, String(note.id)).some((block) => {
-          switch (block.type) {
-            case "TEXT":
-            case "HEADING":
-              return block.text.toLowerCase().includes(query);
-            case "TABLE":
-              return block.cells.some((row) =>
-                row.some((cell) => cell.toLowerCase().includes(query)),
-              );
-            case "PAGE":
-              return false;
-          }
-        });
-      })
-    : rootNotes;
-  //검색 정렬
-  const searchResult = [...visibleNotes].sort((a, b) => {
-    if (searchSort === "match") {
+  function matchesDate(updatedAt: string) {
+    if (dateFilter === "all") return true;
+    const updated = new Date(updatedAt).getTime();
+    if (!Number.isFinite(updated)) return false;
+
+    if (dateFilter === "custom") {
+      const start = dateFrom ? new Date(dateFrom + "T00:00:00").getTime() : -Infinity;
+      const end = dateTo ? new Date(dateTo + "T23:59:59.999").getTime() : Infinity;
+      return updated >= start && updated <= end;
+    }
+
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - (dateFilter === "week" ? 6 : dateFilter === "month" ? 29 : 0));
+    return updated >= start.getTime();
+  }
+
+  const searchResult = (notes ?? []).filter((note) => {
+    if (!matchesDate(note.updatedAt)) return false;
+    if (!query || note.title.toLowerCase().includes(query)) return true;
+    if (searchScope === "title") return false;
+
+    return readNoteBlocks(note.content, String(note.id)).some((block) => {
+      switch (block.type) {
+        case "TEXT":
+        case "HEADING":
+        case "CODE":
+          return block.text.toLowerCase().includes(query);
+        case "TABLE":
+          return block.cells.some((row) =>
+            row.some((cell) => cell.toLowerCase().includes(query)),
+          );
+        case "IMAGE":
+        case "PAGE":
+          return false;
+      }
+    });
+  }).sort((a, b) => {
+    if (query && searchSort === "match") {
       const aMatchesTitle = a.title.toLowerCase().includes(query);
       const bMatchesTitle = b.title.toLowerCase().includes(query);
-
       if (aMatchesTitle !== bMatchesTitle) {
         return Number(bMatchesTitle) - Number(aMatchesTitle);
       }
@@ -151,7 +179,17 @@ export default function NoteList() {
     return b.updatedAt.localeCompare(a.updatedAt);
   });
 
-  const previewNote = visibleNotes.find((note) => note.id === previewNoteId); //자료 미리보기 찾음
+  const previewNote = searchResult.find((note) => note.id === previewNoteId) ?? searchResult[0];
+
+  async function copyNoteLink(note: Note) {
+    const url = new URL(`/mypage/${note.id}`, window.location.origin);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setLinkMessage("페이지 링크를 복사했습니다.");
+    } catch {
+      setLinkMessage("페이지 링크를 복사하지 못했습니다.");
+    }
+  }
 
   async function handleCreateNote() {
     if (creating) return;
@@ -224,6 +262,7 @@ export default function NoteList() {
   }
   //검색창을 여는 함수
   async function handleOpenSearch() {
+    setLinkMessage("");
     searchDialog.current?.showModal();
 
     try {
@@ -614,8 +653,8 @@ export default function NoteList() {
         )}
       </dialog>
 
-      <dialog ref={searchDialog} aria-label="자료 검색">
-        <label htmlFor="note-search">자료 제목 검색</label>
+      <dialog ref={searchDialog} className="note-search-dialog" aria-label="자료 검색">
+        <label htmlFor="note-search" className="note-search-label">자료 제목 검색</label>
         <input
           id="note-search"
           type="search"
@@ -629,34 +668,60 @@ export default function NoteList() {
             if (!event.repeat) void handleSaveSearch();
           }}
         />
-        <label htmlFor="search-scope">검색 기준</label>
-        <select
-          id="search-scope"
-          value={searchScope}
-          onChange={(event) =>
-            setSearchScope(
-              event.currentTarget.value === "all" ? "all" : "title",
-            )
-          }
-        >
-          <option value="title">제목</option>
-          <option value="all">제목 + 본문</option>
-        </select>
-        <label htmlFor="search-sort">결과 정렬</label>
-        <select
-          id="search-sort"
-          value={searchSort}
-          onChange={(event) =>
-            setSearchSort(
-              event.currentTarget.value === "updated" ? "updated" : "match",
-            )
-          }
-        >
-          <option value="match">제목 일치 우선</option>
-          <option value="updated">최근 수정순</option>
-        </select>
+        <div className="note-search-filters">
+          <label htmlFor="search-scope">검색 기준</label>
+          <select
+            id="search-scope"
+            value={searchScope}
+            onChange={(event) =>
+              setSearchScope(
+                event.currentTarget.value === "all" ? "all" : "title",
+              )
+            }
+          >
+            <option value="title">제목</option>
+            <option value="all">제목 + 본문</option>
+          </select>
+          <label htmlFor="search-sort">결과 정렬</label>
+          <select
+            id="search-sort"
+            value={searchSort}
+            onChange={(event) =>
+              setSearchSort(
+                event.currentTarget.value === "updated" ? "updated" : "match",
+              )
+            }
+          >
+            <option value="match">제목 일치 우선</option>
+            <option value="updated">최근 수정순</option>
+          </select>
+        </div>
 
-        {!query && recentSearches.length > 0 && (
+        <div className="note-search-filters">
+          <label>
+            수정 날짜{" "}
+            <select value={dateFilter} onChange={(event) =>
+              setDateFilter(event.currentTarget.value as typeof dateFilter)
+            }>
+              <option value="all">전체</option>
+              <option value="today">오늘</option>
+              <option value="week">지난 7일</option>
+              <option value="month">지난 30일</option>
+              <option value="custom">기간 선택</option>
+            </select>
+          </label>
+          {dateFilter === "custom" && (
+            <>
+              <label>시작일 <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.currentTarget.value)} /></label>
+              <label>종료일 <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.currentTarget.value)} /></label>
+            </>
+          )}
+          <button type="button" aria-pressed={showPreview} onClick={() => setShowPreview((show) => !show)}>
+            {showPreview ? "미리보기 접기" : "미리보기 펼치기"}
+          </button>
+        </div>
+
+        {!typedQuery && recentSearches.length > 0 && (
           <section aria-label="최근 검색어">
             <h2>최근 검색어</h2>
             <ul>
@@ -695,57 +760,64 @@ export default function NoteList() {
             </ul>
           </section>
         )}
-        {query &&
-          (visibleNotes.length > 0 ? (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: 20,
-              }}
-            >
-              <ul aria-label="검색 결과">
-                {searchResult.map((note) => (
-                  <li
-                    key={note.id}
-                    onMouseEnter={() => setPreviewNoteId(note.id)}
-                  >
-                    <Link
-                      to={`/mypage/${note.id}`}
-                      onFocus={() => setPreviewNoteId(note.id)}
+        {(!typedQuery || query) && (
+          <div key={query} className="note-search-results" data-recent={!typedQuery}>
+            {!typedQuery && <h2>최근 수정 자료</h2>}
+            {searchResult.length > 0 ? (
+              <div className="note-search-columns" data-preview={showPreview}>
+                <ul aria-label="검색 결과">
+                  {searchResult.map((note) => (
+                    <li
+                      key={note.id}
+                      onMouseEnter={() => setPreviewNoteId(note.id)}
                     >
-                      {note.title}
-                    </Link>
-                    <small style={{ display: "block" }}>
-                      {getParenPath(note)}
-                    </small>
-                    {searchScope === "all" && (
-                      <small style={{ display: "block" }}>
-                        {getSearchSnippet(note, query)}
+                      <Link
+                        to={`/mypage/${note.id}`}
+                        className="note-search-result-title note-title-ellipsis"
+                        title={note.title}
+                        onFocus={() => setPreviewNoteId(note.id)}
+                      >
+                        {note.title}
+                      </Link>
+                      <small className="note-title-ellipsis" title={getParenPath(note)}>
+                        {getParenPath(note)}
                       </small>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <section aria-label="자료 미리보기">
-                {previewNote ? (
-                  <>
-                    <h2>{previewNote.title}</h2>
+                      {searchScope === "all" && (
+                        <small style={{ display: "block" }}>
+                          {getSearchSnippet(note, query)}
+                        </small>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {showPreview && previewNote && (
+                  <section aria-label="자료 미리보기" tabIndex={0}>
+                    <div className="note-search-preview-actions">
+                      <button type="button" onClick={() => void copyNoteLink(previewNote)}>링크 복사</button>
+                      <Link to={`/mypage/${previewNote.id}`}>페이지 열기</Link>
+                    </div>
+                    <h2 className="note-search-preview-title note-title-ellipsis" title={previewNote.title}>
+                      {previewNote.title}
+                    </h2>
+                    <small className="note-title-ellipsis" title={getParenPath(previewNote)}>
+                      {getParenPath(previewNote)}
+                    </small>
                     <ReadOnlyNoteBody
                       content={previewNote.content}
                       noteId={previewNote.id}
+                      getPageHref={(id) => `/mypage/${id}`}
                     />
-                  </>
-                ) : (
-                  <p>검색 결과에 마우스를 올리면 본문이 표시됩니다.</p>
+                  </section>
                 )}
-              </section>
-            </div>
-          ) : (
-            <p>검색 결과가 없습니다.</p>
-          ))}
+              </div>
+            ) : (
+              <p>검색 결과가 없습니다.</p>
+            )}
+          </div>
+        )}
 
-        <button type="button" onClick={() => searchDialog.current?.close()}>
+        {linkMessage && <p role="status">{linkMessage}</p>}
+        <button type="button" className="note-search-close" onClick={() => searchDialog.current?.close()}>
           닫기
         </button>
       </dialog>
@@ -789,7 +861,7 @@ export default function NoteList() {
                 )}
                 <Link className="note-list-title" to={`/mypage/${note.id}`}>
                   <NotePageIcon noteId={note.id} userId={note.userId} />
-                  {note.title}
+                  <span className="note-title-ellipsis" title={note.title}>{note.title}</span>
                 </Link>
                 <time className="note-list-updated" dateTime={note.updatedAt}>
                   수정일 {note.updatedAt.slice(0, 10)}

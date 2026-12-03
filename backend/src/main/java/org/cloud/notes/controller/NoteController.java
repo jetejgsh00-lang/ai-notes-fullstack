@@ -271,7 +271,7 @@ public class NoteController {
     public record MoveBlockRequest(//어떤자료의 어떤블록을 옮길건지
             @NotNull @Positive Long targetNoteId,
             @NotBlank String blockId,
-            @NotBlank String targetBlockId,
+            String targetBlockId,
             @NotBlank String position
         ) {}
 

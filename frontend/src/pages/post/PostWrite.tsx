@@ -68,7 +68,7 @@ export default function PostWrite() {
         </section>
       )}
 
-      <form onSubmit={handleSubmit}>
+      <form id="post-write-form" onSubmit={handleSubmit}>
         <div>
           <label htmlFor="post-title">제목</label>
           <input
@@ -92,11 +92,13 @@ export default function PostWrite() {
         </div>
 
         {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={submitting}>
+      </form>
+      <div className="post-write-actions">
+        <button type="submit" form="post-write-form" disabled={submitting}>
           {submitting ? "등록 중..." : "등록"}
         </button>
         <Link to="/posts">취소</Link>
-      </form>
+      </div>
     </main>
   );
 }
