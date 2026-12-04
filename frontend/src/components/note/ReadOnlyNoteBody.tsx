@@ -8,18 +8,23 @@ export default function ReadOnlyNoteBody({
   content,
   noteId,
   getPageHref,
+  fitPreview = false,
 }: {
   content: string;
   noteId: number;
   getPageHref?: (pageId: number) => string;
+  fitPreview?: boolean;
 }) {
   return (
     <div>
       {readNoteBlocks(content, String(noteId)).map((block) => {
         switch (block.type) {
+          case "DIVIDER":
+            return <hr key={block.id} className="note-divider" />;
           case "TEXT":
             return block.text ? (
               <p key={block.id} style={{ whiteSpace: "pre-wrap" }}>
+                {block.listNumber !== undefined && <span className="note-list-marker">{block.listNumber}. </span>}
                 <FormattedNoteText block={block} />
               </p>
             ) : null;
@@ -34,6 +39,7 @@ export default function ReadOnlyNoteBody({
           }
           case "TABLE": {
             const widths = getTableColumnWidths(block);
+            const tableWidth = widths.reduce((sum, width) => sum + width, 0);
             const rowHeight = getTableRowHeight(block);
             const header = block.headerRow === true ? block.cells[0] : undefined;
             const body = header ? block.cells.slice(1) : block.cells;
@@ -41,11 +47,11 @@ export default function ReadOnlyNoteBody({
               <div className="note-table-scroll" key={block.id}>
                 <table
                   className="note-sized-table"
-                  style={{ width: widths.reduce((sum, width) => sum + width, 0) }}
+                  style={{ width: fitPreview ? `min(100%, ${tableWidth}px)` : tableWidth }}
                 >
                   <colgroup>
                     {widths.map((width, index) => (
-                      <col key={index} style={{ width }} />
+                      <col key={index} style={{ width: fitPreview ? `${width / tableWidth * 100}%` : width }} />
                     ))}
                   </colgroup>
                   {header && (
@@ -72,7 +78,19 @@ export default function ReadOnlyNoteBody({
           }
             case "IMAGE":
             return (
-              <img key={block.id} src={block.src} alt={block.alt} style={{display:"block", maxWidth:"100%", maxHeight:400}} />
+              <img
+                key={block.id}
+                src={block.src}
+                alt={block.alt}
+                style={{
+                  display: "block",
+                  width: "auto",
+                  height: "auto",
+                  maxWidth: "100%",
+                  maxHeight: fitPreview ? "min(400px, 42dvh)" : 400,
+                  objectFit: "contain",
+                }}
+              />
             )
 
           case "CODE":

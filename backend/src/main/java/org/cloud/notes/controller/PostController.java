@@ -124,14 +124,14 @@ public class PostController {
     @PostMapping
     public ResponseEntity<Void> create(@Valid @RequestBody PostWriteRequest request,
             Principal principal) {
-        Long id = postService.createPost(currentUserId(principal), request.title(), request.content(), request.contentBlocks());
+        Long id = postService.createPost(currentUserId(principal), request.title(), request.content(), request.contentBlocks(), request.category());
         return ResponseEntity.created(URI.create("/api/posts/" + id)).build();
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<Void> update(@PathVariable("id") Long id,
             @Valid @RequestBody PostWriteRequest request, Principal principal) {
-        if (!postService.updatePost(id, currentUserId(principal), request.title(), request.content(), request.contentBlocks())) {
+        if (!postService.updatePost(id, currentUserId(principal), request.title(), request.content(), request.contentBlocks(), request.category())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return ResponseEntity.noContent().build();
@@ -156,7 +156,8 @@ public class PostController {
     public record PostWriteRequest(
             @NotBlank @Size(max = 200) String title,
             @NotBlank String content,
-            String contentBlocks
+            String contentBlocks,
+            @Size(max = 50) String category
     ) {}
     //댓글용
     public record CommentWriteRequest(

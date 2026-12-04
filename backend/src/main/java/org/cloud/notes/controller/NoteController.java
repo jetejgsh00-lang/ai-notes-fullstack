@@ -1,5 +1,7 @@
 package org.cloud.notes.controller;
 import java.util.Map;
+
+import org.cloud.notes.service.AiService;
 import org.cloud.notes.service.ImageStorageService;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -47,6 +49,8 @@ import lombok.RequiredArgsConstructor;
 public class NoteController {
 	
 	private final NoteService noteService;
+	//노트요약ai
+	private final AiService aiService;
 	private final UserMapper userMapper;
 	private final ImageStorageService imageStorageService;
 	
@@ -261,7 +265,16 @@ public class NoteController {
         noteService.removeFavorite(id, currentUserId(principal));
         return ResponseEntity.noContent().build();
     }
-
+    //요약 ai api
+    @PostMapping("/{id}/ai-summary")
+    public AiSummaryResponse summarizeNote(
+            @PathVariable("id") Long noteId,
+            @Valid @RequestBody(required = false) AiSummaryRequest request,
+            Principal principal) {
+        String prompt = request == null ? null : request.prompt();
+        String summary = aiService.summarizeNote(currentUserId(principal), noteId, prompt);
+		return new AiSummaryResponse(summary);
+	}
 
 
     public record CategoryNameRequest(String name) {}
@@ -274,5 +287,8 @@ public class NoteController {
             String targetBlockId,
             @NotBlank String position
         ) {}
+    //ai
+    public record AiSummaryRequest(@Size(max = 1000) String prompt) {}
 
+    public record AiSummaryResponse(String summary) {}
 }

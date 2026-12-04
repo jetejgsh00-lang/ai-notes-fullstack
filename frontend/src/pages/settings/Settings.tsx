@@ -1,6 +1,13 @@
 import { fetchSettings, saveSettings } from "../../api/settingsApi";
+import { ActionIcon } from "../../components/IconButton";
 import type { UserSettings } from "../../types/UserSettings";
 import { useEffect, useState } from "react";
+import {
+  fetchGeminiKeyStatus,
+  saveGeminiKey,
+  deleteGeminiKey,
+} from "../../api/aiKeyApi"; //ai키설정
+import type { FormEvent } from "react";
 
 export default function Settings() {
   const [settings, setSettings] = useState<UserSettings | null>(null);
@@ -11,8 +18,32 @@ export default function Settings() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  //ai 키설정
+  const [geminiRegistered, setGeminiRegistered] = useState<boolean | null>(
+    null,
+  );
+  const [geminiStatusError, setGeminiStatusError] = useState("");
+  //ai키 등록폼
+  const [savingGeminiKey, setSavingGeminiKey] = useState(false);
+  const [geminiSaveError, setGeminiSaveError] = useState("");
+  //ai키 삭제
+  const [deletingGeminiKey, setDeletingGeminiKey] = useState(false);
+  const geminiKeyBusy = savingGeminiKey || deletingGeminiKey;
 
   useEffect(() => {
+    //ai
+    const controller = new AbortController();
+
+    fetchGeminiKeyStatus(controller.signal)
+      .then(({ registered }) => {
+        if (!controller.signal.aborted) setGeminiRegistered(registered);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setGeminiStatusError("Gemini 키 등록 상태를 불러오지 못했습니다.");
+        }
+      });
+    //--------------------------------------------
     let active = true;
 
     fetchSettings()
@@ -27,6 +58,7 @@ export default function Settings() {
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, []);
 
@@ -40,6 +72,7 @@ export default function Settings() {
     try {
       await saveSettings(theme, settings.shortcuts);
       // 이미지 크기는 현재 브라우저에 저장한다.
+      //분할 화면 위치를 현재 브라우저에 저장한다
       localStorage.setItem("ai-notes-split-side", splitSide);
       document.documentElement.dataset.theme = theme;
       setMessage("설정을 저장했습니다.");
@@ -50,60 +83,198 @@ export default function Settings() {
     }
   }
 
-  return (
-    <main>
-      <h1>환경설정</h1>
-      <section aria-labelledby="editor-help">
-        <h2 id="editor-help">편집기 사용법</h2>
-        <ul>
-          <li><kbd>Ctrl</kbd> + <kbd>V</kbd>로 복사한 사진을 본문에 붙여넣기</li>
-          <li>빈 줄에서 <kbd>/</kbd>를 입력해 블록 메뉴 열기</li>
-          <li>바탕화면의 사진을 노트 본문으로 끌어다 놓기</li>
-        </ul>
+  //ai키등록폼
+  async function handleSaveGeminiKey(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (geminiKeyBusy) return;
 
+    const form = event.currentTarget;
+    const apiKey = String(new FormData(form).get("apiKey") ?? "").trim();
+
+    if (!apiKey) {
+      setGeminiSaveError("Gemini API 키를 입력해 주세요.");
+      return;
+    }
+
+    setSavingGeminiKey(true);
+    setGeminiSaveError("");
+
+    try {
+      await saveGeminiKey(apiKey);
+      setGeminiRegistered(true);
+      setGeminiStatusError("");
+      form.reset();
+    } catch {
+      setGeminiSaveError("Gemini API 키를 저장하지 못했습니다.");
+    } finally {
+      setSavingGeminiKey(false);
+    }
+  }
+  //ai키 삭제
+  async function handleDeleteGeminiKey() {
+    if (!geminiRegistered || geminiKeyBusy) return;
+    if (!window.confirm("등록된 Gemini API 키를 삭제할까요?")) return;
+    if (!window.confirm("키를 삭제하면 다시 등록할 때까지 AI 기능을 사용할 수 없어요. 삭제를 진행할까요?")) return;
+
+    setDeletingGeminiKey(true);
+    setGeminiSaveError("");
+
+    try {
+      await deleteGeminiKey();
+      setGeminiRegistered(false);
+      setGeminiStatusError("");
+    } catch {
+      setGeminiSaveError("Gemini API 키를 삭제하지 못했습니다.");
+    } finally {
+      setDeletingGeminiKey(false);
+    }
+  }
+
+  return (
+    <main className="settings-page">
+      <h1>환경설정</h1>
+      <section className="settings-section" aria-labelledby="display-settings-heading">
+        <h2 id="display-settings-heading"><ActionIcon icon="settings" />화면 설정</h2>
+        {settings ? (
+          <>
+            <div className="settings-field">
+              <label htmlFor="theme">화면 테마</label>
+              <select
+                id="theme"
+                value={theme}
+                disabled={saving}
+                onChange={(event) => {
+                  setTheme(event.target.value === "dark" ? "dark" : "light");
+                  setMessage("");
+                }}
+              >
+                <option value="light">밝은 화면</option>
+                <option value="dark">어두운 화면</option>
+              </select>
+            </div>
+
+            <div className="settings-field">
+              <label htmlFor="split-side">분할 화면 위치</label>
+              <select
+                id="split-side"
+                value={splitSide}
+                disabled={saving}
+                onChange={(event) => {
+                  setSplitSide(
+                    event.currentTarget.value === "left" ? "left" : "right",
+                  );
+                  setMessage("");
+                }}
+              >
+                <option value="left">두 번째 자료를 왼쪽에 열기</option>
+                <option value="right">두 번째 자료를 오른쪽에 열기</option>
+              </select>
+            </div>
+
+            <button type="button" onClick={handleSave} disabled={saving}>
+              {saving ? "저장 중..." : "저장"}
+            </button>
+          </>
+        ) : !error ? (
+          <p role="status">설정을 불러오는중...</p>
+        ) : null}
+        {error && <p role="alert">{error}</p>}
+        {message && <p role="status">{message}</p>}
       </section>
 
-      {settings ? (
-        <>
-          <label htmlFor="theme">화면 테마</label>
-          <select
-            id="theme"
-            value={theme}
-            disabled={saving}
-            onChange={(event) => {
-              setTheme(event.target.value === "dark" ? "dark" : "light");
-              setMessage("");
-            }}
+      <section className="settings-section gemini-key-settings" aria-labelledby="gemini-key-heading">
+        <h2 id="gemini-key-heading"><ActionIcon icon="key" />Gemini API 키</h2>
+        <div className="gemini-key-guide">
+          <a
+            className="gemini-key-guide-link"
+            href="https://aistudio.google.com/app/apikey"
+            target="_blank"
+            rel="noopener noreferrer"
           >
-            <option value="light">밝은 화면</option>
-            <option value="dark">어두운 화면</option>
-          </select>
+            <ActionIcon icon="signIn" />
+            Google AI Studio에서 키 가져오기 (새 탭)
+          </a>
+          <details>
+            <summary>등록 방법</summary>
+            <ol>
+              <li>위 링크를 열고 본인의 Google 계정으로 로그인해 주세요.</li>
+              <li>
+                API 키 목록에 사용할 키가 있으면 복사해 주세요.
+                새 키가 필요하면 <strong>Create API key</strong>를 누르세요.
+              </li>
+              <li>
+                프로젝트를 선택하라는 창이 뜨면 기존 프로젝트를 선택하거나
+                화면 안내에 따라 새 프로젝트를 만든 뒤 키를 생성해 주세요.
+              </li>
+              <li>
+                키를 복사해 이 화면의 <strong>Gemini API 키 입력</strong>에
+                붙여넣고 <strong>키 등록</strong>을 누르세요.
+                등록에 성공하면 상태가 <strong>등록됨</strong>으로 바뀌어요.
+              </li>
+            </ol>
+          </details>
+        </div>
 
-          <div>
-            <label htmlFor="split-side">분할 화면 위치</label>
-            <select
-              id="split-side"
-              value={splitSide}
-              disabled={saving}
-              onChange={(event) => {
-                setSplitSide(event.currentTarget.value === "left" ? "left" : "right");
-                setMessage("");
-              }}
-            >
-              <option value="left">두 번째 자료를 왼쪽에 열기</option>
-              <option value="right">두 번째 자료를 오른쪽에 열기</option>
-            </select>
-          </div>
+        {geminiStatusError ? (
+          <p role="alert">{geminiStatusError}</p>
+        ) : (
+          <p role="status">
+            {geminiRegistered === null
+              ? "등록 상태 확인 중..."
+              : geminiRegistered
+                ? "등록됨"
+                : "미등록"}
+          </p>
+        )}
 
-          <button type="button" onClick={handleSave} disabled={saving}>
-            {saving ? "저장 중..." : "저장"}
+        <form className="settings-key-form" onSubmit={handleSaveGeminiKey}>
+          <label htmlFor="gemini-api-key">Gemini API 키 입력</label>
+          <input
+            id="gemini-api-key"
+            name="apiKey"
+            type="password"
+            autoComplete="off"
+            maxLength={512}
+            disabled={geminiKeyBusy}
+            required
+          />
+          <button type="submit" disabled={geminiKeyBusy}>
+            {savingGeminiKey
+              ? "저장 중..."
+              : geminiRegistered
+                ? "키 교체"
+                : "키 등록"}
           </button>
-        </>
-      ) : !error ? (
-        <p role="status">설정을 불러오는중...</p>
-      ) : null}
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
+          {geminiRegistered && (
+            <button
+              type="button"
+              disabled={geminiKeyBusy}
+              onClick={() => void handleDeleteGeminiKey()}
+            >
+              {deletingGeminiKey ? "삭제 중..." : "키 삭제"}
+            </button>
+          )}
+          {geminiSaveError && <p role="alert">{geminiSaveError}</p>}
+        </form>
+      </section>
+
+      <section className="settings-section settings-editor-help" aria-labelledby="editor-help">
+        <h2 id="editor-help"><ActionIcon icon="notes" />편집기 사용법</h2>
+        <ul>
+          <li>
+            <strong>사진 붙여넣기</strong>
+            <span>사진을 복사한 뒤 본문에서 <kbd>Ctrl</kbd> + <kbd>V</kbd>를 눌러요.</span>
+          </li>
+          <li>
+            <strong>블록 메뉴 열기</strong>
+            <span>빈 줄에서 <kbd>/</kbd>를 입력해요.</span>
+          </li>
+          <li>
+            <strong>사진 파일 넣기</strong>
+            <span>바탕화면에서 사진을 노트 본문으로 끌어다 놓아요.</span>
+          </li>
+        </ul>
+      </section>
     </main>
   );
 }

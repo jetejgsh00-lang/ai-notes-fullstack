@@ -44,6 +44,7 @@ export default function NotePageIcon({
     return (
       <select
         className="note-page-icon-picker"
+        data-default={icon.value === ""}
         aria-label="자료 아이콘 변경"
         title="자료 아이콘 변경"
         value={icon.value}

@@ -29,6 +29,30 @@ import type {
 } from "../../types/NoteBlock";
 import type { ClipboardEvent, DragEvent, KeyboardEvent } from "react";
 
+function focusNoteBlock(root: HTMLDivElement | null, id: string, caret: number | "end" = 0) {
+  const block = root?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`);
+  if (!block) return;
+
+  const input = block.querySelector<HTMLElement>(
+    ".note-rich-input, .note-block-heading, .note-table-editor input, .note-code-body",
+  ) ?? block;
+  input.focus();
+  if (input instanceof HTMLDivElement && input.matches(".note-rich-input")) {
+    selectNoteInput(input, caret === "end" ? readNoteInput(input).text.length : caret);
+  }
+}
+
+function removeSlashLine(
+  block: Extract<NoteBlock, { type: "TEXT" }>,
+  text: string,
+  lineStart: number,
+  lineEnd: number,
+) {
+  const start = lineEnd === text.length ? Math.max(0, lineStart - 1) : lineStart;
+  const end = Math.min(text.length, lineEnd + 1);
+  return editFormattedText(editFormattedText(block, text), text.slice(0, start) + text.slice(end));
+}
+
 //KeyboardEvent 브라우저에서 키를 누르는 이벤트
 
 // 부모에서 블록 목록과 변경 함수를 받는다.
@@ -136,6 +160,8 @@ export default function NoteEditor({
   } | null>(null);
 
   const pageLinkDialog = useRef<HTMLDialogElement>(null);
+  const nextBlockFocusId = useRef<string | null>(null);
+  const nextBlockCaret = useRef<number | "end">(0);
   const [pageLinkSource, setPageLinkSource] = useState<NonNullable<typeof slashMenu> | null>(null);
   const [linkedPageId, setLinkedPageId] = useState("");
   const linkablePages = pageNotes.filter((page) => page.id !== currentNoteId);
@@ -147,7 +173,6 @@ export default function NoteEditor({
     const block = blocks.find((item) => item.id === blockId);
     if (block?.type !== "TEXT") return;
 
-    const source = editFormattedText(block, text);
     const link: NoteBlock = {
       id: crypto.randomUUID(),
       type: "PAGE",
@@ -156,12 +181,9 @@ export default function NoteEditor({
       referenceTitle: page.title,
     };
     // 기존 페이지를 가리키는 링크만 삽입하고 페이지 계층은 유지한다.
-    onInsertBlocks(blockId, [
-      sliceTextBlock(source, 0, Math.max(0, lineStart - 1)),
-      link,
-      sliceTextBlock(source, lineEnd + 1, text.length, crypto.randomUUID()),
-    ]);
     pageLinkDialog.current?.close();
+    nextBlockFocusId.current = link.id;
+    onInsertBlocks(blockId, [link, removeSlashLine(block, text, lineStart, lineEnd)]);
   }
 
   useLayoutEffect(() => {
@@ -218,20 +240,88 @@ export default function NoteEditor({
   }, [textSelection]);
 
   const editor = useRef<HTMLDivElement>(null);
-  const nextTextBlockId = useRef<string | null>(null);
+  const dropTail = useRef<HTMLDivElement>(null);
+  const hasBlocks = blocks.length > 0;
+  const isSplitEditor = splitDrag !== undefined;
 
   useLayoutEffect(() => {
-    const id = nextTextBlockId.current;
+    const root = editor.current;
+    const tail = dropTail.current;
+    if (!root || !tail) return;
+
+    const pane = isSplitEditor
+      ? root.closest<HTMLElement>(".note-split-panes[data-split='true'] > .note-detail-page")
+      : null;
+    let frame = 0;
+
+    function fitDropTail() {
+      if (!tail) return;
+      const viewportBottom = document.documentElement.clientHeight;
+      const bottom = Math.min(viewportBottom, pane?.getBoundingClientRect().bottom ?? viewportBottom);
+      // 스크롤할 때마다 문서가 길어지지 않도록 기준 위치를 고정한다.
+      const top = tail.getBoundingClientRect().top + (pane?.scrollTop ?? window.scrollY);
+      const available = bottom - top - 10;
+      tail.style.blockSize = available > 0 ? `${available}px` : "";
+    }
+
+    function scheduleFit() {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(fitDropTail);
+    }
+
+    fitDropTail();
+    const observer = new ResizeObserver(scheduleFit);
+    observer.observe(root);
+    if (pane) observer.observe(pane);
+    window.addEventListener("resize", scheduleFit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", scheduleFit);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [hasBlocks, isSplitEditor]);
+
+  function advanceFromBlock(block: NoteBlock) {
+    const next = blocks[blocks.findIndex((item) => item.id === block.id) + 1];
+    if (next) {
+      focusNoteBlock(editor.current, next.id);
+      return;
+    }
+
+    const id = crypto.randomUUID();
+    nextBlockFocusId.current = id;
+    onInsertBlocks(block.id, [block, { id, type: "TEXT", text: "" }]);
+  }
+
+  function deleteEmptyBlock(event: KeyboardEvent<HTMLElement>, block: Extract<NoteBlock, { text: string }>, value: string) {
+    if (event.key !== "Backspace" || event.nativeEvent.isComposing || value !== "") return false;
+    event.preventDefault();
+    if (event.repeat) return true;
+
+    const index = blocks.findIndex((item) => item.id === block.id);
+    const adjacent = blocks[index - 1] ?? blocks[index + 1];
+    setTextSelection(null);
+    setSelectedBlockIds([]);
+    if (block.type === "CODE") setEditingCodeId(null);
+    if (adjacent) {
+      nextBlockFocusId.current = adjacent.id;
+      nextBlockCaret.current = index > 0 ? "end" : 0;
+      onDeleteBlocks([block.id]);
+    } else {
+      const id = crypto.randomUUID();
+      nextBlockFocusId.current = id;
+      onInsertBlocks(block.id, [{ id, type: "TEXT", text: "" }]);
+    }
+    return true;
+  }
+
+  useLayoutEffect(() => {
+    const id = nextBlockFocusId.current;
     if (!id) return;
 
-    const input = editor.current?.querySelector<HTMLDivElement>(
-      `[data-block-id="${CSS.escape(id)}"] .note-rich-input`,
-    );
-    if (!input) return;
-
-    nextTextBlockId.current = null;
-    input.focus();
-    selectNoteInput(input, 0);
+    nextBlockFocusId.current = null;
+    focusNoteBlock(editor.current, id, nextBlockCaret.current);
+    nextBlockCaret.current = 0;
   }, [blocks]);
   const [selectedBlockIds, setSelectedBlockIds] = useState<string[]>([]);
   const [dragRect, setDragRect] = useState<{
@@ -403,7 +493,7 @@ export default function NoteEditor({
       return;
     }
 
-    if (option === "SUBPAGE") {
+    if (option === "SUBPAGE" || option === "PAGE") {
       onCreateSubpage?.(slashMenu.blockId);
       return;
     }
@@ -412,43 +502,19 @@ export default function NoteEditor({
     const original = blocks.find((block) => block.id === blockId);
     if (original?.type !== "TEXT") return;
 
-    const source = editFormattedText(original, text);
     const id = crypto.randomUUID();
-    const replacement: NoteBlock[] = [
-      sliceTextBlock(source, 0, Math.max(0, lineStart - 1)),
-    ];
+    const newBlocks = {
+      TEXT: { id, type: "TEXT", text: "" },
+      HEADING: { id, type: "HEADING", text: "", level },
+      CODE: { id, type: "CODE", text: "", language: "plain" },
+      TABLE: { id, type: "TABLE", cells: [["", ""], ["", ""]] },
+    } satisfies Record<typeof option, NoteBlock>;
 
-    switch (option) {
-      case "TEXT":
-        replacement.push({ id, type: "TEXT", text: "" });
-        break;
-      case "HEADING":
-        replacement.push({ id, type: "HEADING", text: "", level });
-        break;
-      case "CODE":
-        replacement.push({ id, type: "CODE", text: "", language: "plain" });
-        break;
-
-      case "TABLE":
-        replacement.push({
-          id,
-          type: "TABLE",
-          cells: [
-            ["", ""],
-            ["", ""],
-          ],
-        });
-        break;
-    }
-
-    // 표나 소제목 다음에도 본문을 이어 쓸 수 있게 한다.
-    if (lineEnd < text.length || option !== "TEXT") {
-      replacement.push(
-        sliceTextBlock(source, lineEnd + 1, text.length, crypto.randomUUID()),
-      );
-    }
-
-    onInsertBlocks(blockId, replacement);
+    nextBlockFocusId.current = id;
+    onInsertBlocks(blockId, [
+      newBlocks[option],
+      removeSlashLine(original, text, lineStart, lineEnd),
+    ]);
   }
 
   const blockClipboardType = "application/x-ai-notes-blocks";
@@ -471,6 +537,7 @@ export default function NoteEditor({
         case "PAGE": return block.referenceTitle ?? `페이지 ${block.pageId}`;
         case "TABLE": return block.cells.map((row) => row.join("\t")).join("\n");
         case "IMAGE": return block.alt;
+        case "DIVIDER": return "---";
         default: return block.text;
       }
     }).join("\n\n");
@@ -592,11 +659,24 @@ export default function NoteEditor({
         }
       }}
       onCopy={handleCopyBlocks}
+      onClick={(event) => {
+        if (
+          event.defaultPrevented || skipCodeClick.current ||
+          !(event.target instanceof Element) ||
+          event.target.closest(
+            "input, textarea, select, button, a, label, [contenteditable], [data-block-drag], dialog, .note-code-body, .note-image-resize, .note-table-editor",
+          )
+        ) return;
+
+        const lastText = blocks.findLast((block) => block.type === "TEXT");
+        if (lastText) focusNoteBlock(editor.current, lastText.id, "end");
+      }}
       onPasteCapture={handlePasteBlocks}
     >
       {groupNoteRows(blocks).map((row) => (
         <div
           key={row[0].id}
+          data-text-row={row.every((block) => block.type === "TEXT") || undefined}
           style={{
             display: "grid",
             gridTemplateColumns:
@@ -622,8 +702,23 @@ export default function NoteEditor({
               <div
                 key={block.id}
                 data-block-id={block.id}
+                data-list-number={block.type === "TEXT" ? block.listNumber : undefined}
+                data-list-item={block.type === "TEXT" && (block.listNumber !== undefined || /^(•|\d+\.) /.test(block.text)) || undefined}
+                tabIndex={block.type === "IMAGE" || block.type === "DIVIDER" ? 0 : -1}
                 data-block-selected={selectedByBox || undefined}
                 onKeyDown={(event) => {
+                  if (
+                    !event.defaultPrevented && event.key === "Enter" &&
+                    !event.shiftKey && !event.nativeEvent.isComposing &&
+                    (event.target === event.currentTarget ||
+                      ((block.type === "TABLE" || block.type === "CODE") &&
+                        event.target instanceof Element &&
+                        event.target.matches("input, .note-code-body")))
+                  ) {
+                    event.preventDefault();
+                    advanceFromBlock(block);
+                    return;
+                  }
                   if (!tableMenuOpen || event.key !== "Escape") return;
                   event.stopPropagation();
                   setTableMenuId(null);
@@ -671,7 +766,7 @@ export default function NoteEditor({
                 }}
                 style={{
                   minWidth: 0,
-                  marginBlock: 8,
+                  marginBlock: "var(--note-block-margin-start, 8px) var(--note-block-margin-end, 8px)",
                   position: "relative",
                 }}
               >
@@ -762,6 +857,12 @@ export default function NoteEditor({
                     aria-label={noteHeadingLevels[block.level - 1].label}
                     placeholder={noteHeadingLevels[block.level - 1].label}
                     value={block.text}
+                    onKeyDown={(event) => {
+                      if (deleteEmptyBlock(event, block, event.currentTarget.value)) return;
+                      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                      event.preventDefault();
+                      advanceFromBlock(block);
+                    }}
                     style={{
                       fontSize: noteHeadingLevels[block.level - 1].size,
                     }}
@@ -797,6 +898,7 @@ export default function NoteEditor({
                           })
                         }
                         onKeyDown={(event) => {
+                          if (deleteEmptyBlock(event, block, event.currentTarget.value)) return;
                           if (
                             event.key === "Escape" &&
                             !event.nativeEvent.isComposing
@@ -811,7 +913,7 @@ export default function NoteEditor({
                         tabIndex={0}
                         className="note-code-body"
                         aria-label="코드 블록 편집"
-                        title="클릭하거나 Enter를 눌러 편집"
+                        title="클릭하거나 스페이스바를 눌러 편집"
                         onClick={(event) => {
                           // 박스 선택을 끝낼 때 생기는 클릭은 편집을 열지 않는다.
                           if (event.detail > 0 && skipCodeClick.current) return;
@@ -820,7 +922,7 @@ export default function NoteEditor({
                         }}
                         onKeyDown={(event) => {
                           if (
-                            event.key !== "Enter" ||
+                            event.key !== " " ||
                             event.nativeEvent.isComposing
                           )
                             return;
@@ -837,6 +939,8 @@ export default function NoteEditor({
                       </pre>
                     )}
                   </>
+                ) : block.type === "DIVIDER" ? (
+                  <hr className="note-divider" />
                 ) : block.type === "IMAGE" ? (
                   <div className="note-image-resize">
                     <img src={block.src} alt={block.alt} />
@@ -892,6 +996,16 @@ export default function NoteEditor({
                       setTextSelection(null);
                       const { text, start: selectionStart } =
                         readNoteInput(element);
+                      if (text === "---") {
+                        const textId = crypto.randomUUID();
+                        nextBlockFocusId.current = textId;
+                        setSlashMenu(null);
+                        onInsertBlocks(block.id, [
+                          { id: block.id, rowId: block.rowId, type: "DIVIDER" },
+                          { id: textId, type: "TEXT", text: "" },
+                        ]);
+                        return;
+                      }
                       const lineStart =
                         selectionStart === 0
                           ? 0
@@ -942,6 +1056,45 @@ export default function NoteEditor({
                       onBlockChange(editFormattedText(block, text));
                     }}
                     onKeyDown={(event) => {
+                      if (event.key === "Backspace" && !event.nativeEvent.isComposing && !menu) {
+                        const { text, start, end } = readNoteInput(event.currentTarget);
+                        if (block.listNumber !== undefined && start === 0 && end === 0) {
+                          event.preventDefault();
+                          if (!event.repeat) onBlockChange({ ...block, listNumber: undefined });
+                          return;
+                        }
+                        if (deleteEmptyBlock(event, block, text)) return;
+                      }
+                      if (
+                        event.key === " " &&
+                        !event.nativeEvent.isComposing &&
+                        !event.ctrlKey &&
+                        !event.altKey &&
+                        !event.metaKey &&
+                        !menu
+                      ) {
+                        const element = event.currentTarget;
+                        const { text, start, end } = readNoteInput(element);
+                        const lineStart = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
+                        const marker = text.slice(lineStart, start);
+
+                        if (start === end && block.listNumber === undefined && (marker === "*" || /^\d{1,9}\.$/.test(marker))) {
+                          event.preventDefault();
+                          selectNoteInput(element, lineStart, start);
+                          if (marker === "*") {
+                            insertNoteInputText(element, "• ");
+                            onBlockChange(editFormattedText(block, readNoteInput(element).text));
+                          } else {
+                            insertNoteInputText(element, "");
+                            onBlockChange({
+                              ...editFormattedText(block, readNoteInput(element).text),
+                              listNumber: Number.parseInt(marker, 10),
+                            });
+                          }
+                          setTextSelection(null);
+                          return;
+                        }
+                      }
                       if (menu && !event.nativeEvent.isComposing) {
                         if (
                           event.key === "ArrowDown" ||
@@ -993,8 +1146,52 @@ export default function NoteEditor({
                           start: selectionStart,
                           end: selectionEnd,
                         } = readNoteInput(event.currentTarget);
+                        if (block.listNumber !== undefined) {
+                          setTextSelection(null);
+                          const formatted = editFormattedText(block, value);
+                          if (!value.trim()) {
+                            onBlockChange({ ...formatted, listNumber: undefined });
+                          } else {
+                            const id = crypto.randomUUID();
+                            nextBlockFocusId.current = id;
+                            onInsertBlocks(block.id, [
+                              sliceTextBlock(formatted, 0, selectionStart),
+                              {
+                                ...sliceTextBlock(formatted, selectionEnd, value.length, id),
+                                listNumber: block.listNumber + 1,
+                              },
+                            ]);
+                          }
+                          return;
+                        }
+                        const marker = /^(•|(\d+)\.) /.exec(value);
+                        if (marker && !value.slice(marker[0].length).trim()) {
+                          setTextSelection(null);
+                          onBlockChange(editFormattedText(block, ""));
+                          return;
+                        }
+                        if (marker && selectionStart >= marker[0].length) {
+                          const id = crypto.randomUUID();
+                          const prefix = marker[2] ? String(Number(marker[2]) + 1) + ". " : "• ";
+                          const formatted = editFormattedText(block, value);
+                          const tail = sliceTextBlock(formatted, selectionEnd, value.length, id);
+                          nextBlockFocusId.current = id;
+                          nextBlockCaret.current = prefix.length;
+                          setTextSelection(null);
+                          onInsertBlocks(block.id, [
+                            sliceTextBlock(formatted, 0, selectionStart),
+                            editFormattedText(tail, prefix + tail.text),
+                          ]);
+                          return;
+                        }
+                        const nextBlock = blocks[blocks.findIndex((item) => item.id === block.id) + 1];
+                        if (nextBlock && selectionStart === value.length && selectionEnd === value.length) {
+                          setTextSelection(null);
+                          advanceFromBlock(block);
+                          return;
+                        }
                         const id = crypto.randomUUID();
-                        nextTextBlockId.current = id;
+                        nextBlockFocusId.current = id;
                         setTextSelection(null);
                         onInsertBlocks(block.id, [
                           sliceTextBlock(
@@ -1075,6 +1272,39 @@ export default function NoteEditor({
           })}
         </div>
       ))}
+
+      {blocks.at(-1) && (
+        <div
+          ref={dropTail}
+          className="note-editor-drop-tail"
+          aria-hidden="true"
+          onDragOver={(event) => {
+            const lastId = blocks.at(-1)?.id;
+            if (!lastId || (!isSplitDrop(event) && (!draggedBlockId || draggedBlockId === lastId))) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            setDropTarget((current) =>
+              current?.blockId === lastId && current.position === "after"
+                ? current
+                : { blockId: lastId, position: "after" },
+            );
+          }}
+          onDragLeave={() => setDropTarget(null)}
+          onDrop={(event) => {
+            const lastId = blocks.at(-1)?.id;
+            if (!lastId) return;
+
+            if (isSplitDrop(event)) {
+              event.preventDefault();
+              splitDrag?.drop(lastId, "after");
+            } else if (draggedBlockId && draggedBlockId !== lastId) {
+              event.preventDefault();
+              onMoveBlock(draggedBlockId, lastId, "after");
+            }
+            setDropTarget(null);
+          }}
+        />
+      )}
 
       {textSelection &&
         createPortal(

@@ -50,12 +50,13 @@ public class PostServiceImpl implements PostService {
 
     @Override
     @Transactional
-    public Long createPost(Long userId, String title, String content, String contentBlocks) {
+    public Long createPost(Long userId, String title, String content, String contentBlocks, String category) {
 
 
         PostDto post = new PostDto();
         post.setUserId(userId);
         post.setTitle(title);
+        post.setCategory(category == null ? null : category.strip());
         post.setContent(content);
         JsonNode blocks = validateContentBlocks(contentBlocks);
         postMapper.insertPost(post);//게시글 id 생성
@@ -85,7 +86,7 @@ public class PostServiceImpl implements PostService {
     }
 
     @Override
-    public boolean updatePost(Long id, Long userId, String title, String content, String contentBlocks) {
+    public boolean updatePost(Long id, Long userId, String title, String content, String contentBlocks, String category) {
         PostDto existing = postMapper.selectPostById(id);
         if (existing == null || !userId.equals(existing.getUserId())) {
             return false;
@@ -133,6 +134,7 @@ public class PostServiceImpl implements PostService {
         if (blocks != null) {
             post.setContentBlocks(objectMapper.writeValueAsString(blocks));
         }
+        post.setCategory(category == null ? null : category.strip());
         return postMapper.updatePost(post) > 0;
     }
 
@@ -193,6 +195,7 @@ public class PostServiceImpl implements PostService {
                 }
                 // 게시글 등록과 수정에서 코드 블록의 형식을 확인한다.
                 case "CODE" -> block.path("text").isTextual() && block.path("language").isTextual();
+                case "DIVIDER" -> true;
                 case "TABLE" -> isValidTableCells(block.path("cells"));
                 case "IMAGE" -> block.path("src").isTextual() && block.path("alt").isTextual();
 

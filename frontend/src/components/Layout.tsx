@@ -1,3 +1,4 @@
+import AnimatedNoteLogo from "./AnimatedNoteLogo";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
@@ -217,6 +218,7 @@ export default function Layout() {
           ) setMenuOpen(false);
         }}
       >
+        <AnimatedNoteLogo />
         <nav
           id="workspace-navigation"
           aria-label="공통 메뉴"

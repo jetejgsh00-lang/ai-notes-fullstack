@@ -346,7 +346,7 @@ export default function NoteList() {
       (block) => {
         if (block.type === "TABLE") return block.cells.flat();
         if (block.type === "PAGE") return [];
-        if (block.type === "IMAGE") return [];
+        if (block.type === "IMAGE" || block.type === "DIVIDER") return [];
         return [block.text];
       },
     );
@@ -653,7 +653,7 @@ export default function NoteList() {
         )}
       </dialog>
 
-      <dialog ref={searchDialog} className="note-search-dialog" aria-label="자료 검색">
+      <dialog ref={searchDialog} className="note-search-dialog" aria-label="자료 검색" closedby="any">
         <label htmlFor="note-search" className="note-search-label">자료 제목 검색</label>
         <input
           id="note-search"
@@ -721,105 +721,105 @@ export default function NoteList() {
           </button>
         </div>
 
-        {!typedQuery && recentSearches.length > 0 && (
-          <section aria-label="최근 검색어">
-            <h2>최근 검색어</h2>
-            <ul>
-              {Object.entries(groups).map(([label, entries]) => {
-                if (entries.length === 0) return null;
-
-                return (
-                  <div key={label}>
-                    <h3>{label}</h3>
-                    <ul>
-                      {entries.map((entry) => (
-                        <li key={entry.id}>
-                          <button
-                            type="button"
-                            onClick={() => setKeyword(entry.keyword)}
-                          >
-                            {entry.keyword}
-                          </button>
-                          {" · "}
-                          <time dateTime={entry.createdAt}>
-                            {entry.createdAt.slice(0, 10)}
-                          </time>
-                          <button
-                            type="button"
-                            aria-label={`${entry.keyword} 검색 기록 삭제`}
-                            onClick={() => void handleDeleteSearch(entry.id)}
-                          >
-                            삭제
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                );
-              })}
-            </ul>
-          </section>
-        )}
         {(!typedQuery || query) && (
           <div key={query} className="note-search-results" data-recent={!typedQuery}>
-            {!typedQuery && <h2>최근 수정 자료</h2>}
-            {searchResult.length > 0 ? (
-              <div className="note-search-columns" data-preview={showPreview}>
-                <ul aria-label="검색 결과">
-                  {searchResult.map((note) => (
-                    <li
-                      key={note.id}
-                      onMouseEnter={() => setPreviewNoteId(note.id)}
-                    >
-                      <Link
-                        to={`/mypage/${note.id}`}
-                        className="note-search-result-title note-title-ellipsis"
-                        title={note.title}
-                        onFocus={() => setPreviewNoteId(note.id)}
-                      >
-                        {note.title}
-                      </Link>
-                      <small className="note-title-ellipsis" title={getParenPath(note)}>
-                        {getParenPath(note)}
-                      </small>
-                      {searchScope === "all" && (
-                        <small style={{ display: "block" }}>
-                          {getSearchSnippet(note, query)}
-                        </small>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {showPreview && previewNote && (
-                  <section aria-label="자료 미리보기" tabIndex={0}>
-                    <div className="note-search-preview-actions">
-                      <button type="button" onClick={() => void copyNoteLink(previewNote)}>링크 복사</button>
-                      <Link to={`/mypage/${previewNote.id}`}>페이지 열기</Link>
-                    </div>
-                    <h2 className="note-search-preview-title note-title-ellipsis" title={previewNote.title}>
-                      {previewNote.title}
-                    </h2>
-                    <small className="note-title-ellipsis" title={getParenPath(previewNote)}>
-                      {getParenPath(previewNote)}
-                    </small>
-                    <ReadOnlyNoteBody
-                      content={previewNote.content}
-                      noteId={previewNote.id}
-                      getPageHref={(id) => `/mypage/${id}`}
-                    />
+            <div className="note-search-columns" data-preview={Boolean(showPreview && previewNote && searchResult.length)}>
+              <div className="note-search-list-pane">
+                {!typedQuery && recentSearches.length > 0 && (
+                  <section aria-label="최근 검색어">
+                    <h2>최근 검색어</h2>
+                    <ul>
+                      {Object.entries(groups).map(([label, entries]) => {
+                        if (entries.length === 0) return null;
+
+                        return (
+                          <li key={label}>
+                            <h3>{label}</h3>
+                            <ul>
+                              {entries.map((entry) => (
+                                <li key={entry.id}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setKeyword(entry.keyword)}
+                                  >
+                                    {entry.keyword}
+                                  </button>
+                                  {" · "}
+                                  <time dateTime={entry.createdAt}>
+                                    {entry.createdAt.slice(0, 10)}
+                                  </time>
+                                  <button
+                                    type="button"
+                                    aria-label={`${entry.keyword} 검색 기록 삭제`}
+                                    onClick={() => void handleDeleteSearch(entry.id)}
+                                  >
+                                    삭제
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </section>
                 )}
+                {!typedQuery && <h2>최근 수정 자료</h2>}
+                {searchResult.length > 0 ? (
+                  <ul aria-label="검색 결과">
+                    {searchResult.map((note) => (
+                      <li
+                        key={note.id}
+                        onMouseEnter={() => setPreviewNoteId(note.id)}
+                      >
+                        <Link
+                          to={`/mypage/${note.id}`}
+                          className="note-search-result-title note-title-ellipsis"
+                          title={note.title}
+                          onFocus={() => setPreviewNoteId(note.id)}
+                        >
+                          {note.title}
+                        </Link>
+                        <small className="note-title-ellipsis" title={getParenPath(note)}>
+                          {getParenPath(note)}
+                        </small>
+                        {searchScope === "all" && (
+                          <small style={{ display: "block" }}>
+                            {getSearchSnippet(note, query)}
+                          </small>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>검색 결과가 없습니다.</p>
+                )}
               </div>
-            ) : (
-              <p>검색 결과가 없습니다.</p>
-            )}
+              {showPreview && previewNote && searchResult.length > 0 && (
+                <section aria-label="자료 미리보기" tabIndex={0}>
+                  <div className="note-search-preview-actions">
+                    <button type="button" onClick={() => void copyNoteLink(previewNote)}>링크 복사</button>
+                    <Link to={`/mypage/${previewNote.id}`}>페이지 열기</Link>
+                  </div>
+                  <h2 className="note-search-preview-title note-title-ellipsis" title={previewNote.title}>
+                    {previewNote.title}
+                  </h2>
+                  <small className="note-title-ellipsis" title={getParenPath(previewNote)}>
+                    {getParenPath(previewNote)}
+                  </small>
+                  <ReadOnlyNoteBody
+                    content={previewNote.content}
+                    noteId={previewNote.id}
+                    fitPreview
+                    getPageHref={(id) => `/mypage/${id}`}
+                  />
+                </section>
+              )}
+            </div>
           </div>
         )}
 
         {linkMessage && <p role="status">{linkMessage}</p>}
-        <button type="button" className="note-search-close" onClick={() => searchDialog.current?.close()}>
-          닫기
-        </button>
       </dialog>
 
       {createError && <p role="alert">{createError}</p>}

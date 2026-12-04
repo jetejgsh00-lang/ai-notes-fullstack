@@ -76,6 +76,16 @@ export async function updateNote(
     },
   );
 }
+//ai 노트요약
+export async function summarizeNote(noteId: string, prompt = ""): Promise<string> {
+  const { data } = await api.post<{ summary: string }>(
+    `/notes/${noteId}/ai-summary`,
+    { prompt },
+    { headers: await noteCsrfHeaders() },
+  );
+  return data.summary;
+}
+
 //블록이동 타입
 export async function moveNoteBlockBetweenNotes(
   sourceNoteId: string,

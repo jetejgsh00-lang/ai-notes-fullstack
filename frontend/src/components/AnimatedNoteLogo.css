@@ -1,0 +1,68 @@
+.workspace-brand {
+  inline-size: 5.75rem;
+  block-size: 2.75rem;
+  margin-block-end: 0.8rem;
+  position: relative;
+  color: light-dark(#22252b, #e9edf5);
+}
+
+.workspace-brand-mark {
+  position: absolute;
+  inset: 0;
+  background-color: currentColor;
+  mask: url("../assets/ai-note-wordmark-rounded.svg") center / 100% auto no-repeat;
+}
+
+.workspace-brand-motion {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: currentColor;
+  opacity: 0;
+}
+
+.workspace-brand-slash {
+  transform-origin: 344px 263px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-brand-mark {
+    animation: workspace-brand-rest 20s linear infinite;
+  }
+
+  .workspace-brand-motion {
+    animation: workspace-brand-play 20s linear infinite;
+  }
+
+  .workspace-brand-slash {
+    animation: workspace-brand-fall 20s ease-in-out infinite;
+  }
+
+  @keyframes workspace-brand-rest {
+    0%, 88%, 100% { opacity: 1; }
+    88.75%, 99.25% { opacity: 0; }
+  }
+
+  @keyframes workspace-brand-play {
+    0%, 88%, 100% { opacity: 0; }
+    88.75%, 99.25% { opacity: 1; }
+  }
+
+  @keyframes workspace-brand-fall {
+    0%, 88%, 100% { transform: none; }
+    91%, 92.95% { transform: translate(63px, 37px) rotate(-28deg); }
+    97% { transform: translate(63px, 75px) rotate(62deg); }
+    98.05% { transform: translate(63px, 69px) rotate(58deg); }
+    99.25% { transform: translate(63px, 75px) rotate(62deg); }
+  }
+
+  .workspace-brand {
+    transition: transform 260ms ease;
+  }
+
+  .workspace-brand:hover {
+    transform: translateY(-2px);
+  }
+}

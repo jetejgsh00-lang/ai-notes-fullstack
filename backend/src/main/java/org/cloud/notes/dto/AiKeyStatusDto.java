@@ -1,5 +1,6 @@
 package org.cloud.notes.dto;
 
-public class AiKeyStatusDto {
-
-}
+public record AiKeyStatusDto(
+		String provider,
+		boolean registered
+) {}

@@ -39,8 +39,13 @@ export default function PostList() {
     return () => controller.abort();
   }, []);
   const keyword = searchParams.get("q") ?? "";
+  const category = searchParams.get("category");
+  const categories = [...new Set(
+    (posts ?? []).flatMap((post) => post.category ? [post.category] : []),
+  )].sort((a, b) => a.localeCompare(b));
   const query = keyword.trim().toLowerCase();
   const matchingPosts = (posts ?? []).filter((post) =>
+    (category === null || (post.category ?? "") === category) &&
     [post.title, post.content, post.authorNickname ?? ""].some((value) =>
       value.toLowerCase().includes(query),
     ),
@@ -86,19 +91,40 @@ export default function PostList() {
               setSearchParams(params, { replace: true });
             }}
           />
+          <label htmlFor="post-category-filter">카테고리</label>
+          <select
+            id="post-category-filter"
+            value={category === null ? "all" : category === "" ? "none" : `name:${category}`}
+            onChange={(event) => {
+              const params = new URLSearchParams(searchParams);
+              const value = event.currentTarget.value;
+              if (value === "all") params.delete("category");
+              else params.set("category", value === "none" ? "" : value.slice(5));
+              params.delete("page");
+              setSearchParams(params);
+            }}
+          >
+            <option value="all">전체</option>
+            <option value="none">미분류</option>
+            {categories.map((name) => <option key={name} value={`name:${name}`}>{name}</option>)}
+            {category && !categories.includes(category) && (
+              <option value={`name:${category}`}>{category}</option>
+            )}
+          </select>
         </div>
         {failed ? (
           <p role="alert">게시글을 불러오지 못했습니다.</p>
         ) : posts === null ? (
           <p role="status">게시글을 불러오는 중입니다.</p>
         ) : matchingPosts.length === 0 ? (
-          <p>{query ? "검색 결과가 없습니다." : "등록된 게시글이 없습니다."}</p>
+          <p>{query || category !== null ? "검색 결과가 없습니다." : "등록된 게시글이 없습니다."}</p>
         ) : (
           <ul className="post-titles">
             {visiblePosts.map((post) => (
               <li key={post.id}>
                 <Link to={`/posts/${post.id}`}>{post.title}</Link>
                 <div className="post-meta">
+                  {post.category && <span>{post.category}</span>}
                   {post.authorNickname && <span>{post.authorNickname}</span>}
                   {post.createdAt && (
                     <time dateTime={post.createdAt}>{post.createdAt.slice(0, 10)}</time>

@@ -10,6 +10,8 @@ import {
 } from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
+import NotePageIcon from "../../components/note/NotePageIcon";
+import { ActionIcon } from "../../components/IconButton";
 
 export default function NoteTrash() {
   const { setSidebarNotes } = useOutletContext<{
@@ -23,6 +25,8 @@ export default function NoteTrash() {
   const [deleting, setDeleting] = useState(false); //휴지통에서 상세보기
   const [restoring, setRestoring] = useState(false);
   const busy = deleting || restoring; // 복원 과 삭제가 동시에 안되도록 처리
+  const noteCount = notes?.length ?? 0;
+  const allSelected = noteCount > 0 && selectedIds.length === noteCount;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -120,23 +124,43 @@ export default function NoteTrash() {
     }
   }
   return (
-    <main>
-      <h1>휴지통</h1>
+    <main className="trash-page">
+      <h1><ActionIcon icon="trash" />휴지통</h1>
 
-      {!!notes?.length && ( // 휴지통에 자료가 있을때만 나타남
-        <>
+      {noteCount > 0 && (
+        <div className="trash-toolbar">
+          <label className="trash-select-all">
+            <input
+              type="checkbox"
+              ref={(input) => {
+                if (input) input.indeterminate = selectedIds.length > 0 && !allSelected;
+              }}
+              checked={allSelected}
+              disabled={busy}
+              onChange={(event) =>
+                setSelectedIds(event.currentTarget.checked ? notes?.map((note) => note.id) ?? [] : [])
+              }
+            />
+            전체 선택
+          </label>
+          <span role="status" className="trash-selection-count">
+            {noteCount}개 중 {selectedIds.length}개 선택
+          </span>
           <button
             type="button"
+            className="trash-action trash-action-danger"
             disabled={busy || selectedIds.length === 0}
             onClick={() => void handlePermanentDelete(selectedIds)}
           >
+            <ActionIcon icon="selectTrash" />
             {deleting ? "삭제 중…" : "선택 영구 삭제"}
           </button>
 
-          <button type="button" disabled={busy} onClick={handleEmptyTrash}>
+          <button type="button" className="trash-action trash-action-danger" disabled={busy} onClick={handleEmptyTrash}>
+            <ActionIcon icon="trash" />
             휴지통 비우기
           </button>
-        </>
+        </div>
       )}
       {deleteError && <p role="alert">{deleteError}</p>}
 
@@ -147,53 +171,70 @@ export default function NoteTrash() {
       ) : notes.length === 0 ? (
         <p>휴지통이 비어있어요.</p>
       ) : (
-        <ul>
+        <ul className="trash-list">
           {notes.map((note) => (
             <li key={note.id}>
-              <input
-                type="checkbox"
-                aria-label={`${note.title} 선택`}
-                checked={selectedIds.includes(note.id)}
-                disabled={busy}
-                onChange={(event) => {
-                  const checked = event.currentTarget.checked;
-                  setSelectedIds((previous) =>
-                    checked
-                      ? [...previous, note.id]
-                      : previous.filter((id) => id !== note.id),
-                  );
-                }}
-              />
-              <Link to={`/mypage/trash/${note.id}`}>{note.title}</Link>
-              <button
-                type="button"
-                aria-expanded={previewId === note.id}
-                onClick={() =>
-                  setPreviewId((current) =>
-                    current === note.id ? null : note.id,
-                  )
-                }
-              >
-                {previewId === note.id ? "미리보기 닫기" : "미리보기"}
-              </button>
-              {note.deletedAt && ` . 삭제일 ${note.deletedAt.slice(0, 10)}`}
+              <div className="trash-row">
+                <input
+                  type="checkbox"
+                  aria-label={`${note.title} 선택`}
+                  checked={selectedIds.includes(note.id)}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setSelectedIds((previous) =>
+                      checked
+                        ? [...previous, note.id]
+                        : previous.filter((id) => id !== note.id),
+                    );
+                  }}
+                />
+                <div className="trash-row-details">
+                  <Link to={`/mypage/trash/${note.id}`}>
+                    <NotePageIcon noteId={note.id} userId={note.userId} />
+                    {note.title}
+                  </Link>
+                  {note.deletedAt && (
+                    <time dateTime={note.deletedAt}>삭제일 {note.deletedAt.slice(0, 10)}</time>
+                  )}
+                </div>
+                <div className="trash-row-actions">
+                  <button
+                    type="button"
+                    className="trash-action"
+                    aria-expanded={previewId === note.id}
+                    onClick={() =>
+                      setPreviewId((current) =>
+                        current === note.id ? null : note.id,
+                      )
+                    }
+                  >
+                    <ActionIcon icon="search" />
+                    {previewId === note.id ? "미리보기 닫기" : "미리보기"}
+                  </button>
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleRestore(note.id)}
-              >
-                복원
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handlePermanentDelete([note.id])}
-              >
-                영구 삭제
-              </button>
+                  <button
+                    type="button"
+                    className="trash-action"
+                    disabled={busy}
+                    onClick={() => void handleRestore(note.id)}
+                  >
+                    <ActionIcon icon="restore" />
+                    복원
+                  </button>
+                  <button
+                    type="button"
+                    className="trash-action trash-action-danger"
+                    disabled={busy}
+                    onClick={() => void handlePermanentDelete([note.id])}
+                  >
+                    <ActionIcon icon="trash" />
+                    영구 삭제
+                  </button>
+                </div>
+              </div>
               {previewId === note.id && (
-                <div aria-label="휴지통 자료 미리보기">
+                <div className="trash-preview" aria-label="휴지통 자료 미리보기">
                   <ReadOnlyNoteBody content={note.content} noteId={note.id} />
                 </div>
               )}

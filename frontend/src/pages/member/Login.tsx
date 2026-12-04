@@ -1,3 +1,4 @@
+import AnimatedNoteLogo from "../../components/AnimatedNoteLogo";
 import { isAxiosError } from "axios";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -85,6 +86,7 @@ function Login() {
         aria-labelledby="login-heading"
       >
         <p className="login-brand">AI Notes</p>
+        <div className="login-brand"><AnimatedNoteLogo /></div>
         <h1 id="login-heading">{member ? `환영합니다, ${member.nickname}님!` : "로그인"}</h1>
         {checkingSession ? (
           <p role="status">로그인 상태를 확인하는 중입니다.</p>

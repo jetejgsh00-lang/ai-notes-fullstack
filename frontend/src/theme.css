@@ -1,15 +1,15 @@
 :root {
   color-scheme: light dark;
 
-  --text: light-dark(#6b6375, #9ca3af);
+  --text: light-dark(#6b6375, #adb4c0);
   --text-h: light-dark(#08060d, #f3f4f6);
-  --bg: light-dark(#fff, #16171d);
-  --border: light-dark(#e5e4e7, #2e303a);
-  --code-bg: light-dark(#f4f3ec, #1f2028);
+  --bg: light-dark(#fff, #202229);
+  --border: light-dark(#e5e4e7, #383c47);
+  --code-bg: light-dark(#f4f3ec, #292c35);
   --accent: light-dark(#aa3bff, #c084fc);
   --accent-bg: light-dark(rgba(170, 59, 255, 0.1), rgba(192, 132, 252, 0.15));
   --accent-border: light-dark(rgba(170, 59, 255, 0.5), rgba(192, 132, 252, 0.5));
-  --social-bg: light-dark(rgba(244, 243, 236, 0.5), rgba(47, 48, 58, 0.5));
+  --social-bg: light-dark(rgba(244, 243, 236, 0.5), rgba(56, 60, 73, 0.5));
   --shadow:
     0 10px 15px -3px light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.4)),
     0 4px 6px -2px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.25));

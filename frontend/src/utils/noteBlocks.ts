@@ -9,6 +9,8 @@ function isNoteBlock(value: unknown): value is NoteBlock {
   if ("rowId" in value && typeof value.rowId !== "string") return false;
 
   switch (value.type) {
+    case "DIVIDER":
+      return true;
     case "TEXT":
       return "text" in value && typeof value.text === "string";
 
@@ -61,7 +63,11 @@ function isNoteBlock(value: unknown): value is NoteBlock {
 
 export function ensureTextBlock(blocks: NoteBlock[]): NoteBlock[] {
   if (blocks.some((block) => block.type === "TEXT")) return blocks;
+  return ensureTrailingTextBlock(blocks);
+}
 
+export function ensureTrailingTextBlock(blocks: NoteBlock[]): NoteBlock[] {
+  if (blocks.at(-1)?.type === "TEXT") return blocks;
   let id = "body";
   while (blocks.some((block) => block.id === id)) id += "-text";
   return [...blocks, { id, type: "TEXT", text: "" }];
@@ -192,6 +198,7 @@ export function noteHasBodyContent(content: string, noteId: number): boolean {
         return block.cells.some((row) => row.some((cell) => Boolean(cell.trim())));
       case "IMAGE":
       case "PAGE":
+      case "DIVIDER":
         return true;
     }
   });

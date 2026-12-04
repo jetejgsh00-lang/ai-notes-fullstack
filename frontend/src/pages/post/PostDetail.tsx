@@ -21,6 +21,7 @@ import {
 export default function PostDetail() {
   const [draft, setDraft] = useState<{
     title: string;
+    category: string;
     content: string;
     blocks: NoteBlock[] | null;
   } | null>(null);
@@ -170,6 +171,8 @@ export default function PostDetail() {
                   return block.cells.map((row) => row.join(" | "));
                 case "IMAGE":
                   return [block.alt.trim() || "첨부 사진"];
+                case "DIVIDER":
+                  return ["---"];
                 default:
                   return [];
               }
@@ -187,12 +190,14 @@ export default function PostDetail() {
     try {
       const contentBlocks =
         draft.blocks === null ? undefined : JSON.stringify(draft.blocks);
-      await updatePost(post.id, title, content, contentBlocks);
+      const category = draft.category.trim();
+      await updatePost(post.id, title, content, contentBlocks, category);
       setResult({
         id: String(post.id),
         post: {
           ...post,
           title,
+          category: category || null,
           content,
           contentBlocks: contentBlocks ?? post.contentBlocks,
         },
@@ -328,6 +333,10 @@ export default function PostDetail() {
                     required
                   />
 
+                  <label htmlFor="edit-post-category">카테고리 (선택)</label>
+                  <input id="edit-post-category" value={draft.category} maxLength={50} disabled={saving}
+                    onChange={(event) => setDraft({ ...draft, category: event.currentTarget.value })} />
+
                   {draft.blocks !== null ? (
                     <NoteEditor
                       blocks={draft.blocks}
@@ -371,6 +380,7 @@ export default function PostDetail() {
                     setEditError("");
                     setDraft({
                       title: current.post.title,
+                      category: current.post.category ?? "",
                       content: current.post.content,
                       blocks: current.post.contentBlocks
                         ? readNoteBlocks(

@@ -13,6 +13,7 @@ public class PostDto {
         private Long userId;
         private String authorNickname;
         private String title;
+        private String category;
         private String content;
         private LocalDateTime createdAt;
         private LocalDateTime updatedAt;

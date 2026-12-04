@@ -1,3 +1,4 @@
+import AnimatedNoteLogo from "../../components/AnimatedNoteLogo";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -36,6 +37,7 @@ export default function Join() {
     <main className="login-screen">
       <section className="login-card" aria-labelledby="join-heading">
         <p className="login-brand">AI Notes</p>
+        <div className="login-brand"><AnimatedNoteLogo /></div>
         <h1 id="join-heading">회원가입</h1>
         <form className="login-form" onSubmit={handleJoin}>
           <label htmlFor="join-id">아이디</label>

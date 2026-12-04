@@ -16,7 +16,7 @@
   grid-column: 1;
   grid-row: 1;
   inline-size: var(--sidebar-width);
-  padding: 3.75rem 0.85rem 1.25rem;
+  padding: 1.5rem 0.85rem 1.25rem;
   border-inline-end: 1px solid var(--border);
   background: light-dark(#f6f7f8, var(--code-bg));
   position: sticky;
@@ -134,6 +134,25 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+.workspace-layout[data-menu-open="true"] > .workspace-menu-toggle {
+  position: sticky;
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  align-self: start;
+  inset-inline-start: auto;
+  margin-block-start: 0.85rem;
+  margin-inline-end: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .workspace-layout[data-menu-open="true"] > .workspace-menu-toggle {
+    position: fixed;
+    inset-inline-end: calc(100% - var(--sidebar-width) + 0.85rem);
+    margin: 0;
+  }
 }
 
 .sidebar-notes-reveal {

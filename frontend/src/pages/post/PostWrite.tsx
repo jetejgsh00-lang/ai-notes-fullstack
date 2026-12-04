@@ -19,6 +19,7 @@ export default function PostWrite() {
   );
 
   const [submitting, setSubmitting] = useState(false);
+  const [category, setCategory] = useState("");
   const [error, setError] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -40,7 +41,8 @@ export default function PostWrite() {
           block.type === "HEADING" ||
           block.type === "TABLE" ||
           block.type === "IMAGE" ||
-          block.type === "CODE",
+          block.type === "CODE" ||
+          block.type === "DIVIDER",
       );
       await createPost(
         title.trim(),
@@ -48,6 +50,7 @@ export default function PostWrite() {
         publishableBlocks?.length
           ? JSON.stringify(publishableBlocks)
           : undefined,
+        category.trim(),
       );
       navigate("/posts", { replace: true });
     } catch {
@@ -69,6 +72,11 @@ export default function PostWrite() {
       )}
 
       <form id="post-write-form" onSubmit={handleSubmit}>
+        <div>
+          <label htmlFor="post-category">카테고리 (선택)</label>
+          <input id="post-category" value={category} maxLength={50} disabled={submitting}
+            onChange={(event) => setCategory(event.currentTarget.value)} />
+        </div>
         <div>
           <label htmlFor="post-title">제목</label>
           <input

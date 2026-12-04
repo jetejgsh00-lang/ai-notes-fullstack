@@ -9,6 +9,7 @@ export interface Post {
   authorNickname?: string;
   createdAt?: string;
   contentBlocks?: string | null;
+  category?: string | null;
 }
 //게시글 목록
 export async function fetchPost(signal?: AbortSignal): Promise<Post[]> {
@@ -64,6 +65,7 @@ export async function createPost(
   title: string,
   content: string,
   contentBlocks?: string,
+  category?: string,
 ): Promise<void> {
   const { data: csrf } = await api.get<{
     headerName: string;
@@ -72,7 +74,7 @@ export async function createPost(
 
   await api.post(
     "/posts",
-    { title, content, contentBlocks },
+    { title, content, contentBlocks, category },
     { headers: { [csrf.headerName]: csrf.token } },
   ); //해더에서 토큰을 담아서 글등록요청
 }
@@ -94,6 +96,7 @@ export async function updatePost(
   title: string,
   content: string,
   contentBlocks?: string,
+  category?: string,
 ): Promise<void> {
   const { data: csrf } = await api.get<{ headerName: string; token: string }>(
     "/users/csrf",
@@ -101,7 +104,7 @@ export async function updatePost(
 
   await api.put(
     `/posts/${postId}`,
-    { title, content, contentBlocks },
+    { title, content, contentBlocks, category },
     { headers: { [csrf.headerName]: csrf.token } },
   ); //본문에 넘김
 }

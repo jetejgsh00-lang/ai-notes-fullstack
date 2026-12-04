@@ -36,14 +36,15 @@ export const noteHeadingLevels = [
 export type NoteHeadingLevel = (typeof noteHeadingLevels)[number]["level"];
 
 export type NoteBlock = { id: string; rowId?: string } & (
-  | { type: "TEXT"; text: string; format?: NoteTextFormat; formats?: NoteTextRange[] }
+  | { type: "TEXT"; text: string; listNumber?: number; format?: NoteTextFormat; formats?: NoteTextRange[] }
   | { type: "HEADING"; text: string; level: NoteHeadingLevel }
   | { type: "TABLE"; cells: string[][]; columnWidths?: number[]; rowHeight?: number; headerRow?: boolean; headerColumn?: boolean }
   | { type: "PAGE"; pageId: number; reference?: boolean; referenceTitle?: string }
   | { type: "IMAGE"; src: string; alt: string }
   | { type: "CODE"; text: string; language: string }
+  | { type: "DIVIDER" }
 );
 export type SlashMenuOption =
-  | Exclude<NoteBlock["type"], "IMAGE">
+  | Exclude<NoteBlock["type"], "IMAGE" | "DIVIDER">
   | "SUBPAGE"
   | "LINKPAGE";
