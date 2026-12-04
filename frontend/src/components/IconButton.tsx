@@ -12,6 +12,7 @@ const iconPaths = {
   collapse: "M4 5h16v14H4zM10 5v14m6-10-3 3 3 3",
   notes: "M4 5h6l2 3h8v11H4zM4 8h8",
   board: "M4 5h16v14H4zM8 9h8m-8 3h8m-8 3h5",
+  help: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zm-3-13a3 3 0 1 1 4.5 2.6C12.5 12 12 12.8 12 14m0 3h.01",
   settings: "M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-5 2v4",
   key: "M14 10a5 5 0 1 0-4 4l2 2h3v3h3l2 2 2-2-8-8M8 8h.01",
   signIn: "M13 4h6v16h-6M4 12h10m-4-4 4 4-4 4",
@@ -26,6 +27,7 @@ const iconPaths = {
   switchBase: "M7 7h13m-4-4 4 4-4 4M17 17H4m4-4-4 4 4 4",
   closeSplit: "M3 5h18v14H3zM11 5v14m3-9 4 4m0-4-4 4",
   publish: "M4 11v9h16v-9M12 15V3m-4 4 4-4 4 4",
+  pdfExport: "M5 3h9l5 5v13H5zM14 3v5h5M12 10v7m-3-3 3 3 3-3",
   star: "m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z",
 } as const;
 

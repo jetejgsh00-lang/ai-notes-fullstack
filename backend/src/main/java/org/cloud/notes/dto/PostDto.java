@@ -14,6 +14,7 @@ public class PostDto {
         private String authorNickname;
         private String title;
         private String category;
+        private String roomId;
         private String content;
         private LocalDateTime createdAt;
         private LocalDateTime updatedAt;

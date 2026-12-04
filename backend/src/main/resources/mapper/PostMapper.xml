@@ -6,7 +6,7 @@
 <mapper namespace="org.cloud.notes.mapper.PostMapper">
 
     <select id="selectPosts" resultType="PostDto">
-        SELECT p.id, p.user_id AS userId, p.title, p.content, p.category,
+        SELECT p.id, p.user_id AS userId, p.title, p.content, p.category, p.room_id AS roomId,
                u.nickname AS authorNickname, p.created_at AS createdAt, p.updated_at AS updatedAt
         FROM posts p
         JOIN users u ON u.id = p.user_id
@@ -14,7 +14,7 @@
     </select>
 
     <select id="selectPostById" resultType="PostDto">
-        SELECT p.id, p.user_id AS userId, p.title, p.content, p.category,
+        SELECT p.id, p.user_id AS userId, p.title, p.content, p.category, p.room_id AS roomId,
                u.nickname AS authorNickname, p.content_blocks AS contentBlocks,
                p.created_at AS createdAt, p.updated_at AS updatedAt
         FROM posts p
@@ -24,9 +24,9 @@
 
     <insert id="insertPost" parameterType="PostDto"
             useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-        INSERT INTO posts (user_id, title, content, content_blocks, category)
+        INSERT INTO posts (user_id, title, content, content_blocks, category, room_id)
         VALUES (#{userId}, #{title}, #{content}, #{contentBlocks,jdbcType=VARCHAR},
-                NULLIF(#{category,jdbcType=VARCHAR}, ''))
+                NULLIF(#{category,jdbcType=VARCHAR}, ''), #{roomId})
     </insert>
 
     <update id="updatePost" parameterType="PostDto">

@@ -125,7 +125,7 @@ export default function NoteTrash() {
   }
   return (
     <main className="trash-page">
-      <h1><ActionIcon icon="trash" />휴지통</h1>
+      <h1 className="feature-page-title"><ActionIcon icon="trash" />휴지통</h1>
 
       {noteCount > 0 && (
         <div className="trash-toolbar">

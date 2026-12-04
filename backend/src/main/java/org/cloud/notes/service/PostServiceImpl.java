@@ -50,7 +50,7 @@ public class PostServiceImpl implements PostService {
 
     @Override
     @Transactional
-    public Long createPost(Long userId, String title, String content, String contentBlocks, String category) {
+    public Long createPost(Long userId, String title, String content, String contentBlocks, String category, String roomId) {
 
 
         PostDto post = new PostDto();
@@ -59,6 +59,12 @@ public class PostServiceImpl implements PostService {
         post.setCategory(category == null ? null : category.strip());
         post.setContent(content);
         JsonNode blocks = validateContentBlocks(contentBlocks);
+        // 방을 지정하지 않은 등록 요청은 자유게시판에 넣는다.
+        String room = roomId == null || roomId.isBlank() ? "free" : roomId;
+        if (!Set.of("questions", "resources", "free").contains(room)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "게시판 방을 확인해 주세요.");
+        }
+        post.setRoomId(room);
         postMapper.insertPost(post);//게시글 id 생성
 
         if (blocks != null) {

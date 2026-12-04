@@ -2,6 +2,7 @@
   --sans: system-ui, "Segoe UI", Roboto, sans-serif;
   --heading: system-ui, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
+  --dropdown-radius: 0.75rem;
 
   font: 18px/145% var(--sans);
   letter-spacing: 0.18px;
@@ -370,7 +371,7 @@ button:disabled {
 
 .login-feature-list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.75rem;
   margin: 0 0 0.35rem;
   padding: 0;
@@ -378,11 +379,17 @@ button:disabled {
 }
 
 .login-feature-list li {
+  grid-column: span 2;
+  text-align: start;
   min-width: 0;
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 0.7rem;
   background: var(--surface-muted);
+}
+
+.login-feature-list li:nth-child(4):nth-last-child(2) {
+  grid-column: 2 / span 2;
 }
 
 .login-feature-icon {
@@ -421,9 +428,14 @@ button:disabled {
   text-decoration: none;
 }
 
-@media (max-width: 620px) {
+@media (max-width: 680px) {
   .login-feature-list {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .login-feature-list li,
+  .login-feature-list li:nth-child(4):nth-last-child(2) {
+    grid-column: auto;
   }
 }
 .login-brand {
@@ -568,7 +580,7 @@ button:disabled {
   flex: 1 1 14rem;
 }
 
-.settings-editor-help ul {
+.help-page ul {
   display: grid;
   gap: 0.75rem;
   margin: 0;
@@ -576,12 +588,12 @@ button:disabled {
   list-style: none;
 }
 
-.settings-editor-help li {
+.help-page li {
   display: grid;
   gap: 0.15rem;
 }
 
-.settings-editor-help li span {
+.help-page li span {
   color: var(--ink-muted);
   font-size: 0.9rem;
 }
@@ -1148,7 +1160,14 @@ button:disabled {
   background: var(--bg);
 }
 
-.note-header-share button {
+.note-header-share {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.note-header-share > button {
   white-space: nowrap;
 }
 
@@ -1214,28 +1233,79 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
-.note-split-toolbar,
-.note-split-toolbar label {
+.note-split-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
+}
+
+.note-split-trigger {
+  anchor-name: --note-split-trigger;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  width: min(9rem, 26vw);
+  padding-block: 0.3rem;
+  border-radius: 0.55rem;
+}
+
+.note-split-trigger > span:first-child,
+.note-split-picker button {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.note-split-toolbar select {
-  width: min(9rem, 26vw);
-  padding-block: 0.3rem;
-  text-overflow: ellipsis;
+.note-split-chevron {
+  flex: none;
+  inline-size: 0.4rem;
+  block-size: 0.4rem;
+  border-inline-end: 1px solid currentColor;
+  border-block-end: 1px solid currentColor;
+  transform: translateY(-0.1rem) rotate(45deg);
 }
 
-.note-split-toolbar {
-  flex-wrap: wrap;
+/* 분할자료 버튼 아래에 목록을 띄워 긴 제목이 도구줄을 밀지 않게 한다. */
+.note-split-picker {
+  position-anchor: --note-split-trigger;
+  position-try-fallbacks: flip-inline;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  margin: 0.35rem 0 0;
+  box-sizing: border-box;
+  inline-size: min(17rem, 58vw);
+  max-block-size: min(18rem, 55dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--dropdown-radius);
+  background: var(--bg);
+  color: var(--text-h);
+  box-shadow: var(--shadow);
 }
 
-@media (max-width: 760px) {
-  .note-split-toolbar label > span {
-    display: none;
-  }
+.note-split-picker button {
+  display: block;
+  width: 100%;
+  text-align: start;
+  padding: 0.4rem 0.55rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+}
+
+.note-split-picker button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  background: var(--accent-bg);
+}
+
+.note-split-picker p {
+  padding: 0.4rem 0.55rem;
+  color: var(--ink-muted);
+  font-size: 0.86rem;
 }
 
 .note-split-panes {
@@ -1332,13 +1402,19 @@ button:disabled {
 
 .note-title-input {
   display: block;
+  box-sizing: border-box;
   width: 100%;
+  field-sizing: content;
+  min-block-size: calc(1.2em + 0.4rem);
+  resize: none;
+  overflow-wrap: anywhere;
   padding: 0.2rem 0;
   color: inherit;
   background: transparent;
   border: 0;
   font: inherit;
   font-weight: 650;
+  line-height: 1.2;
   letter-spacing: inherit;
 }
 
@@ -1736,7 +1812,7 @@ textarea.note-code-body {
   overflow: auto;
   padding: 0.4rem;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--dropdown-radius);
   background: var(--bg);
   box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
 }
@@ -1891,7 +1967,7 @@ textarea.note-code-body {
   margin: 0;
   padding: 0.45rem 0.65rem 0.45rem 1.7rem;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--dropdown-radius);
   background: var(--bg);
   box-shadow: 0 6px 18px rgb(0 0 0 / 10%);
   white-space: normal;
@@ -2339,4 +2415,227 @@ textarea.note-code-body {
   block-size: 1.1rem;
   margin: 0;
   color: white;
+}
+
+.login-action-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.2rem;
+  margin-block-start: 0.55rem;
+}
+
+.login-action-row > :is(button, a) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.4rem;
+  padding: 0.3rem 0.15rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  font-size: 0.86rem;
+  font-weight: 650;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.login-action-row > :is(button:enabled, a):hover {
+  background: var(--accent-bg);
+  color: var(--text-h);
+  filter: none;
+}
+
+.login-action-row > :is(button:enabled, a):active {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .login-action-row > :is(button, a) {
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+}
+
+.login-form .auth-primary-submit {
+  width: 100%;
+  min-height: 2.8rem;
+  border: 1px solid light-dark(#d8dbe1, #505661);
+  background: var(--bg);
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+.login-form .auth-primary-submit:hover:enabled {
+  background: var(--accent-bg);
+  color: var(--text-h);
+  filter: none;
+}
+
+.login-form .auth-primary-submit:active:enabled {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+
+.auth-secondary-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.login-screen:has(~ .site-copyright) {
+  flex: 1;
+  min-height: 0;
+}
+
+.site-copyright {
+  flex: none;
+  padding: 1rem;
+  border-block-start: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.workspace-content .feature-page-title {
+  font-family: "Malgun Gothic", "Apple SD Gothic Neo", var(--heading);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.workspace-content .notes-login-card {
+  display: grid;
+  justify-items: start;
+  gap: 0.7rem;
+  max-width: 32rem;
+  padding: clamp(1.15rem, 4vw, 2rem);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: linear-gradient(140deg, var(--accent-bg), transparent 60%), var(--bg);
+}
+
+.notes-login-card h2 { margin: 0; }
+
+.access-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 12px;
+  background: var(--accent-bg);
+  color: var(--text-h);
+}
+
+.access-icon svg,
+.access-action svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.access-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text-h);
+  text-decoration: none;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+.access-action:hover,
+.access-primary {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+
+.note-category-groups {
+  display: grid;
+  gap: 1rem;
+  margin-block: 0.9rem;
+}
+
+.note-category-group {
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  overflow: hidden;
+}
+
+.note-category-group h2 {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  background: var(--surface-muted, var(--social-bg));
+  font-size: 0.95rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.note-category-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-category-group li {
+  padding: 0.55rem 0.75rem;
+  border-block-start: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.note-category-picker form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.note-category-picker form > label {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.note-category-picker .note-category-fields {
+  justify-content: flex-end;
+}
+
+/* 지원 브라우저에서는 기본 선택 목록도 같은 패널 스타일을 쓴다. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple], [size]),
+  select:not([multiple], [size])::picker(select) {
+    appearance: base-select;
+  }
+
+  select:not([multiple], [size])::picker(select) {
+    margin-block-start: 0.25rem;
+    box-sizing: border-box;
+    max-inline-size: min(24rem, calc(100vw - 1rem));
+    max-block-size: min(18rem, 55dvh);
+    overflow: auto;
+    padding: 0.3rem;
+    border: 1px solid var(--border);
+    border-radius: var(--dropdown-radius);
+    background: var(--bg);
+    color: var(--text-h);
+    box-shadow: var(--shadow);
+  }
+
+  select:not([multiple], [size]) option {
+    padding: 0.35rem 0.55rem;
+    border-radius: 0.45rem;
+    overflow-wrap: anywhere;
+  }
+
+  select:not([multiple], [size]) option:is(:hover, :focus-visible, :checked) {
+    background: var(--accent-bg);
+  }
+
+  .note-page-icon-picker::picker-icon { display: none; }
 }

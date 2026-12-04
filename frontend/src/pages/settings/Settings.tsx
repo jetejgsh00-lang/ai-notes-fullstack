@@ -132,7 +132,7 @@ export default function Settings() {
 
   return (
     <main className="settings-page">
-      <h1>환경설정</h1>
+      <h1 className="feature-page-title">환경설정</h1>
       <section className="settings-section" aria-labelledby="display-settings-heading">
         <h2 id="display-settings-heading"><ActionIcon icon="settings" />화면 설정</h2>
         {settings ? (
@@ -256,24 +256,6 @@ export default function Settings() {
           )}
           {geminiSaveError && <p role="alert">{geminiSaveError}</p>}
         </form>
-      </section>
-
-      <section className="settings-section settings-editor-help" aria-labelledby="editor-help">
-        <h2 id="editor-help"><ActionIcon icon="notes" />편집기 사용법</h2>
-        <ul>
-          <li>
-            <strong>사진 붙여넣기</strong>
-            <span>사진을 복사한 뒤 본문에서 <kbd>Ctrl</kbd> + <kbd>V</kbd>를 눌러요.</span>
-          </li>
-          <li>
-            <strong>블록 메뉴 열기</strong>
-            <span>빈 줄에서 <kbd>/</kbd>를 입력해요.</span>
-          </li>
-          <li>
-            <strong>사진 파일 넣기</strong>
-            <span>바탕화면에서 사진을 노트 본문으로 끌어다 놓아요.</span>
-          </li>
-        </ul>
       </section>
     </main>
   );

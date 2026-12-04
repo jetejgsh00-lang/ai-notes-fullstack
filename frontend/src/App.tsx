@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Join from "./pages/member/Join";
 import Login from "./pages/member/Login";
 import PostList from "./pages/post/PostList";
@@ -6,11 +6,21 @@ import NoteDetail from "./pages/note/NoteDetail";
 import NoteList from "./pages/note/NoteList";
 import Layout from "./components/Layout";
 import Settings from "./pages/settings/Settings";
+import Help from "./pages/Help";
 import TiptapTest from "./components/note/TiptapTest";
 import NoteTrash from "./pages/note/NoteTrash";
 import NoteTrashDetail from "./pages/note/NoteTrashDetail";
 import PostWrite from "./pages/post/PostWrite";
 import PostDetail from "./pages/post/PostDetail";
+
+function SiteCopyright() {
+  const { pathname } = useLocation();
+  const show = pathname === "/login" || pathname === "/join" ||
+    pathname === "/posts" || pathname.startsWith("/posts/");
+  if (!show) return null;
+
+  return <footer className="site-copyright">©AISTUDENTNOTE/KH</footer>;
+}
 
 function App() {
   return (
@@ -22,6 +32,7 @@ function App() {
 
         <Route element={<Layout />}>
           <Route path="/posts" element={<PostList />} />
+          <Route path="/help" element={<Help />} />
           <Route path="/posts/write" element={<PostWrite />} />
           <Route path="/posts/:postId" element={<PostDetail />} />
           {/*자식*/}
@@ -36,6 +47,7 @@ function App() {
         </Route>
         <Route path="/editor-test" element={<TiptapTest />} />
       </Routes>
+      <SiteCopyright />
     </BrowserRouter>
   );
 }

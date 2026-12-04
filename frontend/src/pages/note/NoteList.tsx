@@ -1,7 +1,7 @@
 import { isAxiosError } from "axios";
-import { useEffect, useRef, useState } from "react"; //useRef 렌더링이 일어나도 같은값을 보관하는훅
+import { useCallback, useEffect, useRef, useState } from "react"; //useRef 렌더링이 일어나도 같은값을 보관하는훅
 import type { Dispatch, FormEvent, SetStateAction } from "react";
-import { Link, useNavigate, useOutletContext } from "react-router-dom";
+import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 
 import {
   createNote,
@@ -17,7 +17,7 @@ import {
 import type { NoteCategory } from "../../types/NoteCategory";
 import type { Note } from "../../types/Note";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
-import IconButton from "../../components/IconButton";
+import IconButton, { ActionIcon } from "../../components/IconButton";
 import NotePageIcon from "../../components/note/NotePageIcon";
 import { readNoteBlocks } from "../../utils/noteBlocks";
 import {
@@ -111,17 +111,32 @@ export default function NoteList() {
   }, []);
   //
   const rootNotes = notes?.filter((note) => note.parentNoteId === null) ?? []; //부모없는 상위자료만 골라담음
-  const categoryNotes = rootNotes.filter((note) => {
-    //표시목록 고르기
-    if (selectedCategory === "all") return true;
-    if (selectedCategory === "uncategorized") return note.categoryId == null;
+  // 카테고리별로 묶은 순서에서 한 페이지에 10개씩 보여준다.
+  const notesByCategory = new Map<number | "uncategorized", Note[]>();
+  for (const { id } of categories) notesByCategory.set(id, []);
+  const uncategorized: Note[] = [];
+  notesByCategory.set("uncategorized", uncategorized);
+  for (const note of rootNotes) {
+    const group = note.categoryId === null ? uncategorized : notesByCategory.get(note.categoryId) ?? uncategorized;
+    group.push(note);
+  }
 
-    return note.categoryId === selectedCategory;
-  });
-  const pageCount = Math.max(1, Math.ceil(categoryNotes.length / NOTES_PER_PAGE));
+  const categoryGroups = [...categories, { id: "uncategorized" as const, name: "미분류" }]
+    .filter(({ id }) => selectedCategory === "all" || selectedCategory === id)
+    .map(({ id, name }) => ({ id, name, notes: notesByCategory.get(id) ?? [] }));
+  const noteCount = categoryGroups.reduce((count, group) => count + group.notes.length, 0);
+  const pageCount = Math.max(1, Math.ceil(noteCount / NOTES_PER_PAGE));
   const currentPage = Math.min(page, pageCount);
   const pageStart = (currentPage - 1) * NOTES_PER_PAGE;
-  const pageNotes = categoryNotes.slice(pageStart, pageStart + NOTES_PER_PAGE);
+  let groupStart = 0;
+  const pageGroups = categoryGroups.map((group) => {
+    const notes = group.notes.slice(
+      Math.max(0, pageStart - groupStart),
+      Math.max(0, pageStart + NOTES_PER_PAGE - groupStart),
+    );
+    groupStart += group.notes.length;
+    return { ...group, notes };
+  }).filter((group) => group.notes.length > 0);
   const typedQuery = keyword.trim().toLowerCase();
   const query = typedQuery ? settledQuery : "";
 
@@ -260,8 +275,11 @@ export default function NoteList() {
       setTrashing(false);
     }
   }
-  //검색창을 여는 함수
-  async function handleOpenSearch() {
+  // 사이드바에서 자료 검색을 눌렀는지 확인한다.
+  const { key: locationKey, state: locationState } = useLocation();
+  const openNoteSearch = locationState?.openNoteSearch === true;
+
+  const handleOpenSearch = useCallback(async () => {
     setLinkMessage("");
     searchDialog.current?.showModal();
 
@@ -270,7 +288,14 @@ export default function NoteList() {
     } catch {
       setRecentSearches([]);
     }
-  }
+  }, []);
+
+  // 사이드바에서 들어와도 기존 자료 검색창을 그대로 연다.
+  useEffect(() => {
+    if (!openNoteSearch) return;
+    const frame = requestAnimationFrame(() => void handleOpenSearch());
+    return () => cancelAnimationFrame(frame);
+  }, [locationKey, openNoteSearch, handleOpenSearch]);
 
   async function handleSaveSearch() {
     const term = keyword.trim();
@@ -375,14 +400,12 @@ export default function NoteList() {
     setCategoryCreateError("");
 
     try {
-      const categoryId = await createNoteCategory(name);
+      await createNoteCategory(name);
       form.reset();
 
       try {
         setCategories(await fetchNoteCategories());
-        setSelectedCategory(categoryId);
-        setPage(1);
-        setSelectedIds([]);
+
         setCategoryError("");
       } catch {
         setCategoryError("카테고리는 추가되었지만 목록을 불러오지 못했습니다.");
@@ -396,6 +419,17 @@ export default function NoteList() {
     } finally {
       setCreatingCategory(false);
     }
+  }
+
+  function startClassifying() {
+    // 전체 목록에서 자료마다 이동할 카테고리를 고른다.
+    setSelectedCategory("all");
+    setPage(1);
+    setSelectingForTrash(false);
+    setSelectedIds([]);
+    setCategoryMoveError("");
+    setClassifying(true);
+    categoryDialog.current?.close();
   }
 
   async function handleChangeNoteCategory(
@@ -489,7 +523,7 @@ export default function NoteList() {
 
   return (
     <main>
-      <h1>내 자료</h1>
+      <h1 className="feature-page-title">내 자료</h1>
       <div className="note-list-actions">
         <IconButton
           icon="newNote"
@@ -510,6 +544,11 @@ export default function NoteList() {
             }}
           />
         )}
+        {!classifying && !needsLogin && rootNotes.length > 0 && categories.length > 0 && (
+          <button type="button" onClick={startClassifying} disabled={trashing}>
+            자료 분류
+          </button>
+        )}
         {classifying && (
           <button
             type="button"
@@ -519,7 +558,7 @@ export default function NoteList() {
             분류 닫기
           </button>
         )}
-        {!classifying && categoryNotes.length > 0 &&
+        {!classifying && noteCount > 0 &&
           !needsLogin &&
           (selectingForTrash ? (
             <>
@@ -553,7 +592,7 @@ export default function NoteList() {
           ))}
       </div>
       <label>
-        카테고리
+        카테고리 보기
         <select
           value={selectedCategory}
           onChange={(event) => {
@@ -603,15 +642,7 @@ export default function NoteList() {
         <button
           type="button"
           disabled={rootNotes.length === 0 || trashing || movingNoteId !== null}
-          onClick={() => {
-            setSelectedCategory("all");
-            setPage(1);
-            setSelectingForTrash(false);
-            setSelectedIds([]);
-            setCategoryMoveError("");
-            setClassifying(true);
-            categoryDialog.current?.close();
-          }}
+          onClick={startClassifying}
         >
           분류
         </button>
@@ -828,69 +859,79 @@ export default function NoteList() {
       {movingNoteId !== null && <p role="status">분류 저장 중…</p>}
 
       {needsLogin ? (
-        <p>
-          내 자료를 보려면 <Link to="/login">로그인 </Link> 해 주세요.{" "}
-        </p>
+        <section className="notes-login-card" aria-labelledby="notes-login-heading">
+          <span className="access-icon"><ActionIcon icon="notes" /></span>
+          <h2 id="notes-login-heading">로그인이 필요해요</h2>
+          <p>저장한 자료를 보려면 로그인해 주세요.</p>
+          <div className="access-actions">
+            <Link className="access-action access-primary" to="/login"><ActionIcon icon="signIn" />로그인</Link>
+            <Link className="access-action" to="/posts"><ActionIcon icon="board" />공용 게시판</Link>
+          </div>
+        </section>
       ) : error ? (
         <p role="alert">{error}</p>
       ) : notes === null ? (
         <p role="status">자료를 불러오는중...</p>
-      ) : categoryNotes.length === 0 ? (
-        <p>저장된 자료가 없습니다.</p>
+      ) : noteCount === 0 ? (
+        <p>{selectedCategory === "all" ? "저장된 자료가 없습니다." : "이 카테고리에 분류된 자료가 없습니다."}</p>
       ) : (
-        <ul>
-          {pageNotes.map((note) => {
-            return (
-              //부모페이지
-              <li key={note.id}>
-                {selectingForTrash && (
-                  <input
-                    type="checkbox"
-                    aria-label={`${note.title} 선택`}
-                    checked={selectedIds.includes(note.id)}
-                    disabled={trashing}
-                    onChange={(event) => {
-                      const checked = event.currentTarget.checked;
-                      setSelectedIds((previous) =>
-                        checked
-                          ? [...previous, note.id]
-                          : previous.filter((id) => id !== note.id),
-                      );
-                    }}
-                  />
-                )}
-                <Link className="note-list-title" to={`/mypage/${note.id}`}>
-                  <NotePageIcon noteId={note.id} userId={note.userId} />
-                  <span className="note-title-ellipsis" title={note.title}>{note.title}</span>
-                </Link>
-                <time className="note-list-updated" dateTime={note.updatedAt}>
-                  수정일 {note.updatedAt.slice(0, 10)}
-                </time>
-                {classifying && (
-                  <select
-                    aria-label={`${note.title} 카테고리 변경`}
-                    value={note.categoryId ?? ""}
-                    disabled={movingNoteId !== null}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      void handleChangeNoteCategory(
-                        note.id,
-                        value === "" ? null : Number(value),
-                      );
-                    }}
-                  >
-                    <option value="">미분류</option>
-                    {categories.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <div className="note-category-groups">
+          {pageGroups.map((group) => (
+            <section className="note-category-group" key={group.id} aria-labelledby={`note-group-${group.id}`}>
+              <h2 id={`note-group-${group.id}`}>{group.name}</h2>
+              <ul>
+                {group.notes.map((note) => (
+                  <li key={note.id}>
+                    {selectingForTrash && (
+                      <input
+                        type="checkbox"
+                        aria-label={`${note.title} 선택`}
+                        checked={selectedIds.includes(note.id)}
+                        disabled={trashing}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setSelectedIds((previous) =>
+                            checked
+                              ? [...previous, note.id]
+                              : previous.filter((id) => id !== note.id),
+                          );
+                        }}
+                      />
+                    )}
+                    <Link className="note-list-title" to={`/mypage/${note.id}`}>
+                      <NotePageIcon noteId={note.id} userId={note.userId} />
+                      <span className="note-title-ellipsis" title={note.title}>{note.title}</span>
+                    </Link>
+                    <time className="note-list-updated" dateTime={note.updatedAt}>
+                      수정일 {note.updatedAt.slice(0, 10)}
+                    </time>
+                    {classifying && (
+                      <select
+                        aria-label={`${note.title} 카테고리 변경`}
+                        value={note.categoryId ?? ""}
+                        disabled={movingNoteId !== null}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          void handleChangeNoteCategory(
+                            note.id,
+                            value === "" ? null : Number(value),
+                          );
+                        }}
+                      >
+                        <option value="">미분류</option>
+                        {categories.map((category) => (
+                          <option key={category.id} value={category.id}>
+                            {category.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
       {!needsLogin && !error && pageCount > 1 && (
         <nav className="note-list-pagination" aria-label="내 자료 페이지">
@@ -909,7 +950,7 @@ export default function NoteList() {
           )}
         </nav>
       )}
-      <Link to="/posts">공용 게시판</Link>
+      {!needsLogin && <Link to="/posts">공용 게시판</Link>}
     </main>
   );
 }

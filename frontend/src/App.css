@@ -29,15 +29,30 @@
   font-weight: 700;
 }
 
+.post-list-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  margin-block-end: 1.5rem;
+}
+
 .post-search {
-  display: grid;
-  gap: 0.35rem;
-  margin-block: 0.8rem;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  max-width: 36rem;
   text-align: left;
 }
 
-.post-search input {
-  width: 100%;
+.post-search label,
+.post-list-toolbar .board-write-link { flex: none; white-space: nowrap; }
+
+.post-search input,
+.post-search select {
+  min-width: 0;
   box-sizing: border-box;
   padding: 0.45rem 0.65rem;
   font: inherit;
@@ -46,6 +61,20 @@
   border: 1px solid var(--border);
   border-radius: 6px;
 }
+
+.post-search input { flex: 1; width: 100%; }
+
+@media (max-width: 520px) {
+  .post-list-toolbar { align-items: flex-start; }
+
+  .post-search {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .post-search input { grid-column: 1 / -1; }
+}
+
 
 .post-meta {
   display: flex;
@@ -60,4 +89,259 @@
   display: flex;
   justify-content: center;
   margin-block-end: 0.5rem;
+}
+
+.board-room-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-block: 0.4rem;
+}
+
+.board-room-tabs a,
+.board-write-link {
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-h);
+  text-decoration: none;
+  font-size: 0.88rem;
+}
+
+.board-room-tabs a:is(:hover, [aria-current="page"]),
+.board-write-link:hover {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+
+.board-room-description {
+  margin: 0.15rem 0 0.55rem;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.board-room-label { color: var(--text-h); font-weight: 650; }
+
+.board-room-field {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-block: 0.7rem;
+}
+
+.post-list .feature-page-title { margin-bottom: 0.85rem; }
+
+.post-list .board-room-tabs {
+  gap: 0.4rem;
+  padding-block: 0 0.55rem;
+}
+
+.board-room-tabs a { border-radius: 999px; }
+
+.post-list-toolbar .board-write-link {
+  font: inherit;
+  font-size: 0.88rem;
+  text-decoration: none;
+  color: var(--text-h);
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+
+.post-list-toolbar .board-write-link:hover { background: var(--social-bg); }
+
+.board-login-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+  background: var(--accent-bg);
+  color: var(--text-h);
+  font-size: 0.9rem;
+}
+
+.post-list .post-titles {
+  display: grid;
+  gap: 0.45rem;
+  border: 0;
+}
+
+.post-list .post-titles > li {
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.post-list .post-titles > li:hover,
+.post-list .post-titles > li:focus-within { background: var(--social-bg); }
+
+.post-list .post-titles > li > a {
+  color: var(--text-h);
+  text-decoration: none;
+}
+
+.post-list .post-titles > li > a:hover { text-decoration: underline; }
+
+.post-hashtag {
+  color: light-dark(#145abd, #92c2ff);
+  font-weight: 650;
+}
+
+.post-comment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.post-comments .post-replies {
+  display: grid;
+  gap: 0.65rem;
+  margin-block: 0.5rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 2px solid var(--border);
+  list-style: none;
+}
+
+.post-comments .post-replies > li {
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+  background: var(--surface-muted, var(--social-bg));
+}
+
+.post-reply-label {
+  display: inline-block;
+  margin-inline-end: 0.45rem;
+  padding-inline: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  vertical-align: 0.08em;
+}
+
+.post-comments .post-reply-toggle {
+  min-block-size: 24px;
+  margin-inline-start: 0.4rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid transparent;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+}
+
+.post-comments .post-reply-toggle:is(:hover:enabled, [aria-expanded="true"]) {
+  background: var(--accent-bg);
+  color: var(--text-h);
+}
+
+
+.post-reply-form {
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+  margin-block: 0.5rem;
+}
+
+.post-reply-form label:has(textarea) {
+  width: 100%;
+}
+
+.post-reply-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.post-detail-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.post-detail-header h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.post-detail-actions {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+}
+
+.post-detail-actions .post-action-button {
+  min-block-size: 24px;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.post-comments .post-comment-list {
+  display: grid;
+  gap: 0.7rem;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.post-comment-thread {
+  padding: 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+}
+
+.post-comment-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.post-comment-actions {
+  display: flex;
+  flex: none;
+}
+
+.post-comments .post-thread-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.3rem 0 0;
+}
+
+.post-thread-toggle::before {
+  content: "";
+  inline-size: 1.4rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.post-comments .post-replies[hidden] { display: none; }
+
+.post-comments .post-replies > li { position: relative; }
+
+.post-reply-arrow {
+  position: absolute;
+  inset-inline-start: -0.9rem;
+  inset-block-start: 0.5rem;
+  color: var(--ink-muted);
+}
+
+/* 깊은 답글도 모바일에서 읽을 폭을 확보한다. */
+.post-replies .post-replies .post-replies > li {
+  padding-inline-end: 0;
+}
+
+.post-replies .post-replies .post-replies {
+  padding-inline-start: 0.5rem;
+  border-inline-start: 0;
+}
+
+.post-replies .post-replies .post-replies .post-reply-arrow {
+  inset-inline-start: -0.5rem;
 }

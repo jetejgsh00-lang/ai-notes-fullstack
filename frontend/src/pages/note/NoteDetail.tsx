@@ -8,6 +8,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -38,7 +39,8 @@ import NoteOutline from "../../components/note/NoteOutline";
 import NoteBreadcrumb from "../../components/note/NoteBreadcrumb";
 import IconButton from "../../components/IconButton";
 import NotePageIcon from "../../components/note/NotePageIcon";
-import { selectNoteInput } from "../../components/note/RichNoteInput";
+import NoteCategoryButton from "../../components/note/NoteCategoryButton";
+import { selectNoteInput } from "../../utils/noteInputSelection";
 import {
   ensureTrailingTextBlock,
   groupNoteRows,
@@ -124,6 +126,8 @@ export default function NoteDetail() {
   const [summaryHost, setSummaryHost] = useState<HTMLDivElement | null>(null);
   const summaryOpen = Boolean(noteId && noteId === summaryNoteId);
   const [secondNoteId, setSecondNoteId] = useState("");
+  const splitPickerId = useId();
+  const splitPicker = useRef<HTMLDivElement>(null);
   const [splitNavigationMessage, setSplitNavigationMessage] = useState("");
   const splitBlockDragRef = useRef<SplitBlockDrag | null>(null);
   const [pathHost, setPathHost] = useState<HTMLDivElement | null>(null);
@@ -242,26 +246,31 @@ export default function NoteDetail() {
         <div className="note-header-path" ref={setPathHost} />
         <div className="note-header-share" ref={setShareHost} />
         <div className="note-split-toolbar">
-          <label>
-            <select
-              aria-label={
-                splitSide === "left" ? "왼쪽 분할자료" : "오른쪽 분할자료"
-              }
-              value={splitNoteId}
-              onChange={(event) => changeSplitNote(event.currentTarget.value)}
-            >
-              <option value="" disabled>
-                분할자료
-              </option>
-              {sidebarNotes
-                .filter((note) => String(note.id) !== noteId)
-                .map((note) => (
-                  <option key={note.id} value={note.id}>
-                    {note.title.trim() || "제목 없음"}
-                  </option>
-                ))}
-            </select>
-          </label>
+          <button type="button" className="note-split-trigger" popoverTarget={splitPickerId}
+            aria-label={splitSide === "left" ? "왼쪽 분할자료" : "오른쪽 분할자료"}>
+            <span>{sidebarNotes.find((note) => String(note.id) === splitNoteId)?.title.trim() ||
+              (splitNoteId ? "제목 없음" : "분할자료")}</span>
+            <span className="note-split-chevron" aria-hidden="true" />
+          </button>
+          <div id={splitPickerId} ref={splitPicker} popover="auto" className="note-split-picker"
+            role="group" aria-label="분할자료 선택">
+            {sidebarNotes.filter((note) => String(note.id) !== noteId).map((note) => {
+              const title = note.title.trim() || "제목 없음";
+              return (
+                <button key={note.id} type="button" title={title}
+                  aria-pressed={String(note.id) === splitNoteId}
+                  onClick={() => {
+                    changeSplitNote(String(note.id));
+                    splitPicker.current?.hidePopover();
+                  }}>
+                  {title}
+                </button>
+              );
+            })}
+            {!sidebarNotes.some((note) => String(note.id) !== noteId) && (
+              <p>분할 보기로 열 자료가 없어요.</p>
+            )}
+          </div>
           {splitNoteId && (
             <>
               <IconButton
@@ -1084,6 +1093,12 @@ function NoteEditor({
       state: { title: title.trim() || "제목 없음", content, sharedBlocks },
     });
   }
+  function handleCategoryChanged(categoryId: number | null) {
+    const updateCategory = (item: Note) => item.id === note.id ? { ...item, categoryId } : item;
+    setSidebarNotes((previous) => previous.map(updateCategory));
+    setFavoriteNotes((previous) => previous.map(updateCategory));
+  }
+
   const shareButton = (
     <>
       <IconButton
@@ -1091,9 +1106,8 @@ function NoteEditor({
         label="게시판에 올리기"
         onClick={handleShareToBoard}
       />
-      <button type="button" onClick={() => window.print()}>
-        PDF 내보내기
-      </button>
+      {note.parentNoteId === null && <NoteCategoryButton note={note} onChanged={handleCategoryChanged} />}
+      <IconButton icon="pdfExport" label="PDF 내보내기" onClick={() => window.print()} />
     </>
   );
 
@@ -1149,15 +1163,16 @@ function NoteEditor({
         <div className="note-title-row">
           <NotePageIcon noteId={note.id} userId={note.userId} editable />
           <h1 className="note-title-heading">
-            <input
+            <textarea
               id={`detail-title-${noteId}`}
+              rows={1}
               className="note-title-input"
               aria-label="자료 제목"
               placeholder="제목 없음"
               value={title}
               maxLength={200}
               onChange={(event) => {
-                const nextTitle = event.currentTarget.value;
+                const nextTitle = event.currentTarget.value.replace(/[\r\n]+/g, " ");
                 setTitle(nextTitle);
 
                 setSidebarNotes((notes) =>

@@ -7,7 +7,7 @@
 
 <select id="selectCommentsByPostId" resultType="PostCommentDto">
     SELECT c.id, c.post_id AS postId, c.user_id AS userId,
-           u.nickname AS authorNickname, c.content, c.created_at AS createdAt
+           u.nickname AS authorNickname, c.content, c.created_at AS createdAt, c.parent_comment_id AS parentCommentId
     FROM post_comments c
     JOIN users u ON u.id = c.user_id
     WHERE c.post_id = #{postId}
@@ -16,8 +16,28 @@
 </select>
 
 <insert id="insertComment" parameterType="PostCommentDto" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-INSERT INTO post_comments (post_id, user_id, content)
-VALUES (#{postId}, #{userId}, #{content})
+INSERT INTO post_comments (post_id, user_id, content, parent_comment_id)
+<choose>
+    <when test="parentCommentId != null">
+        <!-- 삭제 시 MySQL의 외래 키 연쇄 처리 깊이를 넘지 않도록 한다. -->
+        WITH RECURSIVE ancestors (id, parent_comment_id, depth) AS (
+            SELECT id, parent_comment_id, 1
+            FROM post_comments
+            WHERE id = #{parentCommentId} AND post_id = #{postId}
+            UNION ALL
+            SELECT c.id, c.parent_comment_id, a.depth + 1
+            FROM post_comments c
+            JOIN ancestors a ON c.id = a.parent_comment_id
+            WHERE c.post_id = #{postId} AND a.depth &lt; 14
+        )
+        SELECT #{postId}, #{userId}, #{content}, #{parentCommentId}
+        FROM ancestors
+        WHERE parent_comment_id IS NULL
+    </when>
+    <otherwise>
+        VALUES (#{postId}, #{userId}, #{content}, NULL)
+    </otherwise>
+</choose>
 </insert>
 
 <update id="updateComment" parameterType="PostCommentDto">

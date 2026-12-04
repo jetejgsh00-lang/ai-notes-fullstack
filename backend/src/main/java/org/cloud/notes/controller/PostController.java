@@ -31,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 
@@ -64,7 +65,7 @@ public class PostController {
     //@Valid 실행전 입력값 검사 //@RequestBody는 브라우저가 보낸 JSON을 CommentWriteRequest로 바꿔
     @PostMapping("/{postId}/comments")
     public ResponseEntity<Long> createComment(@PathVariable("postId")Long postId, @Valid @RequestBody CommentWriteRequest request, Principal principal) {
-		Long commentId = postCommentService.createComment(postId, currentUserId(principal), request.content().strip());
+		Long commentId = postCommentService.createComment(postId, currentUserId(principal), request.content().strip(), request.parentCommentId());
 		return ResponseEntity.status(HttpStatus.CREATED).body(commentId);
 	}
     //댓글수정
@@ -124,7 +125,7 @@ public class PostController {
     @PostMapping
     public ResponseEntity<Void> create(@Valid @RequestBody PostWriteRequest request,
             Principal principal) {
-        Long id = postService.createPost(currentUserId(principal), request.title(), request.content(), request.contentBlocks(), request.category());
+        Long id = postService.createPost(currentUserId(principal), request.title(), request.content(), request.contentBlocks(), request.category(), request.roomId());
         return ResponseEntity.created(URI.create("/api/posts/" + id)).build();
     }
 
@@ -157,10 +158,12 @@ public class PostController {
             @NotBlank @Size(max = 200) String title,
             @NotBlank String content,
             String contentBlocks,
-            @Size(max = 50) String category
+            @Size(max = 50) String category,
+            @Size(max = 24) String roomId
     ) {}
     //댓글용
     public record CommentWriteRequest(
-            @NotBlank @Size(max = 1000) String content
+            @NotBlank @Size(max = 1000) String content,
+            @Positive Long parentCommentId
     ) {}
 }

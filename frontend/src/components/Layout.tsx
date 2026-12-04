@@ -1,7 +1,8 @@
+import BoardTransitionLink from "./BoardTransitionLink";
 import AnimatedNoteLogo from "./AnimatedNoteLogo";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import type { Note } from "../types/Note";
 import type { NoteCategory } from "../types/NoteCategory";
 
@@ -11,6 +12,7 @@ import { fetchFavoriteNotes, fetchNoteCategories, fetchNotes } from "../api/note
 import "./Layout.css";
 import IconButton, { ActionIcon } from "./IconButton";
 import NotePageIcon from "./note/NotePageIcon";
+import { boardRooms } from "../utils/boardRooms";
 
 function pinnedCategoryKey(userId: number) {
   return `ai-notes-sidebar-category-${userId}`;
@@ -73,6 +75,8 @@ function SidebarNoteLink({ id, userId, title, favorite = false }: {
 //Outlet: 현제 주소에 맞는 자식화면을 공통 메뉴 옆에 보여줌
 export default function Layout() {
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const boardRoomId = pathname === "/posts" ? new URLSearchParams(search).get("room") : null;
   const [menuOpen, setMenuOpen] = useState(() => window.matchMedia("(min-width: 641px)").matches);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -218,19 +222,21 @@ export default function Layout() {
           ) setMenuOpen(false);
         }}
       >
-        <AnimatedNoteLogo />
+        <BoardTransitionLink className="workspace-board-logo-link" label="게시글 목록">
+          <AnimatedNoteLogo />
+        </BoardTransitionLink>
         <nav
           id="workspace-navigation"
           aria-label="공통 메뉴"
         >
           <ul>
-            <li className="sidebar-notes-trigger">
+            <li className="sidebar-menu-trigger">
               <NavLink className="workspace-nav-link" to="/mypage" end>
                 <ActionIcon icon="notes" />
                 내 자료
               </NavLink>
 
-              <div className="sidebar-notes-reveal">
+              <div className="sidebar-menu-reveal">
                 <ul className="sidebar-notes">
                   {favoriteNotes.length > 0 && (
                     <li className="sidebar-note-group">
@@ -280,11 +286,33 @@ export default function Layout() {
                 </ul>
               </div>
             </li>
-            <li>
+            {signedIn && (
+              <li>
+                <Link className="workspace-nav-link" to="/mypage" state={{ openNoteSearch: true }}>
+                  <ActionIcon icon="search" />
+                  자료 검색
+                </Link>
+              </li>
+            )}
+            <li className="sidebar-menu-trigger">
               <NavLink className="workspace-nav-link" to="/posts">
                 <ActionIcon icon="board" />
                 공용 게시판
               </NavLink>
+              <div className="sidebar-menu-reveal">
+                <ul className="sidebar-rooms" aria-label="게시판 방">
+                  {boardRooms.map((room) => (
+                    <li key={room.id}>
+                      <Link
+                        to={`/posts?room=${room.id}`}
+                        aria-current={boardRoomId === room.id ? "page" : undefined}
+                      >
+                        {room.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </li>
             <li>
               <NavLink className="workspace-nav-link" to="/mypage/settings">
@@ -296,6 +324,12 @@ export default function Layout() {
               <NavLink className="workspace-nav-link" to="/mypage/trash">
                 <ActionIcon icon="trash" />
                 휴지통
+              </NavLink>
+            </li>
+            <li>
+              <NavLink className="workspace-nav-link" to="/help">
+                <ActionIcon icon="help" />
+                도움말
               </NavLink>
             </li>
             {signedIn !== null && (
@@ -325,6 +359,7 @@ export default function Layout() {
       <div className="workspace-content">
         <Outlet
           context={{
+            signedIn,
             sidebarNotes,
             setSidebarNotes,
             favoriteNotes,

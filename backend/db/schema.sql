@@ -55,16 +55,29 @@ CREATE TABLE IF NOT EXISTS note_favorites (
         FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS board_rooms (
+  id VARCHAR(24) NOT NULL,
+  name VARCHAR(50) NOT NULL,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO board_rooms (id, name) VALUES
+  ('questions', '질문방'), ('resources', '자료 공유방'), ('free', '자유게시판');
+
 CREATE TABLE `posts` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `user_id` bigint NOT NULL,
   `title` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
   `content` text COLLATE utf8mb4_unicode_ci NOT NULL,
   `content_blocks` json DEFAULT NULL,
+  category varchar(50) DEFAULT NULL,
+  room_id varchar(24) NOT NULL DEFAULT 'free',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_posts_user_created` (`user_id`,`created_at`),
+  KEY idx_posts_room_created (room_id, created_at),
+  CONSTRAINT fk_posts_room FOREIGN KEY (room_id) REFERENCES board_rooms(id),
   CONSTRAINT `fk_posts_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -72,10 +85,13 @@ CREATE TABLE IF NOT EXISTS post_comments (
     id BIGINT NOT NULL AUTO_INCREMENT,
     post_id BIGINT NOT NULL,
     user_id BIGINT NOT NULL,
+    parent_comment_id BIGINT NULL,
     content VARCHAR(1000) NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     INDEX idx_post_comments_post_created (post_id, created_at, id),
+    CONSTRAINT fk_post_comments_parent
+        FOREIGN KEY (parent_comment_id) REFERENCES post_comments(id) ON DELETE CASCADE,
     CONSTRAINT fk_post_comments_post
         FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
     CONSTRAINT fk_post_comments_user

@@ -8,6 +8,8 @@ import org.cloud.notes.mapper.UserMapper;
 import org.cloud.notes.service.MemberService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,12 +32,16 @@ public class MemberController {
 	@PostMapping("/join")
 	@ResponseStatus(HttpStatus.CREATED)
 	public void register(@RequestBody RegisterRequestDto request) {
-		memberService.register(
-				request.loginId(),
-				request.email(), 
-				request.password(),
-				request.nickname()
-				);
+		try {
+			memberService.register(
+					request.loginId(),
+					request.email(),
+					request.password(),
+					request.nickname()
+					);
+		} catch (DuplicateKeyException exception) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 사용 중인 아이디 또는 이메일입니다.");
+		}
 	}
 
     @GetMapping("/csrf")

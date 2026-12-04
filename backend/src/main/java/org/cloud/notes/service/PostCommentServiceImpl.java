@@ -23,7 +23,7 @@ public class PostCommentServiceImpl implements PostCommentService{
 	}
 
 	@Override
-	public Long createComment(Long postId, Long userId, String content) {
+	public Long createComment(Long postId, Long userId, String content, Long parentCommentId) {
 		if (postMapper.selectPostById(postId) == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글을 찾을수 없습니다.");
 		}
@@ -32,7 +32,11 @@ public class PostCommentServiceImpl implements PostCommentService{
 		comment.setPostId(postId);
 		comment.setUserId(userId);
 		comment.setContent(content);
-		postCommentMapper.insertComment(comment);
+		comment.setParentCommentId(parentCommentId);
+		// 같은 게시글 안에서 원댓글로 이어지는 경우에만 답글을 저장한다.
+		if (postCommentMapper.insertComment(comment) == 0) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "답글을 달 댓글을 찾을 수 없습니다.");
+		}
 
 		return comment.getId();
 	}

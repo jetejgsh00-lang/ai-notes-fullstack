@@ -4,11 +4,12 @@ import {
   noteTextFonts,
   type NoteHeadingLevel,
 } from "../../types/NoteBlock";
-import RichNoteInput, {
+import RichNoteInput from "./RichNoteInput";
+import {
   insertNoteInputText,
   readNoteInput,
   selectNoteInput,
-} from "./RichNoteInput";
+} from "../../utils/noteInputSelection";
 import {
   applyTextFormat,
   editFormattedText,

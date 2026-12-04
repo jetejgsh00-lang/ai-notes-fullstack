@@ -11,6 +11,7 @@ public class PostCommentDto {
 
 	private Long id;
 	private Long postId;
+	private Long parentCommentId;
 	private Long userId;
 	private String authorNickname;
 	private String content;

@@ -1,0 +1,57 @@
+.auth-logo-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: light-dark(rgb(245 247 250 / 62%), rgb(211 218 228 / 62%));
+  backdrop-filter: blur(6px);
+}
+
+.auth-logo-transition-mark {
+  position: relative;
+  width: min(68vw, 28rem);
+}
+
+.auth-logo-transition-mark img,
+.auth-logo-transition-mark svg {
+  display: block;
+  width: 100%;
+}
+
+.auth-logo-transition-mark svg {
+  position: absolute;
+  inset: 0;
+  mask: url("../assets/ai-note-wordmark-rounded.svg") center / 100% 100% no-repeat;
+}
+
+.auth-logo-trace path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-logo-transition { animation: auth-logo-appear 220ms ease-out both; }
+  .auth-logo-transition[data-leaving="true"] { animation: auth-logo-fade 250ms ease-in forwards; }
+
+  /* 검은 획은 같은 경로를 더 빠르게 덮는다. */
+  .auth-logo-trace-white { --trace-start: 0ms; --trace-time: 900ms; }
+  .auth-logo-trace-black { --trace-start: 1100ms; --trace-time: 600ms; }
+  .auth-logo-stroke-0 { --stroke-start: 0; --stroke-length: 1; }
+  .auth-logo-stroke-1 { --stroke-start: 0.04; --stroke-length: 0.16; }
+  .auth-logo-stroke-2 { --stroke-start: 0.58; --stroke-length: 0.16; }
+
+  .auth-logo-trace path {
+    animation: auth-logo-draw calc(var(--trace-time) * var(--stroke-length)) linear
+      calc(var(--trace-start) + var(--trace-time) * var(--stroke-start)) forwards;
+  }
+
+  @keyframes auth-logo-draw {
+    from { stroke-dashoffset: 1; opacity: 1; }
+    to { stroke-dashoffset: 0; opacity: 1; }
+  }
+
+  @keyframes auth-logo-appear { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes auth-logo-fade { to { opacity: 0; } }
+}

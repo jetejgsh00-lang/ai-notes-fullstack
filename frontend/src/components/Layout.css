@@ -155,23 +155,30 @@
   }
 }
 
-.sidebar-notes-reveal {
+.sidebar-menu-reveal {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
   visibility: hidden;
-  transition: grid-template-rows 200ms ease 500ms, opacity 160ms ease 500ms,
-    visibility 0s 700ms;
+  /* 마우스가 잠깐 벗어나도 닫기 전에 돌아올 시간을 준다. */
+  transition: grid-template-rows 280ms ease 500ms, opacity 220ms ease 500ms,
+    visibility 0s 780ms;
 }
 
-.sidebar-notes-trigger:is(:hover, :focus-within) > .sidebar-notes-reveal {
+.sidebar-menu-trigger:is(:hover, :has(:focus-visible)) > .sidebar-menu-reveal {
   grid-template-rows: 1fr;
   opacity: 1;
   visibility: visible;
+  transition: grid-template-rows 260ms ease 100ms, opacity 220ms ease 100ms,
+    visibility 0s 100ms;
+}
+
+.sidebar-menu-trigger:has(:focus-visible) > .sidebar-menu-reveal {
   transition-delay: 0s;
 }
 
-.workspace-sidebar .sidebar-notes {
+
+.workspace-sidebar :is(.sidebar-notes, .sidebar-rooms) {
   min-block-size: 0;
   overflow: hidden;
   gap: 0.15rem;
@@ -182,14 +189,15 @@
   .workspace-layout,
   .workspace-content,
   .workspace-sidebar { transition: none; }
-  .sidebar-notes-reveal { transition: grid-template-rows 0s 500ms, opacity 0s 500ms, visibility 0s 500ms; }
+  .sidebar-menu-reveal { transition: grid-template-rows 0s 500ms, opacity 0s 500ms, visibility 0s 500ms; }
+  .sidebar-menu-trigger:is(:hover, :has(:focus-visible)) > .sidebar-menu-reveal { transition: none; }
 }
 
-.workspace-sidebar .sidebar-notes li {
+.workspace-sidebar :is(.sidebar-notes, .sidebar-rooms) li {
   min-width: 0;
 }
 
-.workspace-sidebar .sidebar-notes a {
+.workspace-sidebar :is(.sidebar-notes, .sidebar-rooms) a {
   padding: 0.35rem 0.55rem;
   font-size: 0.87rem;
   color: var(--text);
@@ -198,7 +206,7 @@
   text-overflow: ellipsis;
 }
 
-.workspace-sidebar .sidebar-notes a[aria-current="page"] {
+.workspace-sidebar :is(.sidebar-notes, .sidebar-rooms) a[aria-current="page"] {
   color: var(--text-h);
 }
 
@@ -240,4 +248,10 @@
   font-size: 0.85rem;
   overflow-wrap: anywhere;
   pointer-events: none;
+}
+
+.workspace-sidebar .workspace-board-logo-link {
+  width: fit-content;
+  padding: 0;
+  background: transparent;
 }

@@ -1,3 +1,5 @@
+import PostHashtags from "./PostHashtags";
+import { findBoardRoom } from "../../utils/boardRooms";
 import { isAxiosError } from "axios";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -10,15 +12,25 @@ import NoteEditor from "../../components/note/NoteEditor";
 import {
   createPostComment,
   deletePost,
+  deletePostComment,
   fetchPostComments,
   fetchPostDetail,
   type Post,
   type PostComment,
   updatePost,
+  updatePostComment,
 } from "../../api/postApi";
 
 //게시글을 조회
 export default function PostDetail() {
+  const { postId } = useParams<{ postId: string }>();
+  if (!postId) return <main><p role="alert">게시글을 찾을 수 없습니다.</p></main>;
+
+  // 다른 게시글로 이동하면 작성 중인 댓글과 열린 답글 목록을 초기화한다.
+  return <PostDetailContent key={postId} postId={postId} />;
+}
+
+function PostDetailContent({ postId }: { postId: string }) {
   const [draft, setDraft] = useState<{
     title: string;
     category: string;
@@ -34,30 +46,31 @@ export default function PostDetail() {
   const [commentsError, setCommentsError] = useState("");
   //댓글입력상태
   const [commentContent, setCommentContent] = useState("");
+  const [replyTo, setReplyTo] = useState<number | null>(null);
+  const [openThreads, setOpenThreads] = useState<Set<number>>(() => new Set());
+  const [replyContent, setReplyContent] = useState("");
+  const [replyError, setReplyError] = useState("");
   const [postingComment, setPostingComment] = useState(false);
   const [commentSubmitError, setCommentSubmitError] = useState("");
 
-  const { postId } = useParams<{ postId: string }>();
-  const [result, setResult] = useState<
-    { id: string; post: Post } | { id: string; error: string } | null
+  const [current, setResult] = useState<
+    { post: Post } | { error: string } | null
   >(null);
   const [myId, setMyId] = useState<number | null>(null);
 
   //게시글조회
   useEffect(() => {
-    if (!postId) return;
     const controller = new AbortController();
 
     fetchPostDetail(postId, controller.signal)
       .then((post) => {
-        if (!controller.signal.aborted) setResult({ id: postId, post });
+        if (!controller.signal.aborted) setResult({ post });
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
 
         const notFound = isAxiosError(cause) && cause.response?.status === 404;
         setResult({
-          id: postId,
           error: notFound
             ? "게시글을 찾을 수 없습니다."
             : "게시글을 불러오지 못했습니다.",
@@ -67,11 +80,9 @@ export default function PostDetail() {
   }, [postId]);
   //댓글 조회
   useEffect(() => {
-    if (!postId) return;
     //controller.signal.aborted 참거짓으로 취소가 켜진지 알려줌
     const controller = new AbortController();
-    setComments(null);
-    setCommentsError("");
+
 
     fetchPostComments(postId, controller.signal)
       .then((data) => {
@@ -85,8 +96,6 @@ export default function PostDetail() {
     return () => controller.abort();
   }, [postId]);
 
-  //게시글삭제
-  const current = result?.id === postId ? result : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -104,21 +113,30 @@ export default function PostDetail() {
   async function handleCreateComment(
     event: FormEvent<HTMLFormElement>,
     postId: number,
+    parentCommentId?: number,
   ) {
     event.preventDefault();
     if (postingComment || myId === null) return;
 
-    const content = commentContent.trim();
+    const setSubmitError = parentCommentId === undefined ? setCommentSubmitError : setReplyError;
+    const content = (parentCommentId === undefined ? commentContent : replyContent).trim();
     if (!content) {
-      setCommentSubmitError("댓글 내용을 입력해주세요.");
+      setSubmitError("내용을 입력해 주세요.");
       return;
     }
     setPostingComment(true);
-    setCommentSubmitError("");
+    setSubmitError("");
 
     try {
-      await createPostComment(postId, content);
-      setCommentContent("");
+      await createPostComment(postId, content, parentCommentId);
+      if (parentCommentId === undefined) {
+        setCommentContent("");
+      } else {
+        setReplyContent("");
+        setReplyTo(null);
+        // 방금 단 답글은 부모 댓글 아래에서 바로 보이게 한다.
+        setOpenThreads((previous) => new Set(previous).add(parentCommentId));
+      }
 
       try {
         setComments(await fetchPostComments(String(postId)));
@@ -129,9 +147,38 @@ export default function PostDetail() {
         );
       }
     } catch {
-      setCommentSubmitError("댓글을 등록 하지못했습니다.");
+      setSubmitError(parentCommentId === undefined ? "댓글을 등록하지 못했습니다." : "답글을 등록하지 못했습니다.");
     } finally {
       setPostingComment(false);
+    }
+  }
+
+  function applyCommentEdit(id: number, content: string) {
+    setComments((current) => current?.map((comment) =>
+      comment.id === id ? { ...comment, content } : comment,
+    ) ?? null);
+  }
+
+  function removeComment(id: number) {
+    // DB에서 함께 삭제한 하위 답글도 화면에서 제거한다.
+    setComments((current) => {
+      if (!current) return null;
+      const removed = new Set([id]);
+      const pending = [id];
+      const threads = groupComments(current);
+      for (const parentId of pending) {
+        for (const reply of threads.get(parentId) ?? []) {
+          if (removed.has(reply.id)) continue;
+          removed.add(reply.id);
+          pending.push(reply.id);
+        }
+      }
+      return current.filter((comment) => !removed.has(comment.id));
+    });
+    if (replyTo === id) {
+      setReplyTo(null);
+      setReplyContent("");
+      setReplyError("");
     }
   }
 
@@ -193,7 +240,6 @@ export default function PostDetail() {
       const category = draft.category.trim();
       await updatePost(post.id, title, content, contentBlocks, category);
       setResult({
-        id: String(post.id),
         post: {
           ...post,
           title,
@@ -285,6 +331,59 @@ export default function PostDetail() {
     }); //블록 옮길때 옮길꺼 빼고 나머지는 배열로 유지filter
   }
 
+  const threads = groupComments(comments ?? []);
+
+  function renderComment(comment: PostComment, depth: number) {
+    const replies = threads.get(comment.id) ?? [];
+    const expanded = openThreads.has(comment.id);
+    return (
+      <li className={depth === 0 ? "post-comment-thread" : undefined} key={comment.id}>
+        {depth > 0 && <span className="post-reply-arrow" aria-hidden="true">↳</span>}
+        <CommentText comment={comment} isReply={depth > 0} canManage={myId === comment.userId}
+          onUpdated={applyCommentEdit} onDeleted={removeComment} />
+        {myId !== null && depth < MAX_REPLY_DEPTH && (
+          <button type="button" className="post-reply-toggle" disabled={postingComment}
+            aria-expanded={replyTo === comment.id}
+            onClick={() => {
+              setReplyTo(replyTo === comment.id ? null : comment.id);
+              setReplyContent("");
+              setReplyError("");
+            }}>
+            답글 달기
+          </button>
+        )}
+        {replyTo === comment.id && myId !== null && (
+          <form className="post-reply-form" onSubmit={(event) => void handleCreateComment(event, comment.postId, comment.id)}>
+            <label htmlFor="reply-content">답글 내용</label>
+            <textarea id="reply-content" value={replyContent}
+              autoFocus
+              onChange={(event) => setReplyContent(event.target.value)}
+              maxLength={1000} disabled={postingComment} required />
+            {replyError && <p role="alert">{replyError}</p>}
+            <button type="submit" disabled={postingComment}>답글 등록</button>
+          </form>
+        )}
+        {replies.length > 0 && (
+          <>
+            <button type="button" className="post-reply-toggle post-thread-toggle"
+              aria-expanded={expanded} aria-controls={`post-replies-${comment.id}`}
+              onClick={() => setOpenThreads((previous) => {
+                const next = new Set(previous);
+                if (next.has(comment.id)) next.delete(comment.id);
+                else next.add(comment.id);
+                return next;
+              })}>
+              {expanded ? "답글 숨기기" : `답글 ${replies.length}개 보기`}
+            </button>
+            <ul id={`post-replies-${comment.id}`} className="post-replies" aria-label="답글" hidden={!expanded}>
+              {replies.map((reply) => renderComment(reply, depth + 1))}
+            </ul>
+          </>
+        )}
+      </li>
+    );
+  }
+
   return (
     <main>
       {!current ? (
@@ -293,8 +392,45 @@ export default function PostDetail() {
         <p role="alert">{current.error}</p>
       ) : (
         <article className="post-detail">
-          <h1>{current.post.title}</h1>
+          <header className="post-detail-header">
+            <h1>{current.post.title}</h1>
+            {myId === current.post.userId && (
+              <div className="post-detail-actions" role="group" aria-label="게시글 관리">
+                <button
+                  type="button"
+                  className="post-action-button"
+                  disabled={deleting || draft !== null}
+                  onClick={() => {
+                    setEditError("");
+                    setDraft({
+                      title: current.post.title,
+                      category: current.post.category ?? "",
+                      content: current.post.content,
+                      blocks: current.post.contentBlocks
+                        ? readNoteBlocks(
+                            current.post.contentBlocks,
+                            String(current.post.id),
+                          )
+                        : null,
+                    });
+                  }}
+                >
+                  수정
+                </button>
+                <button
+                  type="button"
+                  className="post-action-button"
+                  disabled={deleting || draft !== null}
+                  onClick={() => void handleDelete(current.post.id)}
+                >
+                  {deleting ? "삭제 중..." : "삭제"}
+                </button>
+              </div>
+            )}
+          </header>
           <p className="post-meta">
+            <PostHashtags category={current.post.category} />
+            {myId === current.post.userId && <small>내 글</small>}
             {current.post.authorNickname && <span>{current.post.authorNickname}</span>}
             {current.post.createdAt && (
               <time dateTime={current.post.createdAt}>
@@ -313,98 +449,64 @@ export default function PostDetail() {
             <p style={{ whiteSpace: "pre-wrap" }}> {current.post.content}</p>
           )}
 
-          {myId !== null && myId === current.post.userId && (
-            <>
-              <small>내 글</small>
-              {draft ? (
-                <form
-                  className="post-edit-form"
-                  onSubmit={(event) => void handleUpdate(event, current.post)}
-                >
-                  <label htmlFor="edit-title">제목</label>
-                  <input
-                    id="edit-title"
-                    value={draft.title}
+          {myId === current.post.userId && draft && (
+            <form
+              className="post-edit-form"
+              onSubmit={(event) => void handleUpdate(event, current.post)}
+            >
+              <label htmlFor="edit-title">제목</label>
+              <input
+                id="edit-title"
+                value={draft.title}
+                onChange={(event) =>
+                  setDraft({ ...draft, title: event.target.value })
+                }
+                maxLength={200}
+                disabled={saving}
+                required
+              />
+
+              <label htmlFor="edit-post-category">카테고리 (선택)</label>
+              <input id="edit-post-category" value={draft.category} maxLength={50} disabled={saving}
+                onChange={(event) => setDraft({ ...draft, category: event.currentTarget.value })} />
+
+              {draft.blocks !== null ? (
+                <NoteEditor
+                  blocks={draft.blocks}
+                  onBlockChange={handleBlockChange}
+                  onInsertBlocks={handleInsertBlocks}
+                  onDeleteBlocks={handleDeleteBlocks}
+                  onMoveBlock={handleMoveBlock}
+                />
+              ) : (
+                <>
+                  <label htmlFor="edit-content">본문</label>
+                  <textarea
+                    id="edit-content"
+                    value={draft.content}
                     onChange={(event) =>
-                      setDraft({ ...draft, title: event.target.value })
+                      setDraft({ ...draft, content: event.target.value })
                     }
-                    maxLength={200}
                     disabled={saving}
                     required
                   />
-
-                  <label htmlFor="edit-post-category">카테고리 (선택)</label>
-                  <input id="edit-post-category" value={draft.category} maxLength={50} disabled={saving}
-                    onChange={(event) => setDraft({ ...draft, category: event.currentTarget.value })} />
-
-                  {draft.blocks !== null ? (
-                    <NoteEditor
-                      blocks={draft.blocks}
-                      onBlockChange={handleBlockChange}
-                      onInsertBlocks={handleInsertBlocks}
-                      onDeleteBlocks={handleDeleteBlocks}
-                      onMoveBlock={handleMoveBlock}
-                    />
-                  ) : (
-                    <>
-                      <label htmlFor="edit-content">본문</label>
-                      <textarea
-                        id="edit-content"
-                        value={draft.content}
-                        onChange={(event) =>
-                          setDraft({ ...draft, content: event.target.value })
-                        }
-                        disabled={saving}
-                        required
-                      />
-                    </>
-                  )}
-
-                  {editError && <p role="alert">{editError}</p>}
-                  <button type="submit" disabled={saving}>
-                    {saving ? "저장 중..." : "저장"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => setDraft(null)}
-                  >
-                    취소
-                  </button>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={() => {
-                    setEditError("");
-                    setDraft({
-                      title: current.post.title,
-                      category: current.post.category ?? "",
-                      content: current.post.content,
-                      blocks: current.post.contentBlocks
-                        ? readNoteBlocks(
-                            current.post.contentBlocks,
-                            String(current.post.id),
-                          )
-                        : null,
-                    });
-                  }}
-                >
-                  수정
-                </button>
+                </>
               )}
 
+              {editError && <p role="alert">{editError}</p>}
+              <button type="submit" disabled={saving}>
+                {saving ? "저장 중..." : "저장"}
+              </button>
               <button
                 type="button"
-                disabled={deleting || draft !== null}
-                onClick={() => void handleDelete(current.post.id)}
+                disabled={saving}
+                onClick={() => setDraft(null)}
               >
-                {deleting ? "삭제 중..." : "삭제"}
+                취소
               </button>
-              {deleteError && <p role="alert">{deleteError}</p>}
-            </>
+            </form>
           )}
+          {deleteError && <p role="alert">{deleteError}</p>}
 
           <section className="post-comments" aria-labelledby="comments-heading">
             <h2 id="comments-heading">댓글</h2>
@@ -441,22 +543,125 @@ export default function PostDetail() {
             ) : comments.length === 0 ? (
               <p>댓글이 없습니다.</p>
             ) : (
-              <ul>
-                {comments.map((comment) => (
-                  <li key={comment.id}>
-                    <strong>{comment.authorNickname}</strong>
-                    <p style={{ whiteSpace: "pre-wrap" }}>{comment.content}</p>
-                    <time dateTime={comment.createdAt}>
-                      {comment.createdAt.slice(0, 10)}
-                    </time>
-                  </li>
-                ))}
+              <ul className="post-comment-list">
+                {threads.get(null)?.map((comment) => renderComment(comment, 0))}
               </ul>
             )}
           </section>
         </article>
       )}
-      <Link to="/posts">게시글 목록</Link>
+      <Link to={current && "post" in current && findBoardRoom(current.post.roomId)
+        ? `/posts?room=${current.post.roomId}` : "/posts"}>게시글 목록</Link>
     </main>
+  );
+}
+
+// MySQL 외래 키의 연쇄 삭제 제한에 맞춘 답글 깊이.
+const MAX_REPLY_DEPTH = 14;
+
+// 부모 댓글 ID별로 묶는다. 부모가 없으면 원댓글이다.
+function groupComments(comments: PostComment[]) {
+  const threads = new Map<number | null, PostComment[]>();
+  for (const comment of comments) {
+    const parentId = comment.parentCommentId ?? null;
+    const replies = threads.get(parentId);
+    if (replies) replies.push(comment);
+    else threads.set(parentId, [comment]);
+  }
+  return threads;
+}
+
+function CommentText({ comment, isReply = false, canManage, onUpdated, onDeleted }: {
+  comment: PostComment;
+  isReply?: boolean;
+  canManage: boolean;
+  onUpdated: (id: number, content: string) => void;
+  onDeleted: (id: number) => void;
+}) {
+  const [editContent, setEditContent] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canManage || working || editContent === null) return;
+    const content = editContent.trim();
+    if (!content) {
+      setError("내용을 입력해 주세요.");
+      return;
+    }
+
+    setWorking(true);
+    setError("");
+    try {
+      await updatePostComment(comment, content);
+      onUpdated(comment.id, content);
+      setEditContent(null);
+    } catch {
+      setError("댓글을 수정하지 못했어요.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function remove() {
+    if (!canManage || working) return;
+    const message = isReply ? "대댓글을 삭제할까요? 여기에 달린 답글도 함께 삭제돼요." : "댓글을 삭제할까요? 달린 대댓글도 함께 삭제돼요.";
+    if (!window.confirm(message)) return;
+
+    setWorking(true);
+    setError("");
+    try {
+      await deletePostComment(comment);
+      onDeleted(comment.id);
+    } catch {
+      setError("댓글을 삭제하지 못했어요.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="post-comment-header">
+        <div>
+          {isReply && <span className="post-reply-label">대댓글</span>}
+          <strong>{comment.authorNickname}</strong>
+        </div>
+        {canManage && editContent === null && (
+          <div className="post-comment-actions">
+            <button type="button" className="post-reply-toggle" disabled={working} onClick={() => {
+              setError("");
+              setEditContent(comment.content);
+            }}>수정</button>
+            <button type="button" className="post-reply-toggle" disabled={working}
+              onClick={() => void remove()}>삭제</button>
+          </div>
+        )}
+      </div>
+      {canManage && editContent !== null ? (
+        <form className="post-reply-form" onSubmit={(event) => void save(event)}>
+          <label>
+            {isReply ? "대댓글 수정" : "댓글 수정"}
+            <textarea value={editContent} onChange={(event) => setEditContent(event.target.value)}
+              disabled={working} maxLength={1000} required />
+          </label>
+          <div>
+            <button type="submit" className="post-reply-toggle" disabled={working}>저장</button>
+            <button type="button" className="post-reply-toggle" disabled={working} onClick={() => {
+              setEditContent(null);
+              setError("");
+            }}>취소</button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <p className="post-comment-text">{comment.content}</p>
+          <time dateTime={comment.createdAt}>{comment.createdAt.slice(0, 10)}</time>
+
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </>
   );
 }

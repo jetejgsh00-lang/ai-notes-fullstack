@@ -8,7 +8,7 @@ public interface PostCommentService {
 
 	List<PostCommentDto> listComments(Long postId);
 
-	Long createComment(Long postId, Long userId, String content);
+	Long createComment(Long postId, Long userId, String content, Long parentCommentId);
 
 	boolean updateComment(Long postId, Long id, Long userId, String content);
 
