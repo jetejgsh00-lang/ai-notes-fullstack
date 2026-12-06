@@ -36,7 +36,7 @@ public class AiServiceImpl implements AiService{
 
 
 	@Override
-	public String summarizeNote(Long userId, Long noteId, String prompt) {
+	public String summarizeNote(Long userId, Long noteId, String prompt, String previousAnswer) {
 		NoteDto note = noteService.selectNoteById(noteId, userId);
 		//selectNoteById(noteId, userId)에 자료 번호와 회원 번호를 함께 넘겨서 본인 자료만 조회
 		if (note == null) {
@@ -54,7 +54,7 @@ public class AiServiceImpl implements AiService{
 		//ai응답에서 요약문꺼내기
 		JsonNode response;
 		try {
-			response = requestGeminiSummary(apiKey, summaryInput, prompt);
+			response = requestGeminiSummary(apiKey, note.getTitle(), summaryInput, prompt, previousAnswer);
 		} catch (RestClientResponseException e) {
             log.warn("Gemini summary request rejected with HTTP {}", e.getStatusCode().value());
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Gemini 요약 요청에 실패했습니다.");
@@ -84,11 +84,17 @@ public class AiServiceImpl implements AiService{
 
 	}
 	//요청
-	private JsonNode requestGeminiSummary(String apiKey, String summaryInput, String prompt) {
+	private JsonNode requestGeminiSummary(
+            String apiKey, String noteTitle, String summaryInput, String prompt, String previousAnswer) {
         String instruction = prompt == null || prompt.isBlank()
                 ? "아래 노트의 핵심 내용을 한국어로 요약해 주세요."
                 : prompt.strip();
-        String message = instruction + "\n\n[노트 본문]\n" + summaryInput;
+        // 제목을 본문과 함께 요약 맥락으로 전달한다.
+        String title = noteTitle == null || noteTitle.isBlank() ? "제목 없음" : noteTitle.strip();
+        String message = instruction + "\n\n[노트 제목]\n" + title + "\n\n[노트 본문]\n" + summaryInput;
+        if (previousAnswer != null && !previousAnswer.isBlank()) {
+            message += "\n\n[직전 AI 답변]\n" + previousAnswer.strip();
+        }
 
 		var requestBody = Map.of(
 				"contents", List.of(

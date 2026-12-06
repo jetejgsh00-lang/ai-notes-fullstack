@@ -1,3 +1,16 @@
+.quiz-choice {
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.4rem;
+}
+
+.quiz-choice[data-result="correct"] {
+  background: light-dark(#eaf7ee, #1d3b2a);
+}
+
+.quiz-choice[data-result="incorrect"] {
+  background: light-dark(#fceaea, #4a2626);
+}
+
 :root {
   --sans: system-ui, "Segoe UI", Roboto, sans-serif;
   --heading: system-ui, "Segoe UI", Roboto, sans-serif;
@@ -2638,4 +2651,15 @@ textarea.note-code-body {
   }
 
   .note-page-icon-picker::picker-icon { display: none; }
+}
+
+.ai-key-notice {
+  display: grid;
+  justify-items: start;
+  gap: 0.45rem;
+  padding: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--surface-muted, var(--social-bg));
+  font-size: 0.88rem;
 }

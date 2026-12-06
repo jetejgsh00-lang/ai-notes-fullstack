@@ -1,11 +1,40 @@
 import AnimatedNoteLogo from "../AnimatedNoteLogo";
 import { isAxiosError } from "axios";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { summarizeNote } from "../../api/noteApi";
+import { fetchGeminiKeyStatus } from "../../api/aiKeyApi";
 
 const aiPanelOpenKey = "ai-notes-panel-open";
+
+//퀴즈 상태를 배열로 바꾸기
+type QuizQuestion = {
+  question: string;
+  choices: string[];
+  answerIndex: number;
+  explanation: string;
+};
+//ai응답 형식 검사
+function isQuizQuestion(value: unknown): value is QuizQuestion {
+  if (typeof value !== "object" || value === null) return false;
+
+  const { question, choices, answerIndex, explanation } = value as Partial<QuizQuestion>;
+
+  return (
+    typeof question === "string" &&
+    question.trim().length > 0 &&
+    Array.isArray(choices) &&
+    choices.length === 4 &&
+    choices.every((choice) => typeof choice === "string" && choice.trim().length > 0) &&
+    typeof answerIndex === "number" &&
+    Number.isInteger(answerIndex) &&
+    answerIndex >= 0 &&
+    answerIndex < choices.length &&
+    typeof explanation === "string" &&
+    explanation.trim().length > 0
+  );
+}
 
 export default function AiNotePanel({
   noteId,
@@ -25,6 +54,9 @@ export default function AiNotePanel({
   onReplaceBody: (summary: string) => boolean;
 }) {
   const [summary, setSummary] = useState("");
+  const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);//퀴즈
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});//보기 중 하나를 고르기
+  const [quizGraded, setQuizGraded] = useState(false);//퀴즈정답
   const [previewScrollEnabled, setPreviewScrollEnabled] = useState(false);
   const [prompt, setPrompt] = useState(""); //프롬포트입력
   const [summarizing, setSummarizing] = useState(false);
@@ -35,6 +67,22 @@ export default function AiNotePanel({
   const [open, setOpen] = useState(
     () => localStorage.getItem(aiPanelOpenKey) === "true",
   );
+
+  const [keyStatus, setKeyStatus] = useState<"checking" | "registered" | "missing" | "failed">("checking");
+
+  // 패널을 열 때 키 등록 여부만 조회한다.
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    fetchGeminiKeyStatus(controller.signal)
+      .then(({ registered }) => {
+        if (!controller.signal.aborted) setKeyStatus(registered ? "registered" : "missing");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setKeyStatus("failed");
+      });
+    return () => controller.abort();
+  }, [open]);
 
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -52,13 +100,14 @@ export default function AiNotePanel({
 
   function togglePanel() {
     const nextOpen = !open;
+    if (nextOpen) setKeyStatus("checking");
     setOpen(nextOpen);
     setPreviewScrollEnabled(false);
     localStorage.setItem(aiPanelOpenKey, String(nextOpen));
   }
 
   async function handleSummarize() {
-    if (blocked || summarizing || creatingPage) return;
+    if (keyStatus !== "registered" || blocked || summarizing || creatingPage) return;
     setSummarizing(true);
     setError("");
 
@@ -70,15 +119,49 @@ export default function AiNotePanel({
       setPageId("");
       setReplaced(false);
     } catch (cause) {
-      setError(
-        isAxiosError(cause) && cause.response?.status === 409
-          ? "환경설정에서 Gemini API 키를 먼저 등록해 주세요."
-          : "노트를 요약하지 못했습니다.",
-      );
+      if (isAxiosError(cause) && cause.response?.status === 409) {
+        setKeyStatus("missing");
+      } else {
+        setError("노트를 요약하지 못했습니다.");
+      }
     } finally {
       setSummarizing(false);
     }
   }
+// 퀴즈만들기
+async function handleCreateQuiz() {
+  console.log("퀴즈 버튼 클릭");
+  if (keyStatus !== "registered" || blocked || summarizing || creatingPage) return;
+
+  setSummarizing(true);
+  setError("");
+
+  try {
+    const response = await summarizeNote(
+      noteId,
+      `현재 노트로 객관식 문제 3개를 만들어 주세요.
+보기는 문제마다 4개입니다. 마크다운 없이 아래 형식의 JSON 배열만 반환해 주세요.
+[{"question":"문제","choices":["보기1","보기2","보기3","보기4"],"answerIndex":0,"explanation":"해설"}]
+answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
+    );
+    const text = response.trim();
+    const json = text.startsWith("```") && text.endsWith("```") ? text.split("\n").slice(1, -1).join("\n") : text;
+
+    const data: unknown = JSON.parse(json);
+
+    if (!Array.isArray(data) || data.length !== 3 || !data.every(isQuizQuestion)) {
+      throw new Error("퀴즈 형식이 올바르지 않아요.");
+    }
+    setQuizQuestions(data);
+    setQuizAnswers({});
+    setQuizGraded(false);
+  } catch {
+    setError("퀴즈를 만들지 못했어요.");
+  } finally {
+    setSummarizing(false);
+  }
+}
+
 
   async function handleCreatePage() {
     if (creatingPage || pageId || !summary) return;
@@ -179,29 +262,126 @@ export default function AiNotePanel({
           </details>
         )}
         {pageId && <p role="status">요약을 하위 페이지로 저장했어요.</p>}
-        {blocked && <p>현재 노트가 저장되면 요약할 수 있어요.</p>}
+        {open && keyStatus === "checking" && <p role="status">AI 연결 상태를 확인하는 중이에요.</p>}
+        {open && keyStatus === "missing" && (
+          <div className="ai-key-notice" role="status">
+            <p>AI를 사용하려면 Gemini API 키를 먼저 연결해 주세요.</p>
+            <Link to="/mypage/settings">환경설정에서 연결하기</Link>
+          </div>
+        )}
+        {open && keyStatus === "failed" && (
+          <p role="alert">AI 연결 상태를 확인하지 못했어요. 패널을 다시 열어 주세요.</p>
+        )}
+        {keyStatus === "registered" && blocked && <p>현재 노트가 저장되면 요약할 수 있어요.</p>}
         {error && open && <p role="alert">{error}</p>}
-        <form
-          className="ai-note-prompt"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handleSummarize();
-          }}
-        >
-          <label htmlFor="ai-note-prompt">AI에게 요청할 내용</label>
-          <textarea
-            id="ai-note-prompt"
-            value={prompt}
-            onChange={(event) => setPrompt(event.currentTarget.value)}
-            placeholder="AI에게 요청할 내용을 입력하세요"
-            rows={3}
-            maxLength={1000}
-            disabled={summarizing}
-          />
-          <button type="submit" disabled={blocked || summarizing || creatingPage}>
-            {summarizing ? "AI 응답 생성 중…" : prompt.trim() ? "AI에게 요청하기" : "현재 노트 요약"}
-          </button>
-        </form>
+        {keyStatus === "registered" && (
+          <form
+            className="ai-note-prompt"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleSummarize();
+            }}
+          >
+            <label htmlFor="ai-note-prompt">AI에게 요청할 내용</label>
+            <textarea
+              id="ai-note-prompt"
+              value={prompt}
+              onChange={(event) => setPrompt(event.currentTarget.value)}
+              placeholder="AI에게 요청할 내용을 입력하세요"
+              rows={3}
+              maxLength={1000}
+              disabled={summarizing}
+            />
+            <button type="submit" disabled={blocked || summarizing || creatingPage}>
+              {summarizing ? "AI 응답 생성 중…" : prompt.trim() ? "AI에게 요청하기" : "현재 노트 요약"}
+            </button>
+            <button
+              type="button"
+              disabled={blocked || summarizing || creatingPage}
+              onClick={() => void handleCreateQuiz()}>
+              퀴즈 만들기
+            </button>
+          </form>
+        )}
+        {quizQuestions.length > 0 && (
+          <section aria-label="생성된 퀴즈">
+            <h3>생성된 퀴즈</h3>
+            {quizQuestions.map((item, index) => (
+              <div key={index}>
+                <p>{index + 1}. {item.question}</p>
+                <ol>
+                  {item.choices.map((choice, choiceIndex) => (//item은 문제 객체,index는 0부터 시작하는 순서 번호
+                    <li key={choiceIndex} className="quiz-choice"
+                    data-result={
+                      !quizGraded
+                      ? undefined
+                      : choiceIndex === item.answerIndex
+                      ? "correct"
+                      : quizAnswers[index] === choiceIndex
+                      ? "incorrect"
+                      : undefined
+                        }
+                      >
+                      <label>
+                        <input
+                        type="radio"
+                        name={`quiz-${noteId}-${index}`}
+                        disabled={quizGraded}
+                        checked={quizAnswers[index] === choiceIndex}
+                        onChange={() =>
+                          setQuizAnswers((previous) => ({
+                            ...previous,
+                            [index]: choiceIndex,
+                          }))
+                        }
+                        />
+                        {choice}
+                      </label>
+                    </li>
+                  ))}
+                </ol>
+                {quizGraded && (
+                  <p>
+                    {quizAnswers[index] === item.answerIndex ? "정답입니다." : "틀렸습니다."}
+                    {" "}정답: {item.choices[item.answerIndex]}
+                    <br />
+                    {item.explanation}
+                  </p>
+                )}
+              </div>
+            ))}
+            <button type="button"
+              disabled={
+                quizGraded ||
+                quizQuestions.some((_, index) => quizAnswers[index] === undefined)
+              }
+              onClick={() => setQuizGraded(true)}
+              >
+                채점하기
+            </button>
+
+            {quizGraded && (
+              <>
+              <p role="status">
+                {quizQuestions.filter((item, index) =>
+                  quizAnswers[index] === item.answerIndex
+                ).length}
+                /{quizQuestions.length}개 정답
+              </p>
+
+             <button type="button"
+             onClick={() => {
+              setQuizAnswers({});
+              setQuizGraded(false);
+             }}>
+              같은 문제 다시풀기
+             </button>
+             </>
+            )}
+          </section>
+
+        )}
+
       </div>
 
       {summaryHost &&

@@ -47,13 +47,13 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @RequestMapping("/api/notes")
 public class NoteController {
-	
+
 	private final NoteService noteService;
 	//노트요약ai
 	private final AiService aiService;
 	private final UserMapper userMapper;
 	private final ImageStorageService imageStorageService;
-	
+
 	@GetMapping//노트 목록을 반환
 	public List<NoteDto> list(Principal principal) {
 		return noteService.selectNotesByUserId(currentUserId(principal));
@@ -107,15 +107,15 @@ public class NoteController {
 	@GetMapping("/{id}")//해당 노트 번호를 반환
 	public NoteDto detail(@PathVariable("id") Long id, Principal principal) {
 		NoteDto note = noteService.selectNoteById(id,currentUserId(principal));
-		
+
 		if(note == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 		}
 		return note;
 	}
-	
-	
-	
+
+
+
     @PostMapping
     public ResponseEntity<Void> create(@Valid @RequestBody NoteCreateRequestDto request,
             Principal principal) {
@@ -196,14 +196,14 @@ public class NoteController {
 
 	private Long currentUserId(Principal principal) {
 		UserDto user = userMapper.selectByLoginId(principal.getName());
-		
+
 		if(user == null) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
 		}
-		
+
 		return user.getId();
 	}
-	
+
 
 
 	@GetMapping("/trash")
@@ -224,24 +224,24 @@ public class NoteController {
 	public void permanentlyDeleteNote(@PathVariable("id") Long id, Principal principal) {
 		if (!noteService.permanentlyDeleteNote(id, currentUserId(principal))) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-		} 
+		}
 	}//노트 삭제
-	
+
 	@DeleteMapping("/trash")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void emptyTrash(Principal principal) {
 		noteService.emptyTrash(currentUserId(principal));
 	}//id를 통해 해당 사용자의 휴지통 전체비움
-	
+
 	//휴지통상세조회
 	@GetMapping("/trash/{id}")
 	public NoteDto getTrashDetail(@PathVariable("id") Long id, Principal principal) {
 		NoteDto note = noteService.getTrashDetail(currentUserId(principal), id);
-		
+
 		if (note == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 		}
-		
+
 		return note;
 	}
 
@@ -271,8 +271,12 @@ public class NoteController {
             @PathVariable("id") Long noteId,
             @Valid @RequestBody(required = false) AiSummaryRequest request,
             Principal principal) {
+
         String prompt = request == null ? null : request.prompt();
-        String summary = aiService.summarizeNote(currentUserId(principal), noteId, prompt);
+        String previousAnswer = request == null ? null : request.previousAnswer();
+        String summary = aiService.summarizeNote(
+                currentUserId(principal), noteId, prompt, previousAnswer
+        );
 		return new AiSummaryResponse(summary);
 	}
 
@@ -288,7 +292,10 @@ public class NoteController {
             @NotBlank String position
         ) {}
     //ai
-    public record AiSummaryRequest(@Size(max = 1000) String prompt) {}
+    public record AiSummaryRequest(
+            @Size(max = 1000) String prompt,
+            @Size(max = 12000) String previousAnswer
+    ) {}
 
     public record AiSummaryResponse(String summary) {}
 }
