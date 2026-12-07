@@ -1,5 +1,6 @@
 import { fetchSettings, saveSettings } from "../../api/settingsApi";
 import { ActionIcon } from "../../components/IconButton";
+import AnimatedNoteLogo from "../../components/AnimatedNoteLogo";
 import type { UserSettings } from "../../types/UserSettings";
 import { useEffect, useState } from "react";
 import {
@@ -14,8 +15,9 @@ import { parseStartScreen, readStartScreen, saveStartScreen, type StartScreen } 
 
 export default function Settings() {
   const { memberId } = useOutletContext<{ memberId?: number | null }>();
-  const [draftEnterToSend, setDraftEnterToSend] = useState<boolean | null>(null);
-  const enterToSend = draftEnterToSend ?? (memberId != null && readEnterToSend(memberId));
+  const [shortcutError, setShortcutError] = useState("");
+  const [savedEnterToSend, setSavedEnterToSend] = useState<boolean | null>(null);
+  const enterToSend = savedEnterToSend ?? (memberId != null && readEnterToSend(memberId));
   const [draftStartScreen, setDraftStartScreen] = useState<StartScreen | null>(null);
   const startScreen = draftStartScreen ?? (memberId == null ? "welcome" : readStartScreen(memberId));
   const [settings, setSettings] = useState<UserSettings | null>(null);
@@ -130,7 +132,6 @@ export default function Settings() {
       localStorage.setItem("ai-notes-split-side", splitSide);
       if (memberId != null) {
         if (draftStartScreen !== null) saveStartScreen(memberId, draftStartScreen);
-        if (draftEnterToSend !== null) saveEnterToSend(memberId, draftEnterToSend);
       }
       document.documentElement.dataset.theme = theme;
       setMessage("설정을 저장했습니다.");
@@ -205,7 +206,7 @@ export default function Settings() {
       >
         <h2 id="display-settings-heading">
           <ActionIcon icon="settings" />
-          화면 설정
+          화면과 시작
         </h2>
         {settings ? (
           <>
@@ -254,66 +255,7 @@ export default function Settings() {
                 <option value="recent">최근에 열었던 노트</option>
               </select>
             </div>
-            <div className="settings-field">
-              <label>
-                <input type="checkbox" checked={enterToSend} disabled={saving || memberId == null}
-                  onChange={(event) => {
-                    setDraftEnterToSend(event.currentTarget.checked);
-                    setMessage("");
-                  }} />
-                Enter로 AI 요청 전송
-              </label>
-              {enterToSend && <span>Shift+Enter로 줄바꿈할 수 있어요.</span>}
-            </div>
-            {/* 포스트잇 */}
-            <label>
-              <input
-                type="checkbox"
-                checked={stickyNoteEnabled}
-                disabled={stickyBusy}
-                onChange={async (event) => {
-                  if (stickyBusy) return;
-                  const enabled = event.currentTarget.checked;
-                  if (enabled && stickyOffline) {
-                    setStickyError("브라우저에서 포스트잇 앱 열기를 허용해 주세요.");
-                    localStorage.setItem("ai-notes-sticky-enabled", "true");
-                    window.location.href = "ai-notes-widget://open";
-                    return;
-                  }
-                  setStickyBusy(true);
-                  setStickyError("");
-
-                  try {
-                    const response = await fetch(
-                      "http://127.0.0.1:43927/memo/visibility",
-                      {
-                        method: "POST",
-                        headers: {
-                          "Content-Type": "application/json",
-                          "X-AI-Notes": "sticky-note",
-                        },
-                        body: JSON.stringify({ visible: enabled }),
-                      },
-                    );
-                    if (!response.ok) throw new Error("창 표시 변경 실패");
-                    localStorage.setItem(
-                      "ai-notes-sticky-enabled",
-                      String(enabled),
-                    );
-                    setStickyNoteEnabled(enabled);
-                  } catch {
-                    setStickyOffline(true);
-                    setStickyNoteEnabled(false);
-                    setStickyError("포스트잇에 연결하지 못했어요. 다시 체크하면 앱을 열 수 있어요.");
-                  } finally {
-                    setStickyBusy(false);
-                  }
-                }}
-              />
-              포스트잇 사용
-            </label>
-            {stickyError && <p role="alert">{stickyError}</p>}
-
+            <p className="settings-note">화면과 시작 설정은 저장을 누르면 적용돼요.</p>
             <button type="button" onClick={handleSave} disabled={saving}>
               {saving ? "저장 중..." : "저장"}
             </button>
@@ -329,10 +271,36 @@ export default function Settings() {
         className="settings-section gemini-key-settings"
         aria-labelledby="gemini-key-heading"
       >
-        <h2 id="gemini-key-heading">
-          <ActionIcon icon="key" />
-          Gemini API 키
-        </h2>
+        <header className="settings-card-header">
+          <h2 id="gemini-key-heading">
+            <span className="settings-ai-mark" aria-hidden="true"><AnimatedNoteLogo /></span>
+            AI 노트
+          </h2>
+          <span className="settings-status" data-connected={geminiRegistered === true} role="status">
+            {geminiStatusError ? "상태 확인 실패" : geminiRegistered === null
+              ? "연결 확인 중…" : geminiRegistered ? "Gemini 연결됨" : "Gemini 미연결"}
+          </span>
+        </header>
+        <div className="settings-field settings-toggle-row">
+          <div>
+            <label htmlFor="ai-enter-to-send">Enter로 AI 요청 전송</label>
+            <p className="settings-note">켜면 Enter로 보내고 Shift+Enter로 줄바꿈해요.</p>
+          </div>
+          <input id="ai-enter-to-send" type="checkbox" role="switch" className="settings-switch"
+            checked={enterToSend} disabled={memberId == null}
+            onChange={(event) => {
+              if (memberId == null) return;
+              const enabled = event.currentTarget.checked;
+              try {
+                saveEnterToSend(memberId, enabled);
+                setSavedEnterToSend(enabled);
+                setShortcutError("");
+              } catch {
+                setShortcutError("AI 전송 설정을 저장하지 못했어요.");
+              }
+            }} />
+        </div>
+        {shortcutError && <p role="alert">{shortcutError}</p>}
         <div className="gemini-key-guide">
           <a
             className="gemini-key-guide-link"
@@ -364,17 +332,7 @@ export default function Settings() {
           </details>
         </div>
 
-        {geminiStatusError ? (
-          <p role="alert">{geminiStatusError}</p>
-        ) : (
-          <p role="status">
-            {geminiRegistered === null
-              ? "등록 상태 확인 중..."
-              : geminiRegistered
-                ? "등록됨"
-                : "미등록"}
-          </p>
-        )}
+        {geminiStatusError && <p role="alert">{geminiStatusError}</p>}
 
         <form className="settings-key-form" onSubmit={handleSaveGeminiKey}>
           <label htmlFor="gemini-api-key">Gemini API 키 입력</label>
@@ -405,6 +363,62 @@ export default function Settings() {
           )}
           {geminiSaveError && <p role="alert">{geminiSaveError}</p>}
         </form>
+      </section>
+      <section className="settings-section" aria-labelledby="sticky-settings-heading">
+        <h2 id="sticky-settings-heading"><ActionIcon icon="stickyNote" />포스트잇</h2>
+        <div className="settings-field settings-toggle-row">
+          <div>
+            <label htmlFor="sticky-note-enabled">포스트잇 사용</label>
+            <p className="settings-note">
+              {stickyOffline ? "위젯이 꺼져 있어요. 스위치를 켜서 위젯을 열 수 있어요." : "Windows 바탕화면 위젯을 바로 표시하거나 숨겨요."}
+            </p>
+          </div>
+          <input
+            id="sticky-note-enabled" type="checkbox" role="switch" className="settings-switch"
+            checked={stickyNoteEnabled}
+            disabled={stickyBusy}
+            onChange={async (event) => {
+              if (stickyBusy) return;
+              const enabled = event.currentTarget.checked;
+              if (enabled && stickyOffline) {
+                setStickyError("브라우저에서 포스트잇 앱 열기를 허용해 주세요.");
+                localStorage.setItem("ai-notes-sticky-enabled", "true");
+                window.location.href = "ai-notes-widget://open";
+                return;
+              }
+              setStickyBusy(true);
+              setStickyError("");
+
+              try {
+                const response = await fetch(
+                  "http://127.0.0.1:43927/memo/visibility",
+                  {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      "X-AI-Notes": "sticky-note",
+                    },
+                    body: JSON.stringify({ visible: enabled }),
+                  },
+                );
+                if (!response.ok) throw new Error("창 표시 변경 실패");
+                localStorage.setItem(
+                  "ai-notes-sticky-enabled",
+                  String(enabled),
+                );
+                setStickyNoteEnabled(enabled);
+              } catch {
+                setStickyOffline(true);
+                setStickyNoteEnabled(false);
+                setStickyError("포스트잇에 연결하지 못했어요. 다시 체크하면 앱을 열 수 있어요.");
+              } finally {
+                setStickyBusy(false);
+              }
+            }}
+          />
+        </div>
+        {stickyError && <p role="alert">{stickyError}</p>}
+
       </section>
     </main>
   );

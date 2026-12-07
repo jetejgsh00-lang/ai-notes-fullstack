@@ -1,16 +1,10 @@
 .workspace-brand {
+  display: block;
   inline-size: 5.75rem;
   block-size: 2.75rem;
   margin-block-end: 0.8rem;
   position: relative;
   color: light-dark(#22252b, #e9edf5);
-}
-
-.workspace-brand-mark {
-  position: absolute;
-  inset: 0;
-  background-color: currentColor;
-  mask: url("../assets/ai-note-wordmark-rounded.svg") center / 100% auto no-repeat;
 }
 
 .workspace-brand-motion {
@@ -20,42 +14,41 @@
   height: 100%;
   overflow: visible;
   fill: currentColor;
-  opacity: 0;
 }
 
-.workspace-brand-slash {
-  transform-origin: 344px 263px;
+.workspace-brand-moving-mark {
+  transform-origin: 332px 286px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .workspace-brand-mark {
-    animation: workspace-brand-rest 20s linear infinite;
-  }
-
-  .workspace-brand-motion {
-    animation: workspace-brand-play 20s linear infinite;
-  }
-
-  .workspace-brand-slash {
+  .workspace-brand-moving-mark {
     animation: workspace-brand-fall 20s ease-in-out infinite;
   }
 
-  @keyframes workspace-brand-rest {
-    0%, 88%, 100% { opacity: 1; }
-    88.75%, 99.25% { opacity: 0; }
+  .workspace-brand[data-relaxed] .workspace-brand-moving-mark {
+    animation-name: workspace-brand-fall-relaxed;
+    animation-duration: 40s;
   }
 
-  @keyframes workspace-brand-play {
-    0%, 88%, 100% { opacity: 0; }
-    88.75%, 99.25% { opacity: 1; }
+  /* 로그인 후에는 동작 길이를 유지하고 대기 시간만 늘린다. */
+  @keyframes workspace-brand-fall-relaxed {
+    0%, 94%, 100% { transform: none; opacity: 1; }
+    95% { transform: rotate(7deg); }
+    97% { transform: translate(45px, 55px) rotate(62deg); }
+    98% { transform: translate(80px, 55px) rotate(62deg); }
+    98.5%, 98.9% { transform: translate(92px, 55px) rotate(62deg); opacity: 1; }
+    99.35% { transform: translate(92px, 55px) rotate(62deg); opacity: 0; }
+    99.5% { transform: none; opacity: 0; }
   }
 
   @keyframes workspace-brand-fall {
-    0%, 88%, 100% { transform: none; }
-    91%, 92.95% { transform: translate(63px, 37px) rotate(-28deg); }
-    97% { transform: translate(63px, 75px) rotate(62deg); }
-    98.05% { transform: translate(63px, 69px) rotate(58deg); }
-    99.25% { transform: translate(63px, 75px) rotate(62deg); }
+    0%, 88%, 100% { transform: none; opacity: 1; }
+    90% { transform: rotate(7deg); }
+    94% { transform: translate(45px, 55px) rotate(62deg); }
+    96% { transform: translate(80px, 55px) rotate(62deg); }
+    97%, 97.8% { transform: translate(92px, 55px) rotate(62deg); opacity: 1; }
+    98.7% { transform: translate(92px, 55px) rotate(62deg); opacity: 0; }
+    99% { transform: none; opacity: 0; }
   }
 
   .workspace-brand {

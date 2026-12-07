@@ -12,6 +12,7 @@ import { fetchFavoriteNotes, fetchNoteCategories, fetchNotes } from "../api/note
 import "./Layout.css";
 import IconButton, { ActionIcon } from "./IconButton";
 import NotePageIcon from "./note/NotePageIcon";
+import NoteSearchDialog from "./note/NoteSearchDialog";
 import { boardRooms } from "../utils/boardRooms";
 
 function pinnedCategoryKey(userId: number) {
@@ -81,6 +82,11 @@ export default function Layout() {
   const [memberId, setMemberId] = useState<number | null | undefined>(undefined);
   const signedIn = memberId === undefined ? null : memberId !== null;
   const [loggingOut, setLoggingOut] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  function openSearch() {
+    setSearchOpen(true);
+  }
   const [logoutError, setLogoutError] = useState("");
   //표시할자료
   const [sidebarNotes, setSidebarNotes] = useState<Note[]>([]);
@@ -224,13 +230,22 @@ export default function Layout() {
         }}
       >
         <BoardTransitionLink className="workspace-board-logo-link" label="게시글 목록">
-          <AnimatedNoteLogo />
+          <AnimatedNoteLogo variant="pencil" relaxed />
         </BoardTransitionLink>
         <nav
           id="workspace-navigation"
           aria-label="공통 메뉴"
         >
           <ul>
+            {signedIn && (
+              <li>
+                <button type="button" className="workspace-nav-link workspace-logout"
+                  aria-haspopup="dialog" onClick={openSearch}>
+                  <ActionIcon icon="search" />
+                  자료 검색
+                </button>
+              </li>
+            )}
             <li className="sidebar-menu-trigger">
               <NavLink className="workspace-nav-link" to="/mypage" end>
                 <ActionIcon icon="notes" />
@@ -287,14 +302,6 @@ export default function Layout() {
                 </ul>
               </div>
             </li>
-            {signedIn && (
-              <li>
-                <Link className="workspace-nav-link" to="/mypage" state={{ openNoteSearch: true }}>
-                  <ActionIcon icon="search" />
-                  자료 검색
-                </Link>
-              </li>
-            )}
             <li className="sidebar-menu-trigger">
               <NavLink className="workspace-nav-link" to="/posts">
                 <ActionIcon icon="board" />
@@ -305,9 +312,11 @@ export default function Layout() {
                   {boardRooms.map((room) => (
                     <li key={room.id}>
                       <Link
+                        className="workspace-nav-link"
                         to={`/posts?room=${room.id}`}
                         aria-current={boardRoomId === room.id ? "page" : undefined}
                       >
+                        <ActionIcon icon={room.icon} />
                         {room.name}
                       </Link>
                     </li>
@@ -358,9 +367,11 @@ export default function Layout() {
         </nav>
       </aside>
       <div className="workspace-content">
+        {searchOpen && <NoteSearchDialog onClose={() => setSearchOpen(false)} />}
         <Outlet
           context={{
             signedIn,
+            openSearch,
             memberId,
             sidebarNotes,
             setSidebarNotes,

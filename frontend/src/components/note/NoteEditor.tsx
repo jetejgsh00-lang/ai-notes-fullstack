@@ -183,22 +183,24 @@ export default function NoteEditor({
   const slashOptions: {
     type: SlashMenuOption;
     label: string;
+    icon: Parameters<typeof ActionIcon>[0]["icon"];
     level?: NoteHeadingLevel;
   }[] = [
-    { type: "TEXT", label: "텍스트" },
+    { type: "TEXT", label: "텍스트", icon: "textFont" },
     ...noteHeadingLevels.map(({ level, label }) => ({
       type: "HEADING" as const,
+      icon: "heading" as const,
       label,
       level,
     })),
-    { type: "TABLE", label: "표" },
-    { type: "CODE", label: "코드 블록" },
-    { type: "COMPACT_CODE", label: "작은 코드 블록" },
+    { type: "TABLE", label: "표", icon: "table" },
+    { type: "CODE", label: "코드 블록", icon: "codeBlock" },
+    { type: "COMPACT_CODE", label: "작은 코드 블록", icon: "compactCode" },
   ];
   if (onCreateSubpage)
-    slashOptions.push({ type: "SUBPAGE", label: "페이지 생성" });
+    slashOptions.push({ type: "SUBPAGE", label: "페이지 생성", icon: "newNote" });
   if (currentNoteId !== undefined)
-    slashOptions.push({ type: "LINKPAGE", label: "기존 페이지 연결" });
+    slashOptions.push({ type: "LINKPAGE", label: "기존 페이지 연결", icon: "linkPage" });
 
   const [slashMenu, setSlashMenu] = useState<{
     blockId: string;
@@ -1680,7 +1682,7 @@ export default function NoteEditor({
                     aria-label="블록 메뉴"
                   >
                     <strong>블록 추가</strong>
-                    {slashOptions.map(({ type, label, level }, index) => (
+                    {slashOptions.map(({ type, label, icon, level }, index) => (
                       <button
                         key={label}
                         type="button"
@@ -1688,7 +1690,8 @@ export default function NoteEditor({
                         onPointerEnter={() => setSlashOptionIndex(index)}
                         onClick={() => selectOption(type, level)}
                       >
-                        {label}
+                        <ActionIcon icon={icon} />
+                        <span>{label}</span>
                       </button>
                     ))}
                   </div>

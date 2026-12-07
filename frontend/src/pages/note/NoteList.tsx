@@ -1,7 +1,7 @@
 import { isAxiosError } from "axios";
-import { useCallback, useEffect, useRef, useState } from "react"; //useRef 렌더링이 일어나도 같은값을 보관하는훅
-import type { Dispatch, FormEvent, SetStateAction } from "react";
-import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
+import { useEffect, useRef, useState } from "react"; //useRef 렌더링이 일어나도 같은값을 보관하는훅
+import type { Dispatch, FormEvent, PointerEvent, SetStateAction } from "react";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 
 import {
   createNote,
@@ -16,53 +16,39 @@ import {
 } from "../../api/noteApi";
 import type { NoteCategory } from "../../types/NoteCategory";
 import type { Note } from "../../types/Note";
-import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
 import IconButton, { ActionIcon } from "../../components/IconButton";
 import NotePageIcon from "../../components/note/NotePageIcon";
-import { readNoteBlocks } from "../../utils/noteBlocks";
-import {
-  fetchSearchHistory,
-  type SearchHistory,
-  saveSearchHistory,
-  deleteSearchHistory,
-} from "../../api/searchHistoryApi";
 
 const NOTES_PER_PAGE = 10;
 
 export default function NoteList() {
-  const { setSidebarNotes, pinnedCategory, pinCategory } = useOutletContext<{
+  const { setSidebarNotes, pinnedCategory, pinCategory, openSearch } = useOutletContext<{
     setSidebarNotes: Dispatch<SetStateAction<Note[]>>;
     pinnedCategory: NoteCategory | null;
+    openSearch: () => void;
     pinCategory: (category: NoteCategory | null) => void;
   }>();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [notes, setNotes] = useState<Note[] | null>(null);
-  const [keyword, setKeyword] = useState(""); //자료 검색
-  const [settledQuery, setSettledQuery] = useState("");
-  const [recentSearches, setRecentSearches] = useState<SearchHistory[]>([]);
-  const [searchScope, setSearchScope] = useState<"title" | "all">("title");
-  const searchDialog = useRef<HTMLDialogElement>(null);
-  const [previewNoteId, setPreviewNoteId] = useState<number | null>(null);
-  const [showPreview, setShowPreview] = useState(true);
-  const [dateFilter, setDateFilter] = useState<"all" | "today" | "week" | "month" | "custom">("all");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [linkMessage, setLinkMessage] = useState("");
   const [error, setError] = useState(""); //초기값
   const [needsLogin, setNeedsLogin] = useState(false);
   const [selectingForTrash, setSelectingForTrash] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [trashing, setTrashing] = useState(false);
   const [trashError, setTrashError] = useState("");
-  const [searchSort, setSearchSort] = useState<"match" | "updated">("match");
   const [categories, setCategories] = useState<NoteCategory[]>([]);
   const categoryDialog = useRef<HTMLDialogElement>(null);
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [categoryCreateError, setCategoryCreateError] = useState("");
   const [movingNoteId, setMovingNoteId] = useState<number | null>(null);
   const [classifying, setClassifying] = useState(false);
+  const [classifiedSelection, setClassifiedSelection] = useState<number[]>([]);
+  const [draggedNoteIds, setDraggedNoteIds] = useState<number[]>([]);
+  const selectionStart = useRef<{ x: number; y: number } | null>(null);
+  const [selectionBox, setSelectionBox] = useState<DOMRect | null>(null);
+  const [dropCategory, setDropCategory] = useState<number | "uncategorized" | null>(null);
   const [categoryMoveError, setCategoryMoveError] = useState("");
   //카테고리 이름 변경,삭제
   const [managingCategory, setManagingCategory] = useState(false);
@@ -71,6 +57,7 @@ export default function NoteList() {
   >("all"); //초기화먼저시켜줘야함
   const [categoryError, setCategoryError] = useState("");
   const [page, setPage] = useState(1);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<number | "uncategorized">>(() => new Set());
 
   useEffect(() => {
     let active = true;
@@ -135,77 +122,8 @@ export default function NoteList() {
       Math.max(0, pageStart + NOTES_PER_PAGE - groupStart),
     );
     groupStart += group.notes.length;
-    return { ...group, notes };
-  }).filter((group) => group.notes.length > 0);
-  const typedQuery = keyword.trim().toLowerCase();
-  const query = typedQuery ? settledQuery : "";
-
-  // 입력을 잠깐 멈췄을 때 검색 결과를 갱신한다.
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettledQuery(typedQuery), 220);
-    return () => window.clearTimeout(timer);
-  }, [typedQuery]);
-
-  function matchesDate(updatedAt: string) {
-    if (dateFilter === "all") return true;
-    const updated = new Date(updatedAt).getTime();
-    if (!Number.isFinite(updated)) return false;
-
-    if (dateFilter === "custom") {
-      const start = dateFrom ? new Date(dateFrom + "T00:00:00").getTime() : -Infinity;
-      const end = dateTo ? new Date(dateTo + "T23:59:59.999").getTime() : Infinity;
-      return updated >= start && updated <= end;
-    }
-
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() - (dateFilter === "week" ? 6 : dateFilter === "month" ? 29 : 0));
-    return updated >= start.getTime();
-  }
-
-  const searchResult = (notes ?? []).filter((note) => {
-    if (!matchesDate(note.updatedAt)) return false;
-    if (!query || note.title.toLowerCase().includes(query)) return true;
-    if (searchScope === "title") return false;
-
-    return readNoteBlocks(note.content, String(note.id)).some((block) => {
-      switch (block.type) {
-        case "TEXT":
-        case "HEADING":
-        case "CODE":
-          return block.text.toLowerCase().includes(query);
-        case "TABLE":
-          return block.cells.some((row) =>
-            row.some((cell) => cell.toLowerCase().includes(query)),
-          );
-        case "IMAGE":
-        case "PAGE":
-          return false;
-      }
-    });
-  }).sort((a, b) => {
-    if (query && searchSort === "match") {
-      const aMatchesTitle = a.title.toLowerCase().includes(query);
-      const bMatchesTitle = b.title.toLowerCase().includes(query);
-      if (aMatchesTitle !== bMatchesTitle) {
-        return Number(bMatchesTitle) - Number(aMatchesTitle);
-      }
-    }
-    return b.updatedAt.localeCompare(a.updatedAt);
-  });
-
-  const previewNote = searchResult.find((note) => note.id === previewNoteId) ?? searchResult[0];
-
-  async function copyNoteLink(note: Note) {
-    const url = new URL(`/mypage/${note.id}`, window.location.origin);
-    try {
-      await navigator.clipboard.writeText(url.href);
-      setLinkMessage("페이지 링크를 복사했습니다.");
-    } catch {
-      setLinkMessage("페이지 링크를 복사하지 못했습니다.");
-    }
-  }
-
+    return { ...group, notes, total: group.notes.length };
+  }).filter((group) => classifying || group.notes.length > 0);
   async function handleCreateNote() {
     if (creating) return;
 
@@ -275,118 +193,6 @@ export default function NoteList() {
       setTrashing(false);
     }
   }
-  // 사이드바에서 자료 검색을 눌렀는지 확인한다.
-  const { key: locationKey, state: locationState } = useLocation();
-  const openNoteSearch = locationState?.openNoteSearch === true;
-
-  const handleOpenSearch = useCallback(async () => {
-    setLinkMessage("");
-    searchDialog.current?.showModal();
-
-    try {
-      setRecentSearches(await fetchSearchHistory());
-    } catch {
-      setRecentSearches([]);
-    }
-  }, []);
-
-  // 사이드바에서 들어와도 기존 자료 검색창을 그대로 연다.
-  useEffect(() => {
-    if (!openNoteSearch) return;
-    const frame = requestAnimationFrame(() => void handleOpenSearch());
-    return () => cancelAnimationFrame(frame);
-  }, [locationKey, openNoteSearch, handleOpenSearch]);
-
-  async function handleSaveSearch() {
-    const term = keyword.trim();
-    if (!term) return;
-
-    try {
-      await saveSearchHistory(term);
-      setRecentSearches(await fetchSearchHistory());
-    } catch {
-      // 검색 기록 저장에 실패해도 검색 결과를 유지한다.
-    }
-  }
-
-  async function handleDeleteSearch(id: number) {
-    try {
-      await deleteSearchHistory(id);
-      setRecentSearches((previous) =>
-        previous.filter((entry) => entry.id !== id),
-      );
-    } catch {
-      window.alert("검색 기록을 삭제 하지못했습니다.");
-    }
-  }
-
-  function localDateKey(date: Date) {
-    const month = String(date.getDate() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${date.getFullYear()}-${month}-${day}`;
-  }
-
-  const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(yesterday.getDate() - 1);
-
-  const todayKey = localDateKey(today);
-  const yesterdayKey = localDateKey(yesterday);
-
-  const groups: Record<"오늘" | "어제" | "이전", SearchHistory[]> = {
-    오늘: [],
-    어제: [],
-    이전: [],
-  };
-
-  for (const entry of recentSearches) {
-    const date = entry.createdAt.slice(0, 10);
-    const group =
-      date === todayKey ? "오늘" : date === yesterdayKey ? "어제" : "이전";
-    groups[group].push(entry);
-  }
-  //상위 페이지 경로표시
-  const notesById = new Map((notes ?? []).map((note) => [note.id, note]));
-
-  function getParenPath(note: Note): string {
-    const titles: string[] = [];
-    const visited = new Set([note.id]);
-    let parentId = note.parentNoteId;
-
-    while (parentId !== null && !visited.has(parentId)) {
-      const parent = notesById.get(parentId);
-      if (!parent) break;
-
-      visited.add(parentId);
-      titles.unshift(parent.title);
-      parentId = parent.parentNoteId;
-    }
-    return titles.length > 0 ? `내 자료 /${titles.join(" / ")}` : "내 자료";
-  }
-
-  function getSearchSnippet(note: Note, query: string): string | null {
-    if (!query) return null;
-
-    const lines = readNoteBlocks(note.content, String(note.id)).flatMap(
-      (block) => {
-        if (block.type === "TABLE") return block.cells.flat();
-        if (block.type === "PAGE") return [];
-        if (block.type === "IMAGE" || block.type === "DIVIDER") return [];
-        return [block.text];
-      },
-    );
-
-    for (const line of lines) {
-      const index = line.toLowerCase().indexOf(query);
-      if (index === -1) continue;
-
-      const start = Math.max(0, index - 24);
-      const end = Math.min(line.length, index + query.length + 48);
-
-      return `${start > 0 ? "..." : ""}${line.slice(start, end)}${end < line.length ? "..." : ""}`;
-    }
-    return null;
-  }
   //내 자료’ 화면에 카테고리 이름 입력칸과 추가 버튼을 연결
   async function handleCreateCategory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -428,23 +234,73 @@ export default function NoteList() {
     setSelectingForTrash(false);
     setSelectedIds([]);
     setCategoryMoveError("");
+    setClassifiedSelection([]);
     setClassifying(true);
     categoryDialog.current?.close();
   }
 
+  function startCategorySelection(event: PointerEvent<HTMLElement>) {
+    if (!classifying || movingNoteId !== null || event.pointerType !== "mouse" || event.button !== 0 ||
+        !(event.target instanceof Element) ||
+        event.target.closest(".note-category-row, dialog, button, a, input, select, label")) return;
+
+    event.preventDefault();
+    event.currentTarget.focus({ preventScroll: true });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    selectionStart.current = { x: event.clientX, y: event.clientY };
+    setClassifiedSelection([]);
+  }
+
+  function updateCategorySelection(event: PointerEvent<HTMLElement>) {
+    const start = selectionStart.current;
+    if (!start) return;
+    const box = new DOMRect(
+      Math.min(start.x, event.clientX),
+      Math.min(start.y, event.clientY),
+      Math.abs(start.x - event.clientX),
+      Math.abs(start.y - event.clientY),
+    );
+    if (box.width < 4 && box.height < 4) {
+      setSelectionBox(null);
+      setClassifiedSelection([]);
+      return;
+    }
+    setSelectionBox(box);
+    const ids = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-category-note-id]"))
+      .filter((row) => {
+        const bounds = row.getBoundingClientRect();
+        return bounds.right > box.left && bounds.left < box.right &&
+          bounds.bottom > box.top && bounds.top < box.bottom;
+      })
+      .map((row) => Number(row.dataset.categoryNoteId));
+    setClassifiedSelection(ids);
+  }
+
+  function finishCategorySelection() {
+    selectionStart.current = null;
+    setSelectionBox(null);
+  }
+
   async function handleChangeNoteCategory(
-    noteId: number,
+    noteId: number | number[],
     categoryId: number | null,
   ) {
-    if (movingNoteId !== null) return;
+    const ids = Array.isArray(noteId) ? noteId : [noteId];
+    const changes = ids.filter((id) => rootNotes.find((note) => note.id === id)?.categoryId !== categoryId);
+    if (movingNoteId !== null || changes.length === 0) return;
 
-    setMovingNoteId(noteId);
+    setMovingNoteId(changes[0]);
     setCategoryMoveError("");
 
     try {
-      await changeNoteCategory(noteId, categoryId);
+      const results = await Promise.allSettled(changes.map((id) => changeNoteCategory(id, categoryId)));
+      const moved = new Set(changes.filter((_, index) => results[index].status === "fulfilled"));
       const updateCategory = (note: Note) =>
-        note.id === noteId ? { ...note, categoryId } : note;
+        moved.has(note.id) ? { ...note, categoryId } : note;
+      setClassifiedSelection((previous) => previous.filter((id) => !moved.has(id)));
+      if (moved.size !== changes.length) {
+        setCategoryMoveError(`자료 ${changes.length - moved.size}개의 카테고리를 변경하지 못했습니다.`);
+      }
       setNotes(
         (previous) => previous?.map(updateCategory) ?? null,
       );
@@ -522,7 +378,15 @@ export default function NoteList() {
   }
 
   return (
-    <main>
+    <main className="note-list-page" data-classifying={classifying || undefined}
+      tabIndex={classifying ? -1 : undefined}
+      onPointerDown={startCategorySelection} onPointerMove={updateCategorySelection}
+      onPointerUp={finishCategorySelection} onLostPointerCapture={finishCategorySelection}
+      onKeyDown={(event) => {
+        if (!classifying || event.key !== "Escape") return;
+        setClassifiedSelection([]);
+        finishCategorySelection();
+      }}>
       <h1 className="feature-page-title"><ActionIcon icon="notes" />내 자료</h1>
       <div className="note-list-actions">
         <IconButton
@@ -531,7 +395,7 @@ export default function NoteList() {
           onClick={handleCreateNote}
           disabled={creating || trashing}
         />
-        <IconButton icon="search" label="자료 검색" aria-haspopup="dialog" onClick={handleOpenSearch} />
+        <IconButton icon="search" label="자료 검색" aria-haspopup="dialog" onClick={openSearch} />
         {!needsLogin && (
           <IconButton
             icon="folderAdd"
@@ -553,7 +417,11 @@ export default function NoteList() {
           <button
             type="button"
             disabled={movingNoteId !== null}
-            onClick={() => setClassifying(false)}
+            onClick={() => {
+              setClassifying(false);
+              setClassifiedSelection([]);
+              finishCategorySelection();
+            }}
           >
             분류 닫기
           </button>
@@ -595,6 +463,7 @@ export default function NoteList() {
         카테고리 보기
         <select
           value={selectedCategory}
+          disabled={classifying}
           onChange={(event) => {
             const value = event.currentTarget.value;
             setSelectedCategory(
@@ -684,175 +553,6 @@ export default function NoteList() {
         )}
       </dialog>
 
-      <dialog ref={searchDialog} className="note-search-dialog" aria-label="자료 검색" closedby="any">
-        <label htmlFor="note-search" className="note-search-label">자료 제목 검색</label>
-        <input
-          id="note-search"
-          type="search"
-          value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-          placeholder="자료 제목을 입력하세요"
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-
-            event.preventDefault();
-            if (!event.repeat) void handleSaveSearch();
-          }}
-        />
-        <div className="note-search-filters">
-          <label htmlFor="search-scope">검색 기준</label>
-          <select
-            id="search-scope"
-            value={searchScope}
-            onChange={(event) =>
-              setSearchScope(
-                event.currentTarget.value === "all" ? "all" : "title",
-              )
-            }
-          >
-            <option value="title">제목</option>
-            <option value="all">제목 + 본문</option>
-          </select>
-          <label htmlFor="search-sort">결과 정렬</label>
-          <select
-            id="search-sort"
-            value={searchSort}
-            onChange={(event) =>
-              setSearchSort(
-                event.currentTarget.value === "updated" ? "updated" : "match",
-              )
-            }
-          >
-            <option value="match">제목 일치 우선</option>
-            <option value="updated">최근 수정순</option>
-          </select>
-        </div>
-
-        <div className="note-search-filters">
-          <label>
-            수정 날짜{" "}
-            <select value={dateFilter} onChange={(event) =>
-              setDateFilter(event.currentTarget.value as typeof dateFilter)
-            }>
-              <option value="all">전체</option>
-              <option value="today">오늘</option>
-              <option value="week">지난 7일</option>
-              <option value="month">지난 30일</option>
-              <option value="custom">기간 선택</option>
-            </select>
-          </label>
-          {dateFilter === "custom" && (
-            <>
-              <label>시작일 <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.currentTarget.value)} /></label>
-              <label>종료일 <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.currentTarget.value)} /></label>
-            </>
-          )}
-          <button type="button" aria-pressed={showPreview} onClick={() => setShowPreview((show) => !show)}>
-            {showPreview ? "미리보기 접기" : "미리보기 펼치기"}
-          </button>
-        </div>
-
-        {(!typedQuery || query) && (
-          <div key={query} className="note-search-results" data-recent={!typedQuery}>
-            <div className="note-search-columns" data-preview={Boolean(showPreview && previewNote && searchResult.length)}>
-              <div className="note-search-list-pane">
-                {!typedQuery && recentSearches.length > 0 && (
-                  <section aria-label="최근 검색어">
-                    <h2>최근 검색어</h2>
-                    <ul>
-                      {Object.entries(groups).map(([label, entries]) => {
-                        if (entries.length === 0) return null;
-
-                        return (
-                          <li key={label}>
-                            <h3>{label}</h3>
-                            <ul>
-                              {entries.map((entry) => (
-                                <li key={entry.id}>
-                                  <button
-                                    type="button"
-                                    onClick={() => setKeyword(entry.keyword)}
-                                  >
-                                    {entry.keyword}
-                                  </button>
-                                  {" · "}
-                                  <time dateTime={entry.createdAt}>
-                                    {entry.createdAt.slice(0, 10)}
-                                  </time>
-                                  <button
-                                    type="button"
-                                    aria-label={`${entry.keyword} 검색 기록 삭제`}
-                                    onClick={() => void handleDeleteSearch(entry.id)}
-                                  >
-                                    삭제
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                )}
-                {!typedQuery && <h2>최근 수정 자료</h2>}
-                {searchResult.length > 0 ? (
-                  <ul aria-label="검색 결과">
-                    {searchResult.map((note) => (
-                      <li
-                        key={note.id}
-                        onMouseEnter={() => setPreviewNoteId(note.id)}
-                      >
-                        <Link
-                          to={`/mypage/${note.id}`}
-                          className="note-search-result-title note-title-ellipsis"
-                          title={note.title}
-                          onFocus={() => setPreviewNoteId(note.id)}
-                        >
-                          {note.title}
-                        </Link>
-                        <small className="note-title-ellipsis" title={getParenPath(note)}>
-                          {getParenPath(note)}
-                        </small>
-                        {searchScope === "all" && (
-                          <small style={{ display: "block" }}>
-                            {getSearchSnippet(note, query)}
-                          </small>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>검색 결과가 없습니다.</p>
-                )}
-              </div>
-              {showPreview && previewNote && searchResult.length > 0 && (
-                <section aria-label="자료 미리보기" tabIndex={0}>
-                  <div className="note-search-preview-actions">
-                    <button type="button" onClick={() => void copyNoteLink(previewNote)}>링크 복사</button>
-                    <Link to={`/mypage/${previewNote.id}`}>페이지 열기</Link>
-                  </div>
-                  <h2 className="note-search-preview-title note-title-ellipsis" title={previewNote.title}>
-                    {previewNote.title}
-                  </h2>
-                  <small className="note-title-ellipsis" title={getParenPath(previewNote)}>
-                    {getParenPath(previewNote)}
-                  </small>
-                  <ReadOnlyNoteBody
-                    content={previewNote.content}
-                    noteId={previewNote.id}
-                    fitPreview
-                    getPageHref={(id) => `/mypage/${id}`}
-                  />
-                </section>
-              )}
-            </div>
-          </div>
-        )}
-
-        {linkMessage && <p role="status">{linkMessage}</p>}
-      </dialog>
-
       {createError && <p role="alert">{createError}</p>}
       {trashError && <p role="alert">{trashError}</p>}
       {categoryMoveError && <p role="alert">{categoryMoveError}</p>}
@@ -875,61 +575,129 @@ export default function NoteList() {
         <p>{selectedCategory === "all" ? "저장된 자료가 없습니다." : "이 카테고리에 분류된 자료가 없습니다."}</p>
       ) : (
         <div className="note-category-groups">
-          {pageGroups.map((group) => (
-            <section className="note-category-group" key={group.id} aria-labelledby={`note-group-${group.id}`}>
-              <h2 id={`note-group-${group.id}`}>{group.name}</h2>
-              <ul>
-                {group.notes.map((note) => (
-                  <li key={note.id}>
-                    {selectingForTrash && (
-                      <input
-                        type="checkbox"
-                        aria-label={`${note.title} 선택`}
-                        checked={selectedIds.includes(note.id)}
-                        disabled={trashing}
-                        onChange={(event) => {
-                          const checked = event.currentTarget.checked;
-                          setSelectedIds((previous) =>
-                            checked
-                              ? [...previous, note.id]
-                              : previous.filter((id) => id !== note.id),
-                          );
-                        }}
-                      />
-                    )}
-                    <Link className="note-list-title" to={`/mypage/${note.id}`}>
-                      <NotePageIcon noteId={note.id} userId={note.userId} />
-                      <span className="note-title-ellipsis" title={note.title}>{note.title}</span>
-                    </Link>
-                    <time className="note-list-updated" dateTime={note.updatedAt}>
-                      수정일 {note.updatedAt.slice(0, 10)}
-                    </time>
-                    {classifying && (
-                      <select
-                        aria-label={`${note.title} 카테고리 변경`}
-                        value={note.categoryId ?? ""}
-                        disabled={movingNoteId !== null}
-                        onChange={(event) => {
-                          const value = event.currentTarget.value;
-                          void handleChangeNoteCategory(
-                            note.id,
-                            value === "" ? null : Number(value),
-                          );
-                        }}
-                      >
-                        <option value="">미분류</option>
-                        {categories.map((category) => (
-                          <option key={category.id} value={category.id}>
-                            {category.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+          {classifying && <p className="note-category-drag-hint">
+            빈 공간에서 드래그해 자료 여러 개를 선택하고, 선택한 자료를 다른 카테고리에 끌어 놓으세요.
+          </p>}
+          {classifiedSelection.length > 0 && <p role="status">{classifiedSelection.length}개 자료 선택됨</p>}
+          {selectionBox && <div className="note-category-selection-box" aria-hidden="true"
+            style={{ left: selectionBox.left, top: selectionBox.top, width: selectionBox.width, height: selectionBox.height }} />}
+          {pageGroups.map((group) => {
+            const managing = classifying || selectingForTrash;
+            const expanded = managing || !collapsedGroups.has(group.id);
+            const categoryId = group.id === "uncategorized" ? null : group.id;
+            const currentIds = new Set((notesByCategory.get(group.id) ?? []).map((note) => note.id));
+            const canDrop = classifying && movingNoteId === null &&
+              draggedNoteIds.some((id) => !currentIds.has(id));
+            return (
+              <section className="note-category-group" key={group.id}
+                aria-labelledby={`note-group-${group.id}`}
+                data-drop-target={canDrop && dropCategory === group.id || undefined}
+                onDragOver={(event) => {
+                  if (!canDrop || !event.dataTransfer.types.includes("application/x-ai-notes-category")) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  setDropCategory(group.id);
+                }}
+                onDragLeave={(event) => {
+                  if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+                  setDropCategory((current) => current === group.id ? null : current);
+                }}
+                onDrop={(event) => {
+                  if (!canDrop ||
+                    event.dataTransfer.getData("application/x-ai-notes-category") !== draggedNoteIds.join(",")) return;
+                  event.preventDefault();
+                  setDraggedNoteIds([]);
+                  setDropCategory(null);
+                  void handleChangeNoteCategory(draggedNoteIds, categoryId);
+                }}>
+                <h2 id={`note-group-${group.id}`}>
+                  <button type="button" className="note-category-toggle"
+                    aria-expanded={expanded} aria-controls={`note-group-list-${group.id}`} disabled={managing}
+                    onClick={() => setCollapsedGroups((previous) => {
+                      const next = new Set(previous);
+                      if (next.has(group.id)) next.delete(group.id);
+                      else next.add(group.id);
+                      return next;
+                    })}>
+                    <span className="note-category-chevron" aria-hidden="true" />
+                    <span className="note-category-name">{group.name}</span>
+                    <span className="note-category-count">{group.total}개</span>
+                  </button>
+                </h2>
+                {classifying && group.total === 0 && <p className="note-category-drop-hint">여기에 자료를 놓으세요.</p>}
+                <ul id={`note-group-list-${group.id}`} hidden={!expanded}>
+                  {group.notes.map((note) => (
+                    <li className="note-category-row" key={note.id}
+                      draggable={classifying && movingNoteId === null}
+                      data-category-note-id={note.id}
+                      data-selected={classifying && classifiedSelection.includes(note.id) || undefined}
+                      data-dragging={draggedNoteIds.includes(note.id) || undefined}
+                      onDragStart={(event) => {
+                        if (!classifying || movingNoteId !== null) {
+                          event.preventDefault();
+                          return;
+                        }
+                        const ids = classifiedSelection.includes(note.id) ? classifiedSelection : [note.id];
+                        event.dataTransfer.setData("application/x-ai-notes-category", ids.join(","));
+                        event.dataTransfer.effectAllowed = "move";
+                        setClassifiedSelection(ids);
+                        setDraggedNoteIds(ids);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedNoteIds([]);
+                        setDropCategory(null);
+                      }}>
+                      {classifying && <span className="note-category-drag-grip" aria-hidden="true">⠿</span>}
+                      {selectingForTrash && (
+                        <input
+                          type="checkbox"
+                          aria-label={`${note.title} 선택`}
+                          checked={selectedIds.includes(note.id)}
+                          disabled={trashing}
+                          onChange={(event) => {
+                            const checked = event.currentTarget.checked;
+                            setSelectedIds((previous) =>
+                              checked
+                                ? [...previous, note.id]
+                                : previous.filter((id) => id !== note.id),
+                            );
+                          }}
+                        />
+                      )}
+                      <Link className="note-list-title" to={`/mypage/${note.id}`} draggable={classifying ? false : undefined}>
+                        <NotePageIcon noteId={note.id} userId={note.userId} />
+                        <span className="note-title-ellipsis" title={note.title}>{note.title}</span>
+                      </Link>
+                      <time className="note-list-updated" dateTime={note.updatedAt}>
+                        수정일 {note.updatedAt.slice(0, 10)}
+                      </time>
+                      {classifying && (
+                        <select
+                          aria-label={`${note.title} 카테고리 변경`}
+                          value={note.categoryId ?? ""}
+                          disabled={movingNoteId !== null}
+                          onChange={(event) => {
+                            const value = event.currentTarget.value;
+                            void handleChangeNoteCategory(
+                              note.id,
+                              value === "" ? null : Number(value),
+                            );
+                          }}
+                        >
+                          <option value="">미분류</option>
+                          {categories.map((category) => (
+                            <option key={category.id} value={category.id}>
+                              {category.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
         </div>
       )}
       {!needsLogin && !error && pageCount > 1 && (
@@ -941,7 +709,10 @@ export default function NoteList() {
                 type="button"
                 aria-current={pageNumber === currentPage ? "page" : undefined}
                 aria-label={`${pageNumber}페이지`}
-                onClick={() => setPage(pageNumber)}
+                onClick={() => {
+                  setClassifiedSelection([]);
+                  setPage(pageNumber);
+                }}
               >
                 {pageNumber}
               </button>
