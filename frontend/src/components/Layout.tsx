@@ -78,7 +78,8 @@ export default function Layout() {
   const { pathname, search } = useLocation();
   const boardRoomId = pathname === "/posts" ? new URLSearchParams(search).get("room") : null;
   const [menuOpen, setMenuOpen] = useState(() => window.matchMedia("(min-width: 641px)").matches);
-  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [memberId, setMemberId] = useState<number | null | undefined>(undefined);
+  const signedIn = memberId === undefined ? null : memberId !== null;
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   //표시할자료
@@ -90,11 +91,11 @@ export default function Layout() {
   useEffect(() => {
     const controller = new AbortController();
     getCurrentMember(controller.signal)
-      .then(() => {
-        if (!controller.signal.aborted) setSignedIn(true);
+      .then((member) => {
+        if (!controller.signal.aborted) setMemberId(member.id);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setSignedIn(false);
+        if (!controller.signal.aborted) setMemberId(null);
       });
     return () => controller.abort();
   }, []);
@@ -360,6 +361,7 @@ export default function Layout() {
         <Outlet
           context={{
             signedIn,
+            memberId,
             sidebarNotes,
             setSidebarNotes,
             favoriteNotes,

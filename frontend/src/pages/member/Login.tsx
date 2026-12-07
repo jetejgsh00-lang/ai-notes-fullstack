@@ -8,13 +8,33 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { getCurrentMember, login, logout } from "../../api/memberApi";
 import type { Member } from "../../api/memberApi";
 import { ActionIcon } from "../../components/IconButton";
+import { fetchNote } from "../../api/noteApi";
+import { readRecentNote, readStartScreen } from "../../utils/startScreen";
 import "../../App.css";
+
+async function resolveStartPath(memberId: number) {
+  const screen = readStartScreen(memberId);
+  if (screen === "welcome") return null;
+  if (screen === "notes") return "/mypage";
+
+  const noteId = readRecentNote(memberId);
+  if (noteId) {
+    try {
+      await fetchNote(noteId, AbortSignal.timeout(3000));
+      return `/mypage/${noteId}`;
+    } catch {
+      // 최근 노트를 열 수 없으면 내 자료로 이동한다.
+    }
+  }
+  return "/mypage";
+}
 
 function Login() {
   const { state } = useLocation();
   const navigate = useNavigate();
   const [member, setMember] = useState<Member | null>(null);
   const [signedInMember, setSignedInMember] = useState<Member | null>(null);
+  const [startPath, setStartPath] = useState<string | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -54,7 +74,9 @@ function Login() {
         String(values.get("password")),
       );
       formElement.reset();
-      setSignedInMember(await getCurrentMember());
+      const signedIn = await getCurrentMember();
+      setStartPath(await resolveStartPath(signedIn.id));
+      setSignedInMember(signedIn);
     } catch (cause) {
       setError(
         isAxiosError(cause) && cause.response?.status === 401
@@ -89,6 +111,7 @@ function Login() {
         onComplete={signedInMember ? () => {
           setMember(signedInMember);
           setSignedInMember(null);
+          if (startPath) navigate(startPath, { replace: true });
         } : undefined}
       />
   ) : null;
@@ -136,6 +159,11 @@ function Login() {
                   <span className="login-feature-icon"><ActionIcon icon="publish" /></span>
                   <h2>PDF 내보내기</h2>
                   <p>자료 화면에서 ‘PDF 내보내기’를 눌러 노트를 PDF 파일로 저장해요.</p>
+                </li>
+                <li>
+                  <span className="login-feature-icon"><ActionIcon icon="stickyNote" /></span>
+                  <h2>포스트잇 위젯</h2>
+                  <p>환경설정에서 ‘포스트잇 사용’을 켜면, 자료에서 선택한 글을 Windows 바탕화면 포스트잇으로 보낼 수 있어요.</p>
                 </li>
               </ul>
             </div>

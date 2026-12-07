@@ -2,6 +2,17 @@
 
 React·TypeScript 프런트엔드와 Spring Boot·MyBatis·MySQL 백엔드로 구성한 개인 학습 노트 프로젝트입니다. 노트 편집과 자동 저장, 하위 페이지, 카테고리 분류, 자료 검색, 휴지통, 공용 게시판을 제공합니다. 분할 보기에서는 두 자료를 따로 스크롤하며 블록을 옮길 수 있습니다.
 
+## 로컬 실행
+
+이 저장소의 `backend`, `frontend`, `widget`을 각각 실행합니다. 백엔드는 Java 21과 MySQL 8이 필요합니다. 프런트엔드와 위젯은 Node.js와 npm을 사용합니다.
+
+1. MySQL에 빈 DB를 만드는 경우 `ai_notes_db`를 선택한 뒤 `backend/db/schema.sql`을 한 번 실행합니다. 기존 DB에는 전체 스키마를 다시 실행하지 않습니다.
+2. `backend/ai-notes-local.properties.example`을 `backend/ai-notes-local.properties`로 복사하고 MySQL 접속 정보를 입력합니다. 실제 값이 들어가는 파일은 Git에서 제외됩니다.
+3. 백엔드 폴더를 작업 디렉터리로 설정하고 `.\gradlew.bat bootRun`을 실행합니다. Eclipse로 실행할 때도 Working directory를 `backend`로 설정합니다. 백엔드는 기본 포트 8080을 사용합니다.
+4. `frontend`에서 `npm ci`로 의존성을 설치한 뒤 `npm run dev`로 실행합니다. 브라우저에서 [AI Notes](http://localhost:5173/)를 엽니다.
+
+Gemini API 키 저장에는 서버 암호화 키가 필요합니다. `AI_NOTES_KEY_ENCRYPTION_KEY`를 환경 변수나 로컬 설정 파일에 지정합니다. 값은 Base64로 인코딩한 32바이트 키입니다. 이미 저장된 Gemini 키가 있는 DB는 기존 암호화 키를 계속 사용합니다.
+
 ## Windows 포스트잇 위젯
 
 Node.js와 npm이 필요합니다. 저장소 루트에서 터미널 두 개를 열어 각각 실행합니다.

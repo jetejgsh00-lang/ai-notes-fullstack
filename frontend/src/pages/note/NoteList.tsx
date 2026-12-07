@@ -865,7 +865,6 @@ export default function NoteList() {
           <p>저장한 자료를 보려면 로그인해 주세요.</p>
           <div className="access-actions">
             <Link className="access-action access-primary" to="/login"><ActionIcon icon="signIn" />로그인</Link>
-            <Link className="access-action" to="/posts"><ActionIcon icon="board" />공용 게시판</Link>
           </div>
         </section>
       ) : error ? (
@@ -950,7 +949,6 @@ export default function NoteList() {
           )}
         </nav>
       )}
-      {!needsLogin && <Link to="/posts">공용 게시판</Link>}
     </main>
   );
 }

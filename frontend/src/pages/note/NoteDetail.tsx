@@ -3,6 +3,7 @@ import {
   sliceTextBlock,
   splitSelectedNoteBlocks,
 } from "../../utils/noteTextFormats";
+import { rememberRecentNote } from "../../utils/startScreen";
 import AiNotePanel from "../../components/note/AiNotePanel";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody"; //pdf용
 
@@ -177,6 +178,7 @@ export default function NoteDetail() {
       key={noteId}
       noteId={noteId}
       scrollLabel={splitNoteId ? "기본 자료" : undefined}
+      rememberVisit
       summaryHost={summaryHost}
       onOpenSummary={setSummaryNoteId}
       onCloseSummary={() =>
@@ -293,6 +295,7 @@ export default function NoteDetail() {
 }
 
 function NoteDetailPane({
+  rememberVisit = false,
   summaryHost,
   onOpenSummary,
   onCloseSummary,
@@ -305,6 +308,7 @@ function NoteDetailPane({
   onPendingChange,
   onOpenAncestor,
 }: {
+  rememberVisit?: boolean;
   summaryHost?: HTMLDivElement | null;
   onOpenSummary?: (noteId: string) => void;
   onCloseSummary?: () => void;
@@ -327,7 +331,9 @@ function NoteDetailPane({
 
     fetchNote(noteId, controller.signal)
       .then((note) => {
-        if (!controller.signal.aborted) setResult({ noteId, note });
+        if (controller.signal.aborted) return;
+        setResult({ noteId, note });
+        if (rememberVisit) rememberRecentNote(note.userId, note.id);
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
@@ -338,7 +344,7 @@ function NoteDetailPane({
       });
 
     return () => controller.abort();
-  }, [noteId]);
+  }, [noteId, rememberVisit]);
 
   useEffect(() => {
     let active = true;
@@ -1570,6 +1576,7 @@ function NoteEditor({
       {/* ai 노트 페널 */}
       {onOpenSummary && onCloseSummary && (
         <AiNotePanel
+          memberId={note.userId}
           noteId={noteId}
           summaryHost={summaryHost}
           selectedText={selectedText}

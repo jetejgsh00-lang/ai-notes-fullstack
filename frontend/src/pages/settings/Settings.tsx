@@ -8,8 +8,16 @@ import {
   deleteGeminiKey,
 } from "../../api/aiKeyApi"; //ai키설정
 import type { FormEvent } from "react";
+import { useOutletContext } from "react-router-dom";
+import { readEnterToSend, saveEnterToSend } from "../../utils/aiPreferences";
+import { parseStartScreen, readStartScreen, saveStartScreen, type StartScreen } from "../../utils/startScreen";
 
 export default function Settings() {
+  const { memberId } = useOutletContext<{ memberId?: number | null }>();
+  const [draftEnterToSend, setDraftEnterToSend] = useState<boolean | null>(null);
+  const enterToSend = draftEnterToSend ?? (memberId != null && readEnterToSend(memberId));
+  const [draftStartScreen, setDraftStartScreen] = useState<StartScreen | null>(null);
+  const startScreen = draftStartScreen ?? (memberId == null ? "welcome" : readStartScreen(memberId));
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [theme, setTheme] = useState<UserSettings["theme"]>("light");
   const [splitSide, setSplitSide] = useState<"left" | "right">(() =>
@@ -120,6 +128,10 @@ export default function Settings() {
       // 이미지 크기는 현재 브라우저에 저장한다.
       //분할 화면 위치를 현재 브라우저에 저장한다
       localStorage.setItem("ai-notes-split-side", splitSide);
+      if (memberId != null) {
+        if (draftStartScreen !== null) saveStartScreen(memberId, draftStartScreen);
+        if (draftEnterToSend !== null) saveEnterToSend(memberId, draftEnterToSend);
+      }
       document.documentElement.dataset.theme = theme;
       setMessage("설정을 저장했습니다.");
     } catch {
@@ -229,6 +241,29 @@ export default function Settings() {
                 <option value="left">두 번째 자료를 왼쪽에 열기</option>
                 <option value="right">두 번째 자료를 오른쪽에 열기</option>
               </select>
+            </div>
+            <div className="settings-field">
+              <label htmlFor="start-screen">로그인 후 시작 화면</label>
+              <select id="start-screen" value={startScreen} disabled={saving || memberId == null}
+                onChange={(event) => {
+                  setDraftStartScreen(parseStartScreen(event.currentTarget.value));
+                  setMessage("");
+                }}>
+                <option value="welcome">환영 화면</option>
+                <option value="notes">내 자료</option>
+                <option value="recent">최근에 열었던 노트</option>
+              </select>
+            </div>
+            <div className="settings-field">
+              <label>
+                <input type="checkbox" checked={enterToSend} disabled={saving || memberId == null}
+                  onChange={(event) => {
+                    setDraftEnterToSend(event.currentTarget.checked);
+                    setMessage("");
+                  }} />
+                Enter로 AI 요청 전송
+              </label>
+              {enterToSend && <span>Shift+Enter로 줄바꿈할 수 있어요.</span>}
             </div>
             {/* 포스트잇 */}
             <label>

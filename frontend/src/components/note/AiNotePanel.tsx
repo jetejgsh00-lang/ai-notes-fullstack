@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { summarizeNote } from "../../api/noteApi";
 import { fetchGeminiKeyStatus } from "../../api/aiKeyApi";
+import { readEnterToSend } from "../../utils/aiPreferences";
 import { summaryBlocks } from "../../utils/noteBlocks";
 
 // 페이지를 넣는 요청은 일반 요약 대신 편집 흐름으로 보낸다.
@@ -56,8 +57,27 @@ function isQuizQuestion(value: unknown): value is QuizQuestion {
   );
 }
 
+type PromptHistoryEntry = { text: string; mode: "question" | "edit"; date: string };
+
+function readPromptHistory(key: string): PromptHistoryEntry[] {
+  try {
+    const entries: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    if (!Array.isArray(entries)) return [];
+    return entries.filter((entry): entry is PromptHistoryEntry =>
+      entry != null &&
+      typeof entry.text === "string" &&
+      (entry.mode === "question" || entry.mode === "edit") &&
+      typeof entry.date === "string" &&
+      !Number.isNaN(Date.parse(entry.date)),
+    ).slice(0, 10);
+  } catch {
+    return [];
+  }
+}
+
 export default function AiNotePanel({
   noteId,
+  memberId,
   summaryHost,
   selectedText,
   editTarget,
@@ -73,6 +93,7 @@ export default function AiNotePanel({
   onReplaceBody,
 }: {
   noteId: string;
+  memberId: number;
   summaryHost?: HTMLDivElement | null;
   selectedText: string;
   editTarget: AiNoteEditTarget;
@@ -107,6 +128,23 @@ export default function AiNotePanel({
   const [mode, setMode] = useState<AiNoteMode>("question");
   const [drafts, setDrafts] = useState<Record<"question" | "edit", string>>({ question: "", edit: "" });
   const prompt = mode === "quiz" ? "" : drafts[mode];
+  const historyKey = `ai-notes-prompts-${memberId}-${noteId}`;
+  const [recentRequests, setRecentRequests] = useState(() => readPromptHistory(historyKey));
+
+  function rememberPrompt(text: string, requestMode: PromptHistoryEntry["mode"]) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const next = [
+      { text: trimmed, mode: requestMode, date: new Date().toISOString() },
+      ...recentRequests.filter((entry) => entry.text !== trimmed || entry.mode !== requestMode),
+    ].slice(0, 10);
+    setRecentRequests(next);
+    try {
+      localStorage.setItem(historyKey, JSON.stringify(next));
+    } catch {
+      // 저장 공간을 사용할 수 없어도 현재 패널에서는 최근 요청을 보여준다.
+    }
+  }
 
   function setPrompt(value: string) {
     if (mode === "quiz") return;
@@ -201,6 +239,7 @@ export default function AiNotePanel({
     setSummarizing(true);
     setError("");
 
+    rememberPrompt(prompt, "question");
     try {
       const nextSummary = await summarizeNote(
         noteId,
@@ -715,7 +754,10 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
             className="ai-note-prompt"
             onSubmit={(event) => {
               event.preventDefault();
-              if (mode === "edit") void handleEditProposal();
+              if (mode === "edit") {
+                if (!blocked && !activeRequest.current && !creatingPage) rememberPrompt(prompt, "edit");
+                void handleEditProposal();
+              }
               else if (mode === "quiz") void handleCreateQuiz();
               else void handleSummarize();
             }}
@@ -728,11 +770,44 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
             )}
             {mode !== "quiz" && (
               <>
+                <details className="ai-prompt-history">
+                  <summary>최근 요청</summary>
+                  {recentRequests.length === 0 ? (
+                    <p>이 노트에 아직 요청 기록이 없어요.</p>
+                  ) : (
+                    <ul>
+                      {recentRequests.map((entry) => (
+                        <li key={`${entry.mode}:${entry.text}`}>
+                          <button type="button" disabled={summarizing} onClick={(event) => {
+                            changeMode(entry.mode);
+                            setDrafts((previous) => ({ ...previous, [entry.mode]: entry.text }));
+                            const details = event.currentTarget.closest("details");
+                            if (details) details.open = false;
+                            event.currentTarget.form?.querySelector("textarea")?.focus();
+                          }}>
+                            <span>{entry.text}</span>
+                            <time dateTime={entry.date}>{new Date(entry.date).toLocaleDateString("ko-KR")}</time>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </details>
                 <label htmlFor="ai-note-prompt">{mode === "edit" ? "노트에 반영할 변경" : "질문 또는 요약 요청"}</label>
                 <textarea
                   id="ai-note-prompt"
                   value={prompt}
                   onChange={(event) => setPrompt(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.shiftKey || event.altKey ||
+                      event.ctrlKey || event.metaKey || event.nativeEvent.isComposing ||
+                      !readEnterToSend(memberId)) return;
+
+                    event.preventDefault();
+                    if (!event.repeat && prompt.trim() && !blocked && !activeRequest.current && !creatingPage) {
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }}
                   placeholder={mode === "edit" ? "예: 선택한 문장 아래에 비교 표를 추가해 줘." : "예: 핵심 개념 세 가지를 설명해 줘."}
                   rows={3}
                   maxLength={1000}

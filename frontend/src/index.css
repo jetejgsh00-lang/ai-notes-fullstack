@@ -3105,3 +3105,48 @@ textarea.note-code-body {
   font-size: 0.8rem;
   overflow-wrap: anywhere;
 }
+
+.ai-prompt-history {
+  justify-self: stretch;
+}
+
+.ai-prompt-history summary {
+  width: fit-content;
+  margin-inline-start: auto;
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+
+.ai-prompt-history ul {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 12rem;
+  overflow: auto;
+  padding: 0.35rem;
+  margin: 0.35rem 0 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--dropdown-radius);
+}
+
+.ai-prompt-history li button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  gap: 0.5rem;
+  text-align: start;
+}
+
+.ai-prompt-history li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-prompt-history time {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+}
