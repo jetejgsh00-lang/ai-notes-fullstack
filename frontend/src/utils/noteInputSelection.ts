@@ -1,8 +1,13 @@
+export type NoteSelectionRange = {
+  start: { blockId: string; offset: number };
+  end: { blockId: string; offset: number };
+};
 // 서식이 들어간 편집기의 선택 범위를 본문 문자열 기준으로 계산한다.
 export function readNoteInput(element: HTMLDivElement) {
   const text = element.textContent ?? "";
   const selection = window.getSelection();
-  if (!selection?.rangeCount) return { text, start: text.length, end: text.length };
+  if (!selection?.rangeCount)
+    return { text, start: text.length, end: text.length };
 
   const range = selection.getRangeAt(0);
   if (!element.contains(range.commonAncestorContainer)) {
@@ -15,7 +20,11 @@ export function readNoteInput(element: HTMLDivElement) {
   return { text, start, end: start + range.toString().length };
 }
 
-export function selectNoteInput(element: HTMLDivElement, start: number, end = start) {
+export function getNoteInputRange(
+  element: HTMLElement,
+  start: number,
+  end = start,
+) {
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   range.selectNodeContents(element);
@@ -36,9 +45,13 @@ export function selectNoteInput(element: HTMLDivElement, start: number, end = st
     offset += length;
   }
 
+  return range;
+}
+
+export function selectNoteInput(element: HTMLDivElement, start: number, end = start) {
   const selection = window.getSelection();
   selection?.removeAllRanges();
-  selection?.addRange(range);
+  selection?.addRange(getNoteInputRange(element, start, end));
 }
 
 export function insertNoteInputText(element: HTMLDivElement, value: string) {
@@ -53,4 +66,34 @@ export function insertNoteInputText(element: HTMLDivElement, value: string) {
   range.collapse(true);
   selection.removeAllRanges();
   selection.addRange(range);
+}
+
+//드래그의 시작과 끝을 블록 ID와 글자 위치로 읽음
+export function readNoteSelectionRange( //실제로 잡은 선택 범위
+  editor: HTMLElement,
+  explicitRange?: Range,
+): NoteSelectionRange | null {
+  const selection = window.getSelection();
+  const range = explicitRange ?? (selection?.rangeCount ? selection.getRangeAt(0) : null);
+  if (!range || range.collapsed) return null;
+
+  function readPoint(node: Node, offset: number) {
+    const element = node instanceof Element ? node : node.parentElement;
+    const input = element?.closest(".note-rich-input");
+    const blockId =
+      input?.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
+
+    if (!input || !blockId || !editor.contains(input)) return null;
+
+    const prefix = document.createRange(); //블록의 맨 앞부터 마우스로 선택을 시작한 위치(text 선택)
+    prefix.selectNodeContents(input);
+    prefix.setEnd(node, offset);
+
+    return { blockId, offset: prefix.toString().length };
+  }
+
+  const start = readPoint(range.startContainer, range.startOffset);
+  const end = readPoint(range.endContainer, range.endOffset);
+
+  return start && end ? { start, end } : null;
 }

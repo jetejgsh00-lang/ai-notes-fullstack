@@ -2,19 +2,26 @@ import { ActionIcon } from "../IconButton";
 import {
   noteHeadingLevels,
   noteTextFonts,
+  noteTextColors,
   type NoteHeadingLevel,
 } from "../../types/NoteBlock";
 import RichNoteInput from "./RichNoteInput";
+import FormattedNoteText from "./FormattedNoteText";
 import {
+  getNoteInputRange,
   insertNoteInputText,
   readNoteInput,
+  readNoteSelectionRange,
   selectNoteInput,
+  type NoteSelectionRange,
 } from "../../utils/noteInputSelection";
 import {
   applyTextFormat,
   editFormattedText,
   sliceTextBlock,
+  splitSelectedNoteBlocks,
   textFormatAt,
+  type FormattableTextBlock,
 } from "../../utils/noteTextFormats";
 import NoteTableEditor from "./NoteTableEditor";
 import NotePageIcon from "./NotePageIcon";
@@ -22,24 +29,46 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import type { Note } from "../../types/Note";
-import { groupNoteRows, noteHasBodyContent, readCopiedNoteBlocks, type BlockDropPosition } from "../../utils/noteBlocks";
+import {
+  groupNoteRows,
+  noteHasBodyContent,
+  readCopiedNoteBlocks,
+  type BlockDropPosition,
+} from "../../utils/noteBlocks";
 import type {
   NoteBlock,
   NoteTextFormat,
   SlashMenuOption,
 } from "../../types/NoteBlock";
-import type { ClipboardEvent, DragEvent, KeyboardEvent } from "react";
+import type {
+  ClipboardEvent,
+  DragEvent,
+  KeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+} from "react";
 
-function focusNoteBlock(root: HTMLDivElement | null, id: string, caret: number | "end" = 0) {
-  const block = root?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`);
+const colorLabels = { red: "빨강", blue: "파랑", green: "초록", purple: "보라" } as const;
+
+function focusNoteBlock(
+  root: HTMLDivElement | null,
+  id: string,
+  caret: number | "end" = 0,
+) {
+  const block = root?.querySelector<HTMLElement>(
+    `[data-block-id="${CSS.escape(id)}"]`,
+  );
   if (!block) return;
 
-  const input = block.querySelector<HTMLElement>(
-    ".note-rich-input, .note-block-heading, .note-table-editor input, .note-code-body",
-  ) ?? block;
-  input.focus();
+  const input =
+    block.querySelector<HTMLElement>(
+      ".note-rich-input, .note-block-heading, .note-table-editor input, .note-code-body",
+    ) ?? block;
+  input.focus({ preventScroll: true });
   if (input instanceof HTMLDivElement && input.matches(".note-rich-input")) {
-    selectNoteInput(input, caret === "end" ? readNoteInput(input).text.length : caret);
+    selectNoteInput(
+      input,
+      caret === "end" ? readNoteInput(input).text.length : caret,
+    );
   }
 }
 
@@ -49,9 +78,13 @@ function removeSlashLine(
   lineStart: number,
   lineEnd: number,
 ) {
-  const start = lineEnd === text.length ? Math.max(0, lineStart - 1) : lineStart;
+  const start =
+    lineEnd === text.length ? Math.max(0, lineStart - 1) : lineStart;
   const end = Math.min(text.length, lineEnd + 1);
-  return editFormattedText(editFormattedText(block, text), text.slice(0, start) + text.slice(end));
+  return editFormattedText(
+    editFormattedText(block, text),
+    text.slice(0, start) + text.slice(end),
+  );
 }
 
 //KeyboardEvent 브라우저에서 키를 누르는 이벤트
@@ -73,15 +106,20 @@ interface NoteEditorProps {
   currentNoteId?: number;
   blocks: NoteBlock[];
   onUndo?: () => void;
+  stickyAction?: { send: () => void; pending: boolean; status: string };
+  onTextRangeChange?: (range: NoteSelectionRange | null) => void;
+  onCutTextRange?: (range: NoteSelectionRange) => void;
   onPasteBlocks?: (
     blocks: NoteBlock[],
     targetId?: string,
     range?: { start: number; end: number },
+    textSelectionRange?: NoteSelectionRange,
   ) => void;
   onBlockChange: (nextBlock: NoteBlock) => void;
   onInsertBlocks: (id: string, replacement: NoteBlock[]) => void;
   onCreateSubpage?: (sourceBlockId: string) => void;
   onDeleteBlocks: (ids: string[]) => void;
+  onMoveSelectedBlocks?: (ids: string[], targetId: string, position: "before" | "after") => void;
   onMoveBlock: (
     draggedId: string,
     targetId: string,
@@ -97,8 +135,12 @@ export default function NoteEditor({
   onDeleteBlocks,
   onCreateSubpage,
   onMoveBlock,
+  onMoveSelectedBlocks,
   onMoveBlockBeside,
   onUndo,
+  stickyAction,
+  onTextRangeChange,
+  onCutTextRange,
   onPasteBlocks,
   splitDrag,
   pageNotes = [],
@@ -112,13 +154,19 @@ export default function NoteEditor({
     if (!tableMenuId) return;
     function closeOnOutsidePointer(event: PointerEvent) {
       const menu = tableMenu.current;
-      if (event.target instanceof Node &&
-          (menu?.contains(event.target) ||
-            menu?.parentElement?.querySelector(".note-block-handle")?.contains(event.target))) return;
+      if (
+        event.target instanceof Node &&
+        (menu?.contains(event.target) ||
+          menu?.parentElement
+            ?.querySelector(".note-block-handle")
+            ?.contains(event.target))
+      )
+        return;
       setTableMenuId(null);
     }
     document.addEventListener("pointerdown", closeOnOutsidePointer);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+    return () =>
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
   }, [tableMenuId]);
 
   //dropTarget은 블록 위치를 옮길위치 표시,처음은 null
@@ -128,6 +176,7 @@ export default function NoteEditor({
   } | null>(null);
   // 옮길 블록을 표시
   const [draggedBlockId, setDraggedBlockId] = useState<string | null>(null);
+  const draggedSelection = useRef<string[]>([]);
 
   const [slashOptionIndex, setSlashOptionIndex] = useState(0);
   const slashMenuElement = useRef<HTMLDivElement>(null);
@@ -144,6 +193,7 @@ export default function NoteEditor({
     })),
     { type: "TABLE", label: "표" },
     { type: "CODE", label: "코드 블록" },
+    { type: "COMPACT_CODE", label: "작은 코드 블록" },
   ];
   if (onCreateSubpage)
     slashOptions.push({ type: "SUBPAGE", label: "페이지 생성" });
@@ -163,7 +213,9 @@ export default function NoteEditor({
   const pageLinkDialog = useRef<HTMLDialogElement>(null);
   const nextBlockFocusId = useRef<string | null>(null);
   const nextBlockCaret = useRef<number | "end">(0);
-  const [pageLinkSource, setPageLinkSource] = useState<NonNullable<typeof slashMenu> | null>(null);
+  const [pageLinkSource, setPageLinkSource] = useState<NonNullable<
+    typeof slashMenu
+  > | null>(null);
   const [linkedPageId, setLinkedPageId] = useState("");
   const linkablePages = pageNotes.filter((page) => page.id !== currentNoteId);
 
@@ -184,7 +236,10 @@ export default function NoteEditor({
     // 기존 페이지를 가리키는 링크만 삽입하고 페이지 계층은 유지한다.
     pageLinkDialog.current?.close();
     nextBlockFocusId.current = link.id;
-    onInsertBlocks(blockId, [link, removeSlashLine(block, text, lineStart, lineEnd)]);
+    onInsertBlocks(blockId, [
+      link,
+      removeSlashLine(block, text, lineStart, lineEnd),
+    ]);
   }
 
   useLayoutEffect(() => {
@@ -206,42 +261,151 @@ export default function NoteEditor({
     blockId: string;
     start: number;
     end: number;
-    left: number;
-    top: number;
-    above: boolean;
     format: NoteTextFormat;
   } | null>(null);
 
   const selectionMenu = useRef<HTMLDivElement>(null);
+  const selectionScroll = useRef<{ page: Element | null; pageTop: number; pane: Element | null; paneTop: number } | null>(null);
+
+  function rememberSelectionScroll() {
+    const page = document.scrollingElement;
+    const pane = editor.current?.closest(".note-detail-page") ?? null;
+    selectionScroll.current = { page, pageTop: page?.scrollTop ?? 0, pane, paneTop: pane?.scrollTop ?? 0 };
+  }
+
+  useLayoutEffect(() => {
+    const scroll = selectionScroll.current;
+    if (!scroll) return;
+    selectionScroll.current = null;
+    if (scroll.page) scroll.page.scrollTop = scroll.pageTop;
+    if (scroll.pane) scroll.pane.scrollTop = scroll.paneTop;
+  }, [blocks]);
 
   useEffect(() => {
     if (!textSelection) return;
 
-    function closeSelectionMenu() {
-      setTextSelection(null);
-    }
-
     function closeOutside(event: PointerEvent) {
-      if (
-        event.target instanceof Node &&
-        !selectionMenu.current?.contains(event.target)
-      ) {
-        closeSelectionMenu();
-      }
+      const menu = selectionMenu.current;
+      // 목록 안에서 스크롤하거나 드래그하는 동안에는 메뉴를 유지한다.
+      if (menu && !event.composedPath().includes(menu)) setTextSelection(null);
     }
 
-    window.addEventListener("pointerdown", closeOutside);
-    window.addEventListener("resize", closeSelectionMenu);
-    window.addEventListener("scroll", closeSelectionMenu, true);
-    return () => {
-      window.removeEventListener("pointerdown", closeOutside);
-      window.removeEventListener("resize", closeSelectionMenu);
-      window.removeEventListener("scroll", closeSelectionMenu, true);
-    };
+    document.addEventListener("pointerdown", closeOutside, true);
+    return () => document.removeEventListener("pointerdown", closeOutside, true);
   }, [textSelection]);
 
   const editor = useRef<HTMLDivElement>(null);
+  const crossBlockRange = useRef<Range | null>(null);
+  const crossBlockHighlight = useRef<Highlight | null>(null);
+  const textDrag = useRef<{
+    pointerId: number;
+    anchor: Range;
+    crossedBlock: boolean;
+  } | null>(null);
+
+  function clearCrossBlockSelection() {
+    if (crossBlockHighlight.current && CSS.highlights?.get("note-cross-selection") === crossBlockHighlight.current) {
+      CSS.highlights.delete("note-cross-selection");
+    }
+    crossBlockRange.current = null;
+    crossBlockHighlight.current = null;
+  }
+
+  useEffect(() => () => clearCrossBlockSelection(), []);
+
+  function extendTextDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = textDrag.current;
+    if (
+      !drag ||
+      event.pointerId !== drag.pointerId ||
+      !(event.target instanceof Element)
+    )
+      return;
+
+    const input = document.elementFromPoint(event.clientX, event.clientY)?.closest(".note-rich-input");
+    if (!input || !event.currentTarget.contains(input)) return;
+    const anchor = drag.anchor;
+    if (!event.currentTarget.contains(anchor.startContainer)) return;
+    if (!drag.crossedBlock && input.contains(anchor.startContainer)) return;
+
+    const caret = document.caretRangeFromPoint(event.clientX, event.clientY);
+    if (!caret || !input.contains(caret.startContainer)) return;
+
+    // 블록을 넘어가도 처음 누른 글자를 선택의 시작점으로 유지한다.
+    drag.crossedBlock = true;
+    // 서로 다른 입력칸을 가로지르는 범위는 브라우저 기본 선택과 별도로 보관한다.
+    const [first, last] = anchor.compareBoundaryPoints(Range.START_TO_START, caret) <= 0
+      ? [anchor, caret] : [caret, anchor];
+    const range = document.createRange();
+    range.setStart(first.startContainer, first.startOffset);
+    range.setEnd(last.startContainer, last.startOffset);
+    crossBlockRange.current = range;
+    if (CSS.highlights && typeof Highlight !== "undefined") {
+      const highlight = new Highlight(range);
+      crossBlockHighlight.current = highlight;
+      CSS.highlights.set("note-cross-selection", highlight);
+    }
+  }
   const dropTail = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const menu = selectionMenu.current;
+    const root = editor.current;
+    if (!textSelection || !menu || !root) return;
+    const { blockId, start, end } = textSelection;
+    let frame = 0;
+
+    function updatePosition() {
+      const input = root?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"] .note-rich-input`);
+      if (!menu || !input) {
+        if (menu) menu.dataset.offscreen = "true";
+        return;
+      }
+
+      const pane = input.closest(".note-detail-page");
+      const paneRect = pane?.closest('.note-split-panes[data-split="true"]') ? pane.getBoundingClientRect() : null;
+      const width = document.documentElement.clientWidth;
+      const height = document.documentElement.clientHeight;
+      const top = Math.max(0, paneRect?.top ?? 0);
+      const bottom = Math.min(height, paneRect?.bottom ?? height);
+      const left = Math.max(0, paneRect?.left ?? 0);
+      const right = Math.min(width, paneRect?.right ?? width);
+      const rects = Array.from(getNoteInputRange(input, start, end).getClientRects());
+      const anchor = rects.findLast((rect) =>
+        rect.width > 0 && rect.bottom > top && rect.top < bottom && rect.right > left && rect.left < right
+      );
+
+      // 선택이 화면 밖으로 나가면 메뉴만 숨겨 열린 목록 상태를 보존한다.
+      menu.dataset.offscreen = String(!anchor);
+      if (!anchor) return;
+      const above = anchor.bottom + menu.offsetHeight + 8 > height && anchor.top > height / 2;
+      const anchorY = above ? Math.max(top, anchor.top) - 8 : Math.min(bottom, anchor.bottom) + 8;
+      menu.dataset.above = String(above);
+      menu.style.left = Math.max(8, Math.min(anchor.right, width - menu.offsetWidth - 8)) + "px";
+      menu.style.top = anchorY + "px";
+    }
+
+    function schedulePosition() {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(updatePosition);
+    }
+
+    updatePosition();
+    window.addEventListener("scroll", schedulePosition, true);
+    window.addEventListener("resize", schedulePosition);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedulePosition, true);
+      window.removeEventListener("resize", schedulePosition);
+    };
+  }, [textSelection, blocks]);
+
+  function closeOtherFormatLists(menu: HTMLElement, target: EventTarget | null) {
+    if (!(target instanceof Node)) return;
+    for (const list of menu.querySelectorAll<HTMLDetailsElement>(".note-format-picker[open]")) {
+      if (!list.contains(target)) list.open = false;
+    }
+  }
   const hasBlocks = blocks.length > 0;
   const isSplitEditor = splitDrag !== undefined;
 
@@ -251,16 +415,22 @@ export default function NoteEditor({
     if (!root || !tail) return;
 
     const pane = isSplitEditor
-      ? root.closest<HTMLElement>(".note-split-panes[data-split='true'] > .note-detail-page")
+      ? root.closest<HTMLElement>(
+          ".note-split-panes[data-split='true'] > .note-detail-page",
+        )
       : null;
     let frame = 0;
 
     function fitDropTail() {
       if (!tail) return;
       const viewportBottom = document.documentElement.clientHeight;
-      const bottom = Math.min(viewportBottom, pane?.getBoundingClientRect().bottom ?? viewportBottom);
+      const bottom = Math.min(
+        viewportBottom,
+        pane?.getBoundingClientRect().bottom ?? viewportBottom,
+      );
       // 스크롤할 때마다 문서가 길어지지 않도록 기준 위치를 고정한다.
-      const top = tail.getBoundingClientRect().top + (pane?.scrollTop ?? window.scrollY);
+      const top =
+        tail.getBoundingClientRect().top + (pane?.scrollTop ?? window.scrollY);
       const available = bottom - top - 10;
       tail.style.blockSize = available > 0 ? `${available}px` : "";
     }
@@ -294,8 +464,17 @@ export default function NoteEditor({
     onInsertBlocks(block.id, [block, { id, type: "TEXT", text: "" }]);
   }
 
-  function deleteEmptyBlock(event: KeyboardEvent<HTMLElement>, block: Extract<NoteBlock, { text: string }>, value: string) {
-    if (event.key !== "Backspace" || event.nativeEvent.isComposing || value !== "") return false;
+  function deleteEmptyBlock(
+    event: KeyboardEvent<HTMLElement>,
+    block: Extract<NoteBlock, { text: string }>,
+    value: string,
+  ) {
+    if (
+      event.key !== "Backspace" ||
+      event.nativeEvent.isComposing ||
+      value !== ""
+    )
+      return false;
     event.preventDefault();
     if (event.repeat) return true;
 
@@ -445,12 +624,21 @@ export default function NoteEditor({
     };
   }, []);
 
+  function showTextSelection(event: ReactPointerEvent<HTMLDivElement>, block: FormattableTextBlock) {
+    if (event.button !== 0) return;
+    const { start, end, text } = readNoteInput(event.currentTarget);
+    if (!text.slice(start, end).trim()) return;
+
+    setTextSelection({ blockId: block.id, start, end, format: textFormatAt(block, start) });
+  }
+
   function changeSelectionFormat(change: Partial<NoteTextFormat>) {
     if (!textSelection) return;
     const { blockId, start, end } = textSelection;
     const block = blocks.find((item) => item.id === blockId);
-    if (block?.type !== "TEXT") return;
+    if (block?.type !== "TEXT" && block?.type !== "CODE") return;
 
+    rememberSelectionScroll();
     const format = { ...textSelection.format, ...change };
     setTextSelection({ ...textSelection, format });
     onBlockChange(applyTextFormat(block, start, end, change));
@@ -462,8 +650,9 @@ export default function NoteEditor({
 
     const { blockId, start, end } = textSelection;
     const block = blocks.find((item) => item.id === blockId);
-    if (block?.type !== "TEXT") return;
+    if (block?.type !== "TEXT" && block?.type !== "CODE") return;
 
+    rememberSelectionScroll();
     const before = block.text.slice(0, start);
     const selected = block.text.slice(start, end);
     const id = before ? crypto.randomUUID() : block.id;
@@ -480,6 +669,7 @@ export default function NoteEditor({
     replacement.push(
       sliceTextBlock(block, end, block.text.length, crypto.randomUUID()),
     );
+    nextBlockFocusId.current = id;
     onInsertBlocks(blockId, replacement);
   }
 
@@ -508,10 +698,19 @@ export default function NoteEditor({
       TEXT: { id, type: "TEXT", text: "" },
       HEADING: { id, type: "HEADING", text: "", level },
       CODE: { id, type: "CODE", text: "", language: "plain" },
-      TABLE: { id, type: "TABLE", cells: [["", ""], ["", ""]] },
+      COMPACT_CODE: { id, type: "CODE", text: "", language: "plain", compact: true },
+      TABLE: {
+        id,
+        type: "TABLE",
+        cells: [
+          ["", ""],
+          ["", ""],
+        ],
+      },
     } satisfies Record<typeof option, NoteBlock>;
 
     nextBlockFocusId.current = id;
+    if (option === "COMPACT_CODE") setEditingCodeId(id);
     onInsertBlocks(blockId, [
       newBlocks[option],
       removeSlashLine(original, text, lineStart, lineEnd),
@@ -520,33 +719,51 @@ export default function NoteEditor({
 
   const blockClipboardType = "application/x-ai-notes-blocks";
 
-  function handleCopyBlocks(event: ClipboardEvent<HTMLDivElement>) {
-    if (!onPasteBlocks || event.target !== event.currentTarget) return;
+  function handleCopyBlocks(event: ClipboardEvent<HTMLDivElement>, cut = false) {
+    if (!onPasteBlocks || (cut && !onCutTextRange)) return;
+    const range = readNoteSelectionRange(event.currentTarget, crossBlockRange.current ?? undefined);
+    const selectedRange = range && splitSelectedNoteBlocks(blocks, range);
+    if (!selectedRange && (cut || event.target !== event.currentTarget)) return;
+
     const selected = new Set(selectedBlockIds);
-    const copied = blocks.filter((block) => selected.has(block.id)).map((block) => {
-      if (block.type !== "PAGE") return block;
-      return {
-        ...block,
-        referenceTitle: pageNotes.find((note) => note.id === block.pageId)?.title ??
-          block.referenceTitle ?? `페이지 ${block.pageId}`,
-      };
-    });
+    const copied = (selectedRange ? selectedRange.selected : blocks.filter((block) => selected.has(block.id)))
+      .map((block) => {
+        if (block.type !== "PAGE") return block;
+        return {
+          ...block,
+          referenceTitle: pageNotes.find((note) => note.id === block.pageId)?.title ??
+            block.referenceTitle ?? `페이지 ${block.pageId}`,
+        };
+      });
     if (!copied.length) return;
 
-    const plainText = copied.map((block) => {
-      switch (block.type) {
-        case "PAGE": return block.referenceTitle ?? `페이지 ${block.pageId}`;
-        case "TABLE": return block.cells.map((row) => row.join("\t")).join("\n");
-        case "IMAGE": return block.alt;
-        case "DIVIDER": return "---";
-        default: return block.text;
-      }
-    }).join("\n\n");
+    const plainText = copied
+      .map((block) => {
+        switch (block.type) {
+          case "PAGE":
+            return block.referenceTitle ?? `페이지 ${block.pageId}`;
+          case "TABLE":
+            return block.cells.map((row) => row.join("\t")).join("\n");
+          case "IMAGE":
+            return block.alt;
+          case "DIVIDER":
+            return "---";
+          default:
+            return block.text;
+        }
+      })
+      .join("\n\n");
 
     event.preventDefault();
     // 외부 입력칸에는 텍스트를, 노트 편집기에는 블록 구조를 전달한다.
     event.clipboardData.setData("text/plain", plainText);
     event.clipboardData.setData(blockClipboardType, JSON.stringify(copied));
+    if (cut && range && selectedRange) {
+      onCutTextRange?.(range);
+      clearCrossBlockSelection();
+      setTextSelection(null);
+      window.getSelection()?.removeAllRanges();
+    }
   }
 
   function handlePasteBlocks(event: ClipboardEvent<HTMLDivElement>) {
@@ -557,30 +774,47 @@ export default function NoteEditor({
     const pasted = readCopiedNoteBlocks(data);
     if (!pasted.length) return;
 
-    const target = targetElement?.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
-    const lastSelected = blocks.findLast((block) => selectedBlockIds.includes(block.id))?.id;
+    const target =
+      targetElement?.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
+    const lastSelected = blocks.findLast((block) =>
+      selectedBlockIds.includes(block.id),
+    )?.id;
     event.preventDefault();
     event.stopPropagation();
-    const textInput = targetElement?.closest<HTMLDivElement>(".note-rich-input");
-    onPasteBlocks(pasted, target ?? lastSelected, textInput ? readNoteInput(textInput) : undefined);
+    const textInput =
+      targetElement?.closest<HTMLDivElement>(".note-rich-input");
+    onPasteBlocks(
+      pasted,
+      target ?? lastSelected,
+      textInput ? readNoteInput(textInput) : undefined,
+      readNoteSelectionRange(event.currentTarget, crossBlockRange.current ?? undefined) ?? undefined,
+    );
+    clearCrossBlockSelection();
     setSelectedBlockIds(pasted.map((block) => block.id));
     editor.current?.focus({ preventScroll: true });
   }
 
   function handleEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    //컨트롤 z감지
     if (
-      (event.ctrlKey || event.metaKey) && //윈도우에서 컨트롤 감지
+      onUndo &&
+      (event.ctrlKey || event.metaKey) &&
       !event.shiftKey &&
-      !event.altKey && //시프트, 알트 제외
-      event.key.toLowerCase() === "z" && //z를 대소문자 없이 구분
-      !event.nativeEvent.isComposing && // 한글 조합중에는 실행 x
-      event.target instanceof Element && //키 입력 받은 대상에 closest(부모찾는 메서드) 호출할지 확인
-      !event.target.closest("input, textarea, select, [contenteditable]") //검색이나 편집 이면 실행 취소
-      //
+      !event.altKey &&
+      event.key.toLowerCase() === "z" &&
+      !event.nativeEvent.isComposing &&
+      !event.defaultPrevented
     ) {
       event.preventDefault();
-      if (!event.repeat) onUndo?.(); //?는 실행 취소 함수를 선택사항으로 함
+      if (!event.repeat) {
+        clearCrossBlockSelection();
+        setTextSelection(null);
+        setSelectedBlockIds([]);
+        onUndo();
+        // 입력하던 블록이 지워져도 이어서 실행 취소할 수 있게 한다.
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body) editor.current?.focus({ preventScroll: true });
+        });
+      }
       return;
     }
 
@@ -607,13 +841,17 @@ export default function NoteEditor({
     setTableMenuId(null);
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", blockId);
-    if (splitDrag?.start(blockId)) {
+    // 선택한 블록에서 드래그를 시작하면 선택 전체를 함께 이동한다.
+    draggedSelection.current = onMoveSelectedBlocks && selectedBlockIds.length > 1 &&
+      selectedBlockIds.includes(blockId) ? selectedBlockIds : [];
+    if (!draggedSelection.current.length && splitDrag?.start(blockId)) {
       event.dataTransfer.setData("application/x-ai-notes-split-block", "move");
     }
     setDraggedBlockId(blockId);
   }
 
   function finishBlockDrag() {
+    draggedSelection.current = [];
     splitDrag?.end();
     setDraggedBlockId(null);
     setDropTarget(null);
@@ -630,7 +868,7 @@ export default function NoteEditor({
     event: DragEvent<HTMLDivElement>,
   ): BlockDropPosition {
     const rect = event.currentTarget.getBoundingClientRect();
-    if (onMoveBlockBeside) {
+    if (onMoveBlockBeside && !draggedSelection.current.length) {
       const x = event.clientX - rect.left;
       if (x < rect.width * 0.25) return "left";
       if (x > rect.width * 0.75) return "right";
@@ -652,23 +890,80 @@ export default function NoteEditor({
       data-note-editor
       tabIndex={-1}
       onKeyDown={handleEditorKeyDown}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || event.pointerType !== "mouse") return;
+        textDrag.current = null;
+        if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+        clearCrossBlockSelection();
+
+        // 본문 글자에서 드래그를 시작할 때만 선택 시작점을 기록한다.
+        const input = event.target.closest(".note-rich-input");
+        if (!input) return;
+        const anchor = document.caretRangeFromPoint(
+          event.clientX,
+          event.clientY,
+        );
+        if (anchor && input.contains(anchor.startContainer)) {
+          textDrag.current = {
+            pointerId: event.pointerId,
+            anchor,
+            crossedBlock: false,
+          };
+        }
+      }}
+      onPointerMove={(event) => {
+        if ((event.buttons & 1) === 0) {
+          textDrag.current = null;
+          return;
+        }
+        extendTextDrag(event);
+      }}
+      onPointerCancel={() => {
+        textDrag.current = null;
+      }}
+      onPointerUp={(event) => {
+        if (event.button !== 0) return;
+        extendTextDrag(event);
+        textDrag.current = null;
+
+        const root = event.currentTarget;
+        const crossRange = crossBlockRange.current;
+        const range = readNoteSelectionRange(root, crossRange ?? undefined);
+        onTextRangeChange?.(range);
+        if (crossRange && range) {
+          setTextSelection(null);
+          // 마우스를 놓은 뒤 복사·잘라내기용 브라우저 선택을 복원한다.
+          requestAnimationFrame(() => {
+            if (crossBlockRange.current !== crossRange || !root.contains(crossRange.commonAncestorContainer)) return;
+            const selection = window.getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(crossRange);
+          });
+        }
+      }}
       onClickCapture={(event) => {
-        if (!selectedBlockIds.length || !(event.target instanceof Element)) return;
-        const clickedBlockId = event.target.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
+        if (!selectedBlockIds.length || !(event.target instanceof Element))
+          return;
+        const clickedBlockId =
+          event.target.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
         if (clickedBlockId && !selectedBlockIds.includes(clickedBlockId)) {
           setSelectedBlockIds([]);
         }
       }}
       onCopy={handleCopyBlocks}
+      onCut={(event) => handleCopyBlocks(event, true)}
       onClick={(event) => {
         if (
-          event.defaultPrevented || skipCodeClick.current ||
+          event.defaultPrevented ||
+          skipCodeClick.current ||
           !(event.target instanceof Element) ||
           event.target.closest(
             "input, textarea, select, button, a, label, [contenteditable], [data-block-drag], dialog, .note-code-body, .note-image-resize, .note-table-editor",
           )
-        ) return;
+        )
+          return;
 
+        if (crossBlockRange.current) return;
         const lastText = blocks.findLast((block) => block.type === "TEXT");
         if (lastText) focusNoteBlock(editor.current, lastText.id, "end");
       }}
@@ -677,7 +972,9 @@ export default function NoteEditor({
       {groupNoteRows(blocks).map((row) => (
         <div
           key={row[0].id}
-          data-text-row={row.every((block) => block.type === "TEXT") || undefined}
+          data-text-row={
+            row.every((block) => block.type === "TEXT") || undefined
+          }
           style={{
             display: "grid",
             gridTemplateColumns:
@@ -689,28 +986,44 @@ export default function NoteEditor({
             // 현재 블록에 메뉴를 표시할지 확인한다.
             const menu = slashMenu?.blockId === block.id ? slashMenu : null;
             const selectedByBox = selectedBlockIds.includes(block.id);
-            const tableMenuOpen = block.type === "TABLE" && tableMenuId === block.id;
+            const tableMenuOpen =
+              block.type === "TABLE" && tableMenuId === block.id;
             // 박스로 선택한 코드 블록도 몸통에서 이동할 수 있다.
             const selectedForMove = block.type === "CODE" && selectedByBox;
-            const linkedPage = block.type === "PAGE"
-              ? pageNotes.find((page) => page.id === block.pageId)
-              : undefined;
-            const linkedTitle = block.type === "PAGE"
-              ? linkedPage?.title ?? block.referenceTitle ?? `페이지 ${block.pageId}`
-              : "";
+            const linkedPage =
+              block.type === "PAGE"
+                ? pageNotes.find((page) => page.id === block.pageId)
+                : undefined;
+            const linkedTitle =
+              block.type === "PAGE"
+                ? (linkedPage?.title ??
+                  block.referenceTitle ??
+                  `페이지 ${block.pageId}`)
+                : "";
             return (
               //onDragOver 블록 이동추가
               <div
                 key={block.id}
                 data-block-id={block.id}
-                data-list-number={block.type === "TEXT" ? block.listNumber : undefined}
-                data-list-item={block.type === "TEXT" && (block.listNumber !== undefined || /^(•|\d+\.) /.test(block.text)) || undefined}
-                tabIndex={block.type === "IMAGE" || block.type === "DIVIDER" ? 0 : -1}
+                data-list-number={
+                  block.type === "TEXT" ? block.listNumber : undefined
+                }
+                data-list-item={
+                  (block.type === "TEXT" &&
+                    (block.listNumber !== undefined ||
+                      /^(•|\d+\.) /.test(block.text))) ||
+                  undefined
+                }
+                tabIndex={
+                  block.type === "IMAGE" || block.type === "DIVIDER" ? 0 : -1
+                }
                 data-block-selected={selectedByBox || undefined}
                 onKeyDown={(event) => {
                   if (
-                    !event.defaultPrevented && event.key === "Enter" &&
-                    !event.shiftKey && !event.nativeEvent.isComposing &&
+                    !event.defaultPrevented &&
+                    event.key === "Enter" &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing &&
                     (event.target === event.currentTarget ||
                       ((block.type === "TABLE" || block.type === "CODE") &&
                         event.target instanceof Element &&
@@ -723,10 +1036,16 @@ export default function NoteEditor({
                   if (!tableMenuOpen || event.key !== "Escape") return;
                   event.stopPropagation();
                   setTableMenuId(null);
-                  event.currentTarget.querySelector<HTMLButtonElement>(".note-block-handle")?.focus();
+                  event.currentTarget
+                    .querySelector<HTMLButtonElement>(".note-block-handle")
+                    ?.focus();
                 }}
                 onDragOver={(event) => {
-                  if (!isSplitDrop(event) && (!draggedBlockId || draggedBlockId === block.id)) return;
+                  if (
+                    !isSplitDrop(event) &&
+                    (!draggedBlockId || draggedBlockId === block.id || draggedSelection.current.includes(block.id))
+                  )
+                    return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "move";
                   const position = getDropPosition(event);
@@ -754,11 +1073,13 @@ export default function NoteEditor({
                     setDropTarget(null);
                     return;
                   }
-                  if (!draggedBlockId || draggedBlockId === block.id) return;
+                  if (!draggedBlockId || draggedBlockId === block.id || draggedSelection.current.includes(block.id)) return;
                   event.preventDefault();
                   const position = getDropPosition(event);
                   if (position === "left" || position === "right") {
                     onMoveBlockBeside?.(draggedBlockId, block.id, position);
+                  } else if (draggedSelection.current.length) {
+                    onMoveSelectedBlocks?.(draggedSelection.current, block.id, position);
                   } else {
                     onMoveBlock(draggedBlockId, block.id, position);
                   }
@@ -767,7 +1088,8 @@ export default function NoteEditor({
                 }}
                 style={{
                   minWidth: 0,
-                  marginBlock: "var(--note-block-margin-start, 8px) var(--note-block-margin-end, 8px)",
+                  marginBlock:
+                    "var(--note-block-margin-start, 8px) var(--note-block-margin-end, 8px)",
                   position: "relative",
                 }}
               >
@@ -787,11 +1109,22 @@ export default function NoteEditor({
                   type="button"
                   draggable
                   className="note-block-handle"
-                  aria-label={block.type === "TABLE" ? "표 옵션 및 이동 손잡이" : "블록 이동 손잡이"}
-                  aria-expanded={block.type === "TABLE" ? tableMenuOpen : undefined}
-                  onClick={block.type === "TABLE" ? () =>
-                    setTableMenuId((previous) => previous === block.id ? null : block.id)
-                    : undefined}
+                  aria-label={
+                    block.type === "TABLE"
+                      ? "표 옵션 및 이동 손잡이"
+                      : "블록 이동 손잡이"
+                  }
+                  aria-expanded={
+                    block.type === "TABLE" ? tableMenuOpen : undefined
+                  }
+                  onClick={
+                    block.type === "TABLE"
+                      ? () =>
+                          setTableMenuId((previous) =>
+                            previous === block.id ? null : block.id,
+                          )
+                      : undefined
+                  }
                   style={{ cursor: "grab" }}
                   onDragStart={(event) => startBlockDrag(event, block.id)}
                   onDragEnd={finishBlockDrag}
@@ -808,7 +1141,12 @@ export default function NoteEditor({
                     <button
                       type="button"
                       aria-pressed={block.headerRow === true}
-                      onClick={() => onBlockChange({ ...block, headerRow: block.headerRow !== true })}
+                      onClick={() =>
+                        onBlockChange({
+                          ...block,
+                          headerRow: block.headerRow !== true,
+                        })
+                      }
                     >
                       제목 행
                       {block.headerRow && <span aria-hidden="true">✓</span>}
@@ -816,7 +1154,12 @@ export default function NoteEditor({
                     <button
                       type="button"
                       aria-pressed={block.headerColumn === true}
-                      onClick={() => onBlockChange({ ...block, headerColumn: block.headerColumn !== true })}
+                      onClick={() =>
+                        onBlockChange({
+                          ...block,
+                          headerColumn: block.headerColumn !== true,
+                        })
+                      }
                     >
                       제목 열
                       {block.headerColumn && <span aria-hidden="true">✓</span>}
@@ -832,7 +1175,9 @@ export default function NoteEditor({
                     draggable
                     data-block-drag
                     onClick={() =>
-                      setSelectedBlockIds((ids) => ids.filter((id) => id !== block.id))
+                      setSelectedBlockIds((ids) =>
+                        ids.filter((id) => id !== block.id),
+                      )
                     }
                     onDragStart={(event) => {
                       const wrapper = event.currentTarget.parentElement;
@@ -859,8 +1204,19 @@ export default function NoteEditor({
                     placeholder={noteHeadingLevels[block.level - 1].label}
                     value={block.text}
                     onKeyDown={(event) => {
-                      if (deleteEmptyBlock(event, block, event.currentTarget.value)) return;
-                      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                      if (
+                        deleteEmptyBlock(
+                          event,
+                          block,
+                          event.currentTarget.value,
+                        )
+                      )
+                        return;
+                      if (
+                        event.key !== "Enter" ||
+                        event.nativeEvent.isComposing
+                      )
+                        return;
                       event.preventDefault();
                       advanceFromBlock(block);
                     }}
@@ -875,37 +1231,55 @@ export default function NoteEditor({
                     }
                   />
                 ) : block.type === "PAGE" ? (
-                  <Link className="note-page-block-link" to={`/mypage/${block.pageId}`}>
+                  <Link
+                    className="note-page-block-link"
+                    to={`/mypage/${block.pageId}`}
+                  >
                     <NotePageIcon
                       noteId={block.pageId}
                       userId={linkedPage?.userId}
-                      hasContent={Boolean(linkedPage && noteHasBodyContent(linkedPage.content, linkedPage.id))}
+                      hasContent={Boolean(
+                        linkedPage &&
+                        noteHasBodyContent(linkedPage.content, linkedPage.id),
+                      )}
                     />
-                    <span className="note-title-ellipsis" title={linkedTitle}>{linkedTitle}</span>
+                    <span className="note-title-ellipsis" title={linkedTitle}>
+                      {linkedTitle}
+                    </span>
                   </Link>
                 ) : block.type === "CODE" ? (
-                  <>
+                  <div className="note-code-area" data-compact={block.compact || undefined}>
                     {editingCodeId === block.id ? (
-                      <textarea
+                      <RichNoteInput
+                        block={block}
+                        text={block.text}
                         className="note-code-body"
-                        aria-label="코드 블록"
-                        onBlur={() => setEditingCodeId(null)}
-                        value={block.text}
-                        autoFocus
-                        onChange={(event) =>
-                          onBlockChange({
-                            ...block,
-                            text: event.currentTarget.value,
-                          })
-                        }
+                        style={{ fontFamily: block.fontFamily ? noteTextFonts[block.fontFamily]?.family : undefined }}
+                        aria-label={block.compact ? "작은 코드 블록" : "코드 블록"}
+                        focusOnMount
+                        onPointerDown={() => setTextSelection(null)}
+                        onPointerUp={(event) => showTextSelection(event, block)}
+                        onBlur={(event) => {
+                          if (event.relatedTarget && !selectionMenu.current?.contains(event.relatedTarget)) {
+                            setEditingCodeId(null);
+                          }
+                        }}
+                        onTextInput={(element) => {
+                          clearCrossBlockSelection();
+                          setTextSelection(null);
+                          onBlockChange(editFormattedText(block, element.textContent ?? ""));
+                        }}
                         onKeyDown={(event) => {
-                          if (deleteEmptyBlock(event, block, event.currentTarget.value)) return;
-                          if (
-                            event.key === "Escape" &&
-                            !event.nativeEvent.isComposing
-                          ) {
+                          if (deleteEmptyBlock(event, block, event.currentTarget.textContent ?? "")) return;
+                          if (event.nativeEvent.isComposing) return;
+                          if (event.key === "Escape") {
                             event.preventDefault();
                             setEditingCodeId(null);
+                          }
+                          if (event.key === "Enter" && event.shiftKey) {
+                            event.preventDefault();
+                            insertNoteInputText(event.currentTarget, "\n");
+                            onBlockChange(editFormattedText(block, event.currentTarget.textContent ?? ""));
                           }
                         }}
                       />
@@ -913,7 +1287,8 @@ export default function NoteEditor({
                       <pre
                         tabIndex={0}
                         className="note-code-body"
-                        aria-label="코드 블록 편집"
+                        style={{ fontFamily: block.fontFamily ? noteTextFonts[block.fontFamily]?.family : undefined }}
+                        aria-label={block.compact ? "작은 코드 블록 편집" : "코드 블록 편집"}
                         title="클릭하거나 스페이스바를 눌러 편집"
                         onClick={(event) => {
                           // 박스 선택을 끝낼 때 생기는 클릭은 편집을 열지 않는다.
@@ -936,10 +1311,40 @@ export default function NoteEditor({
                         onDragStart={(event) => startBlockDrag(event, block.id)}
                         onDragEnd={finishBlockDrag}
                       >
-                        {block.text}
+                        <FormattedNoteText block={block} />
                       </pre>
                     )}
-                  </>
+                    <details className="note-format-picker note-code-font-picker">
+                      <summary aria-label="코드 글꼴 선택" title="코드 글꼴 선택">
+                        <ActionIcon icon="textFont" />
+                      </summary>
+                      <div className="note-format-options" role="group" aria-label="코드 글꼴 목록">
+                        {([{ value: undefined, label: "기본", family: undefined },
+                          ...Object.entries(noteTextFonts).map(([value, font]) => ({
+                            value: value as keyof typeof noteTextFonts,
+                            ...font,
+                          })),
+                        ]).map(({ value, label, family }) => (
+                          <button
+                            key={value ?? "default"}
+                            type="button"
+                            aria-pressed={block.fontFamily === value}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={(event) => {
+                              const picker = event.currentTarget.closest("details");
+                              rememberSelectionScroll();
+                              onBlockChange({ ...block, fontFamily: value });
+                              picker?.querySelector("summary")?.focus({ preventScroll: true });
+                              if (picker) picker.open = false;
+                            }}
+                          >
+                            <span style={{ fontFamily: family }}>{label}</span>
+                            <span className="note-font-sample" aria-hidden="true" style={{ fontFamily: family }}>가Aa</span>
+                          </button>
+                        ))}
+                      </div>
+                    </details>
+                  </div>
                 ) : block.type === "DIVIDER" ? (
                   <hr className="note-divider" />
                 ) : block.type === "IMAGE" ? (
@@ -952,37 +1357,8 @@ export default function NoteEditor({
                     aria-label="본문"
                     text={menu?.text ?? block.text}
                     onPointerDown={() => setTextSelection(null)}
-                    onPointerUp={(event) => {
-                      if (event.button !== 0 || menu) return;
-                      const {
-                        start,
-                        end,
-                        text: value,
-                      } = readNoteInput(event.currentTarget);
-                      if (!value.slice(start, end).trim()) return;
-
-                      const { clientWidth, clientHeight } =
-                        document.documentElement;
-                      const above = event.clientY > clientHeight / 2;
-                      setTextSelection({
-                        blockId: block.id,
-                        start,
-                        end,
-                        left: Math.max(
-                          8,
-                          Math.min(event.clientX, clientWidth - 264),
-                        ),
-                        top: event.clientY + (above ? -8 : 8),
-                        above,
-                        format: textFormatAt(block, start),
-                      });
-                    }}
+                    onPointerUp={(event) => { if (!menu) showTextSelection(event, block); }}
                     onBlur={(event) => {
-                      if (
-                        !selectionMenu.current?.contains(event.relatedTarget)
-                      ) {
-                        setTextSelection(null);
-                      }
                       if (
                         menu &&
                         !(
@@ -994,6 +1370,7 @@ export default function NoteEditor({
                       }
                     }}
                     onTextInput={(element) => {
+                      clearCrossBlockSelection();
                       setTextSelection(null);
                       const { text, start: selectionStart } =
                         readNoteInput(element);
@@ -1057,11 +1434,22 @@ export default function NoteEditor({
                       onBlockChange(editFormattedText(block, text));
                     }}
                     onKeyDown={(event) => {
-                      if (event.key === "Backspace" && !event.nativeEvent.isComposing && !menu) {
-                        const { text, start, end } = readNoteInput(event.currentTarget);
-                        if (block.listNumber !== undefined && start === 0 && end === 0) {
+                      if (
+                        event.key === "Backspace" &&
+                        !event.nativeEvent.isComposing &&
+                        !menu
+                      ) {
+                        const { text, start, end } = readNoteInput(
+                          event.currentTarget,
+                        );
+                        if (
+                          block.listNumber !== undefined &&
+                          start === 0 &&
+                          end === 0
+                        ) {
                           event.preventDefault();
-                          if (!event.repeat) onBlockChange({ ...block, listNumber: undefined });
+                          if (!event.repeat)
+                            onBlockChange({ ...block, listNumber: undefined });
                           return;
                         }
                         if (deleteEmptyBlock(event, block, text)) return;
@@ -1076,19 +1464,34 @@ export default function NoteEditor({
                       ) {
                         const element = event.currentTarget;
                         const { text, start, end } = readNoteInput(element);
-                        const lineStart = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
+                        const lineStart =
+                          start === 0
+                            ? 0
+                            : text.lastIndexOf("\n", start - 1) + 1;
                         const marker = text.slice(lineStart, start);
 
-                        if (start === end && block.listNumber === undefined && (marker === "*" || /^\d{1,9}\.$/.test(marker))) {
+                        if (
+                          start === end &&
+                          block.listNumber === undefined &&
+                          (marker === "*" || /^\d{1,9}\.$/.test(marker))
+                        ) {
                           event.preventDefault();
                           selectNoteInput(element, lineStart, start);
                           if (marker === "*") {
                             insertNoteInputText(element, "• ");
-                            onBlockChange(editFormattedText(block, readNoteInput(element).text));
+                            onBlockChange(
+                              editFormattedText(
+                                block,
+                                readNoteInput(element).text,
+                              ),
+                            );
                           } else {
                             insertNoteInputText(element, "");
                             onBlockChange({
-                              ...editFormattedText(block, readNoteInput(element).text),
+                              ...editFormattedText(
+                                block,
+                                readNoteInput(element).text,
+                              ),
                               listNumber: Number.parseInt(marker, 10),
                             });
                           }
@@ -1151,14 +1554,22 @@ export default function NoteEditor({
                           setTextSelection(null);
                           const formatted = editFormattedText(block, value);
                           if (!value.trim()) {
-                            onBlockChange({ ...formatted, listNumber: undefined });
+                            onBlockChange({
+                              ...formatted,
+                              listNumber: undefined,
+                            });
                           } else {
                             const id = crypto.randomUUID();
                             nextBlockFocusId.current = id;
                             onInsertBlocks(block.id, [
                               sliceTextBlock(formatted, 0, selectionStart),
                               {
-                                ...sliceTextBlock(formatted, selectionEnd, value.length, id),
+                                ...sliceTextBlock(
+                                  formatted,
+                                  selectionEnd,
+                                  value.length,
+                                  id,
+                                ),
                                 listNumber: block.listNumber + 1,
                               },
                             ]);
@@ -1173,9 +1584,16 @@ export default function NoteEditor({
                         }
                         if (marker && selectionStart >= marker[0].length) {
                           const id = crypto.randomUUID();
-                          const prefix = marker[2] ? String(Number(marker[2]) + 1) + ". " : "• ";
+                          const prefix = marker[2]
+                            ? String(Number(marker[2]) + 1) + ". "
+                            : "• ";
                           const formatted = editFormattedText(block, value);
-                          const tail = sliceTextBlock(formatted, selectionEnd, value.length, id);
+                          const tail = sliceTextBlock(
+                            formatted,
+                            selectionEnd,
+                            value.length,
+                            id,
+                          );
                           nextBlockFocusId.current = id;
                           nextBlockCaret.current = prefix.length;
                           setTextSelection(null);
@@ -1185,8 +1603,15 @@ export default function NoteEditor({
                           ]);
                           return;
                         }
-                        const nextBlock = blocks[blocks.findIndex((item) => item.id === block.id) + 1];
-                        if (nextBlock && selectionStart === value.length && selectionEnd === value.length) {
+                        const nextBlock =
+                          blocks[
+                            blocks.findIndex((item) => item.id === block.id) + 1
+                          ];
+                        if (
+                          nextBlock &&
+                          selectionStart === value.length &&
+                          selectionEnd === value.length
+                        ) {
                           setTextSelection(null);
                           advanceFromBlock(block);
                           return;
@@ -1280,8 +1705,13 @@ export default function NoteEditor({
           className="note-editor-drop-tail"
           aria-hidden="true"
           onDragOver={(event) => {
-            const lastId = blocks.at(-1)?.id;
-            if (!lastId || (!isSplitDrop(event) && (!draggedBlockId || draggedBlockId === lastId))) return;
+            const lastId = blocks.findLast((block) => !draggedSelection.current.includes(block.id))?.id;
+            if (
+              !lastId ||
+              (!isSplitDrop(event) &&
+                (!draggedBlockId || draggedBlockId === lastId))
+            )
+              return;
             event.preventDefault();
             event.dataTransfer.dropEffect = "move";
             setDropTarget((current) =>
@@ -1292,12 +1722,15 @@ export default function NoteEditor({
           }}
           onDragLeave={() => setDropTarget(null)}
           onDrop={(event) => {
-            const lastId = blocks.at(-1)?.id;
+            const lastId = blocks.findLast((block) => !draggedSelection.current.includes(block.id))?.id;
             if (!lastId) return;
 
             if (isSplitDrop(event)) {
               event.preventDefault();
               splitDrag?.drop(lastId, "after");
+            } else if (draggedSelection.current.length) {
+              event.preventDefault();
+              onMoveSelectedBlocks?.(draggedSelection.current, lastId, "after");
             } else if (draggedBlockId && draggedBlockId !== lastId) {
               event.preventDefault();
               onMoveBlock(draggedBlockId, lastId, "after");
@@ -1311,44 +1744,59 @@ export default function NoteEditor({
         createPortal(
           <div
             className="note-slash-menu note-selection-menu"
-            style={{ left: textSelection.left, top: textSelection.top }}
-            data-above={textSelection.above}
             role="group"
             aria-label="선택한 텍스트 서식과 블록 변환"
             ref={selectionMenu}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) {
-                setTextSelection(null);
-              }
-            }}
+            onPointerDownCapture={(event) => closeOtherFormatLists(event.currentTarget, event.target)}
+            onFocusCapture={(event) => closeOtherFormatLists(event.currentTarget, event.target)}
             onKeyDown={(event) => {
               if (event.key === "Escape") setTextSelection(null);
             }}
           >
             <strong>선택한 텍스트</strong>
             <div className="note-selection-format">
+              <div className="note-format-picker-field">
+                <span className="note-selection-label">
+                  <ActionIcon icon="textFont" />
+                  글꼴
+                </span>
+                <details className="note-format-picker">
+                  <summary aria-label="글꼴 선택">
+                    <span style={{ fontFamily: textSelection.format.fontFamily ? noteTextFonts[textSelection.format.fontFamily].family : undefined }}>{textSelection.format.fontFamily ? noteTextFonts[textSelection.format.fontFamily].label : "기본"}</span>
+                    <span aria-hidden="true">▾</span>
+                  </summary>
+                  <div className="note-format-options" role="group" aria-label="글꼴 목록">
+                    {([{ value: undefined, label: "기본", family: undefined },
+                      ...Object.entries(noteTextFonts).map(([value, font]) => ({
+                        value: value as keyof typeof noteTextFonts,
+                        ...font,
+                      })),
+                    ]).map(({ value, label, family }) => (
+                      <button
+                        key={value ?? "default"}
+                        type="button"
+                        aria-pressed={textSelection.format.fontFamily === value}
+                        onClick={(event) => {
+                          const picker = event.currentTarget.closest("details");
+                          changeSelectionFormat({ fontFamily: value });
+                          picker?.querySelector("summary")?.focus({ preventScroll: true });
+                          if (picker) picker.open = false;
+                        }}
+                      >
+                        <span style={{ fontFamily: family }}>{label}</span>
+                        <span className="note-font-sample" aria-hidden="true" style={{ fontFamily: family }}>
+                          가Aa
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              </div>
               <label>
-                <span className="note-selection-label"><ActionIcon icon="textFont" />글꼴</span>
-                <select
-                  value={textSelection.format.fontFamily ?? ""}
-                  onChange={(event) => {
-                    const value = event.currentTarget.value;
-                    const fontFamily = Object.hasOwn(noteTextFonts, value)
-                      ? value as keyof typeof noteTextFonts
-                      : undefined;
-                    changeSelectionFormat({ fontFamily });
-                  }}
-                >
-                  <option value="">기본</option>
-                  {Object.entries(noteTextFonts).map(([value, font]) => (
-                    <option key={value} value={value} style={{ fontFamily: font.family }}>
-                      {font.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className="note-selection-label"><ActionIcon icon="textSize" />크기</span>
+                <span className="note-selection-label">
+                  <ActionIcon icon="textSize" />
+                  크기
+                </span>
                 <select
                   value={textSelection.format.fontSize ?? 16}
                   onChange={(event) => {
@@ -1365,23 +1813,41 @@ export default function NoteEditor({
                   ))}
                 </select>
               </label>
-              <label>
-                <span className="note-selection-label"><ActionIcon icon="textColor" />색상</span>
-                <select
-                  value={textSelection.format.color ?? ""}
-                  onChange={(event) => {
-                    const color = (event.currentTarget.value ||
-                      undefined) as NoteTextFormat["color"];
-                    changeSelectionFormat({ color });
-                  }}
-                >
-                  <option value="">기본</option>
-                  <option value="red">빨강</option>
-                  <option value="blue">파랑</option>
-                  <option value="green">초록</option>
-                  <option value="purple">보라</option>
-                </select>
-              </label>
+              <div className="note-format-picker-field">
+                <span className="note-selection-label">
+                  <ActionIcon icon="textColor" />
+                  색상
+                </span>
+                <details className="note-format-picker">
+                  <summary aria-label="글자색 선택">
+                    <span className="note-color-swatch" aria-hidden="true" style={{
+                      backgroundColor: textSelection.format.color ? noteTextColors[textSelection.format.color] : "currentColor",
+                    }} />
+                    <span>{textSelection.format.color ? colorLabels[textSelection.format.color] : "기본"}</span>
+                    <span aria-hidden="true">▾</span>
+                  </summary>
+                  <div className="note-format-options" role="group" aria-label="글자색 목록">
+                    {([[undefined, "기본"], ...Object.entries(colorLabels)] as [NoteTextFormat["color"], string][]).map(([color, label]) => (
+                      <button
+                        key={color ?? "default"}
+                        type="button"
+                        aria-pressed={textSelection.format.color === color}
+                        onClick={(event) => {
+                          const picker = event.currentTarget.closest("details");
+                          changeSelectionFormat({ color });
+                          picker?.querySelector("summary")?.focus({ preventScroll: true });
+                          if (picker) picker.open = false;
+                        }}
+                      >
+                        <span>{label}</span>
+                        <span className="note-color-swatch" aria-hidden="true" style={{
+                          backgroundColor: color ? noteTextColors[color] : "currentColor",
+                        }} />
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              </div>
               <label className="note-selection-bold">
                 <input
                   type="checkbox"
@@ -1391,18 +1857,47 @@ export default function NoteEditor({
                     changeSelectionFormat({ bold });
                   }}
                 />
-                <span className="note-selection-label"><ActionIcon icon="textBold" />굵게</span>
+                <span className="note-selection-label">
+                  <ActionIcon icon="textBold" />
+                  굵게
+                </span>
               </label>
             </div>
             <button type="button" onClick={() => convertSelection("HEADING")}>
-              <ActionIcon icon="heading" />소제목
+              <ActionIcon icon="heading" />
+              소제목
             </button>
             <button type="button" onClick={() => convertSelection("CODE")}>
-              <ActionIcon icon="codeBlock" />코드 블록
+              <ActionIcon icon="codeBlock" />
+              코드 블록
+            </button>
+            <button
+              type="button"
+              aria-pressed={Boolean(textSelection.format.code)}
+              onClick={() => changeSelectionFormat({ code: !textSelection.format.code })}
+            >
+              <ActionIcon icon="codeBlock" />
+              인라인 코드
             </button>
             <button type="button" onClick={() => convertSelection("TABLE")}>
               <ActionIcon icon="table" />표
             </button>
+            {stickyAction && (
+              <>
+                <button
+                  type="button"
+                  disabled={stickyAction.pending}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={stickyAction.send}
+                >
+                  <ActionIcon icon="stickyNote" />
+                  {stickyAction.pending ? "보내는 중…" : "포스트잇으로 보내기"}
+                </button>
+                {stickyAction.status && (
+                  <p className="note-sticky-status" role="status">{stickyAction.status}</p>
+                )}
+              </>
+            )}
           </div>,
           document.body,
         )}
@@ -1413,21 +1908,42 @@ export default function NoteEditor({
           aria-label="기존 페이지 연결"
           onClose={() => setPageLinkSource(null)}
         >
-          <form onSubmit={(event) => { event.preventDefault(); insertPageLink(); }}>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              insertPageLink();
+            }}
+          >
             <h2>기존 페이지 연결</h2>
             {linkablePages.length ? (
               <label>
                 연결할 내 자료{" "}
-                <select value={linkedPageId} onChange={(event) => setLinkedPageId(event.currentTarget.value)}>
+                <select
+                  value={linkedPageId}
+                  onChange={(event) =>
+                    setLinkedPageId(event.currentTarget.value)
+                  }
+                >
                   <option value="">자료 선택</option>
                   {linkablePages.map((page) => (
-                    <option key={page.id} value={page.id}>{page.title.trim() || "제목 없음"}</option>
+                    <option key={page.id} value={page.id}>
+                      {page.title.trim() || "제목 없음"}
+                    </option>
                   ))}
                 </select>
               </label>
-            ) : <p>연결할 다른 자료가 없습니다.</p>}
-            <button type="submit" disabled={!linkedPageId}>연결</button>
-            <button type="button" onClick={() => pageLinkDialog.current?.close()}>취소</button>
+            ) : (
+              <p>연결할 다른 자료가 없습니다.</p>
+            )}
+            <button type="submit" disabled={!linkedPageId}>
+              연결
+            </button>
+            <button
+              type="button"
+              onClick={() => pageLinkDialog.current?.close()}
+            >
+              취소
+            </button>
           </form>
         </dialog>
       )}

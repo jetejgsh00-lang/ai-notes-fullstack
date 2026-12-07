@@ -1451,6 +1451,11 @@ button:disabled {
   width: min(16rem, calc(100vw - 1rem));
 }
 
+.note-selection-menu:not([data-offscreen="false"]) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .note-selection-menu[data-above="true"] {
   transform: translateY(-100%);
 }
@@ -1494,7 +1499,7 @@ button:disabled {
   padding: 0;
 }
 
-.note-table-editor :is(td, th) input {
+.note-table-editor :is(td, th) :is(input, textarea) {
   display: block;
   width: 100%;
   max-width: none;
@@ -1505,11 +1510,11 @@ button:disabled {
   font-weight: inherit;
 }
 
-.note-table-editor tr:first-child input {
+.note-table-editor tr:first-child :is(input, textarea) {
   padding-inline-end: 2rem;
 }
 
-.note-table-editor :is(td, th) input:focus-visible {
+.note-table-editor :is(td, th) :is(input, textarea):focus-visible {
   outline-offset: -2px;
 }
 
@@ -1876,6 +1881,8 @@ textarea.note-code-body {
   display: inline-flex;
   align-items: baseline;
   gap: 0.42rem;
+  font-size: 1.0625em;
+  font-family: NanumSquareRound, Gulim, ui-rounded, var(--sans);
   font-weight: 600;
 }
 
@@ -2295,9 +2302,8 @@ textarea.note-code-body {
 
 .ai-note-preview-text[data-scroll-enabled="true"] {
   overflow-y: auto;
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: auto;
 }
-
 
 [data-note-editor] > [data-text-row]:has(+ [data-text-row]) > [data-block-id] {
   --note-block-margin-end: 2px;
@@ -2468,7 +2474,9 @@ textarea.note-code-body {
 
 @media (prefers-reduced-motion: no-preference) {
   .login-action-row > :is(button, a) {
-    transition: background-color 140ms ease, color 140ms ease;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease;
   }
 }
 
@@ -2492,7 +2500,9 @@ textarea.note-code-body {
   color: var(--primary-ink);
 }
 
-.auth-secondary-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.auth-secondary-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 
 .login-screen:has(~ .site-copyright) {
   flex: 1;
@@ -2511,9 +2521,18 @@ textarea.note-code-body {
 }
 
 .workspace-content .feature-page-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
   font-family: "Malgun Gothic", "Apple SD Gothic Neo", var(--heading);
   font-weight: 700;
   letter-spacing: -0.015em;
+}
+
+.workspace-content .feature-page-title > svg {
+  flex: none;
+  inline-size: 0.85em;
+  block-size: 0.85em;
 }
 
 .workspace-content .notes-login-card {
@@ -2524,10 +2543,13 @@ textarea.note-code-body {
   padding: clamp(1.15rem, 4vw, 2rem);
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: linear-gradient(140deg, var(--accent-bg), transparent 60%), var(--bg);
+  background:
+    linear-gradient(140deg, var(--accent-bg), transparent 60%), var(--bg);
 }
 
-.notes-login-card h2 { margin: 0; }
+.notes-login-card h2 {
+  margin: 0;
+}
 
 .access-icon {
   display: inline-grid;
@@ -2650,7 +2672,9 @@ textarea.note-code-body {
     background: var(--accent-bg);
   }
 
-  .note-page-icon-picker::picker-icon { display: none; }
+  .note-page-icon-picker::picker-icon {
+    display: none;
+  }
 }
 
 .ai-key-notice {
@@ -2662,4 +2686,422 @@ textarea.note-code-body {
   border-radius: 0.65rem;
   background: var(--surface-muted, var(--social-bg));
   font-size: 0.88rem;
+}
+
+#ai-note-panel-content {
+  gap: 0.85rem;
+}
+
+.ai-note-panel-heading {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+
+.ai-note-panel .ai-note-preview,
+.ai-note-panel .ai-note-quiz {
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: var(--surface-muted);
+}
+
+.ai-note-response-actions h3,
+.ai-note-quiz h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.ai-note-functions,
+.ai-note-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.ai-note-functions :is(button, a),
+.ai-note-prompt-actions button {
+  width: auto;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.ai-note-quiz > div + div {
+  margin-block-start: 0.7rem;
+  padding-block-start: 0.7rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.ai-note-prompt {
+  padding-block-start: 0.8rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.ai-note-prompt label {
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.ai-note-prompt-actions .ai-note-primary-action {
+  background: var(--primary);
+  color: var(--primary-ink);
+  border-color: transparent;
+}
+
+.ai-note-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ai-note-panel-header .ai-note-mode-toggle {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-muted);
+}
+
+.ai-note-panel-header .ai-note-mode-toggle:hover {
+  color: var(--text-h);
+}
+
+.ai-note-panel[data-mode="window"] > .ai-note-toggle {
+  transform: none;
+}
+
+.ai-note-panel[data-mode="window"] > #ai-note-panel-content {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: min(75dvh, calc(100dvh - 9rem));
+  min-height: min(15rem, 60dvh);
+}
+
+.ai-note-panel[data-mode="window"] .ai-note-preview-text {
+  max-block-size: 38dvh;
+}
+
+.note-rich-input,
+.note-block-heading,
+.note-table-editor input,
+.ai-note-preview-text {
+  user-select: text;
+}
+
+.note-rich-input::selection,
+.note-rich-input *::selection,
+.note-block-heading::selection,
+.note-table-editor input::selection,
+.ai-note-preview-text::selection,
+.ai-note-preview-text *::selection {
+  background: #316bdc;
+  color: #fff;
+}
+
+.note-table-editor :is(td, th) textarea {
+  field-sizing: content;
+  min-height: 2rem;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+
+.note-pane-actions {
+  position: relative;
+  flex: none;
+  z-index: 4;
+}
+
+.note-pane-actions > summary {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  cursor: pointer;
+  list-style: none;
+}
+
+.note-pane-actions > summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-pane-actions > summary svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.note-pane-actions-list {
+  position: absolute;
+  inset-block-start: calc(100% + 0.3rem);
+  inset-inline-end: 0;
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.4rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  box-shadow: var(--shadow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .note-pane-actions[open] > .note-pane-actions-list {
+    animation: note-pane-actions-open 500ms ease-out both;
+  }
+
+  .note-pane-actions::details-content {
+    transition: content-visibility 500ms allow-discrete;
+  }
+
+  .note-pane-actions[open]::details-content {
+    transition-duration: 0s;
+  }
+
+  .note-pane-actions:not([open]) > .note-pane-actions-list {
+    pointer-events: none;
+    animation: note-pane-actions-open 500ms ease-in reverse both;
+  }
+
+  @keyframes note-pane-actions-open {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+.ai-note-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.ai-note-answer-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-end: 0.45rem;
+}
+
+.ai-note-answer-heading h3 {
+  margin: 0;
+}
+
+.ai-note-help-link {
+  margin-inline-start: auto;
+  font-size: 0.78rem;
+}
+
+.ai-note-mode-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: var(--surface-muted);
+  border-radius: 0.55rem;
+}
+
+.ai-note-mode-picker button {
+  padding: 0.45rem 0.15rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-h);
+  font-size: 0.85rem;
+}
+
+.ai-note-mode-picker button[aria-pressed="true"] {
+  background: var(--bg);
+  border-color: var(--border);
+  font-weight: 650;
+}
+
+.ai-note-mode-picker :is(button:hover:enabled, button:focus-visible) {
+  border-color: var(--border);
+}
+
+#help-ai-note {
+  scroll-margin-block-start: 4rem;
+}
+
+.note-format-picker-field {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.note-format-picker {
+  position: relative;
+}
+
+.note-format-picker > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  padding: 0.25rem 0.4rem;
+  list-style: none;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--surface-muted);
+}
+
+.note-format-picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-format-options {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + 0.25rem);
+  inset-inline-start: 0;
+  min-inline-size: 8.5rem;
+  max-block-size: min(16rem, 45dvh);
+  overflow: auto;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.note-selection-format .note-format-options button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.3rem 0.45rem;
+  border-color: transparent;
+  background: transparent;
+}
+
+.note-selection-format .note-format-options button:is(:hover, [aria-pressed="true"]) {
+  background: var(--surface-hover);
+}
+
+.note-font-sample {
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.note-color-swatch {
+  display: inline-block;
+  flex: none;
+  inline-size: 0.8rem;
+  block-size: 0.8rem;
+  border-radius: 50%;
+}
+
+.note-code-area {
+  position: relative;
+}
+
+.note-code-area[data-compact] {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.note-code-area[data-compact] .note-code-body {
+  width: fit-content;
+  min-width: min(8rem, 100%);
+  max-width: 100%;
+  height: auto;
+  min-height: 2rem;
+  padding: 0.35rem 1.8rem 0.35rem 0.55rem;
+}
+
+.note-code-area[data-compact] textarea.note-code-body {
+  field-sizing: content;
+}
+
+.note-code-font-picker {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.25rem;
+  opacity: 0;
+}
+
+.note-code-area:hover .note-code-font-picker,
+.note-code-font-picker:is([open], :focus-within) {
+  opacity: 1;
+}
+
+.note-code-font-picker > summary svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.note-code-font-picker .note-format-options {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+.note-code-font-picker .note-format-options button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.3rem 0.45rem;
+  border-color: transparent;
+  background: transparent;
+}
+
+.note-code-font-picker .note-format-options button:is(:hover, [aria-pressed="true"]) {
+  background: var(--surface-hover);
+}
+
+.note-inline-code {
+  padding-inline: 0.25em;
+  border-radius: 0.2em;
+  background: light-dark(#f1f0ef, #333640);
+  color: light-dark(#a62b37, #ff9ca6);
+  font-family: var(--note-code-font, var(--mono));
+  font-size: 0.9em;
+  box-decoration-break: clone;
+}
+
+::highlight(note-cross-selection) {
+  background-color: #316bdc;
+  color: #fff;
+}
+
+.trash-list > li[data-selected] {
+  background: var(--accent-bg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .trash-list > li {
+    transition: background-color 150ms ease;
+  }
+}
+
+.note-selection-format .note-format-options button:has(.note-font-sample) {
+  justify-content: flex-start;
+  gap: 0.75rem;
+}
+
+.note-selection-format .note-font-sample {
+  order: -1;
+  min-inline-size: 2rem;
+  font-size: 0.85rem;
+}
+
+.note-sticky-status {
+  max-inline-size: 10rem;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
 }

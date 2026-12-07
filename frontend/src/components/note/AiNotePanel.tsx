@@ -1,10 +1,27 @@
+import { getAiPageTitle, getRequestedAiPageTitle, readAiNoteEdit, type AiNoteClarification, type AiNoteEdit, type AiNoteEditTarget } from "../../utils/aiNoteEdit";
+import ReadOnlyNoteBody from "./ReadOnlyNoteBody";
 import AnimatedNoteLogo from "../AnimatedNoteLogo";
+import IconButton from "../IconButton";
 import { isAxiosError } from "axios";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { summarizeNote } from "../../api/noteApi";
 import { fetchGeminiKeyStatus } from "../../api/aiKeyApi";
+import { summaryBlocks } from "../../utils/noteBlocks";
+
+// 페이지를 넣는 요청은 일반 요약 대신 편집 흐름으로 보낸다.
+function isPageRequest(text: string) {
+  return /페이지/.test(text) && /삽입|넣|추가|연결|만들|생성|링크/.test(text);
+}
+
+const aiNoteModes = [
+  { id: "question", label: "요약·질문" },
+  { id: "edit", label: "노트 편집" },
+  { id: "quiz", label: "퀴즈" },
+] as const;
+
+type AiNoteMode = (typeof aiNoteModes)[number]["id"];
 
 const aiPanelOpenKey = "ai-notes-panel-open";
 
@@ -19,14 +36,17 @@ type QuizQuestion = {
 function isQuizQuestion(value: unknown): value is QuizQuestion {
   if (typeof value !== "object" || value === null) return false;
 
-  const { question, choices, answerIndex, explanation } = value as Partial<QuizQuestion>;
+  const { question, choices, answerIndex, explanation } =
+    value as Partial<QuizQuestion>;
 
   return (
     typeof question === "string" &&
     question.trim().length > 0 &&
     Array.isArray(choices) &&
     choices.length === 4 &&
-    choices.every((choice) => typeof choice === "string" && choice.trim().length > 0) &&
+    choices.every(
+      (choice) => typeof choice === "string" && choice.trim().length > 0,
+    ) &&
     typeof answerIndex === "number" &&
     Number.isInteger(answerIndex) &&
     answerIndex >= 0 &&
@@ -39,6 +59,13 @@ function isQuizQuestion(value: unknown): value is QuizQuestion {
 export default function AiNotePanel({
   noteId,
   summaryHost,
+  selectedText,
+  editTarget,
+  onApplyEdit,
+  onFindPage,
+  linkablePages,
+  onLinkPage,
+  onClearSelectedText,
   onOpenSummary,
   onCloseSummary,
   blocked,
@@ -47,19 +74,52 @@ export default function AiNotePanel({
 }: {
   noteId: string;
   summaryHost?: HTMLDivElement | null;
+  selectedText: string;
+  editTarget: AiNoteEditTarget;
+  onApplyEdit: (edit: AiNoteEdit, target: AiNoteEditTarget) => Promise<{ pageId: string; title: string } | undefined>;
+  onFindPage: (pageId: string) => boolean;
+  linkablePages: { pageId: string; title: string }[];
+  onLinkPage: (pageId: string, target: AiNoteEditTarget) => { pageId: string; title: string };
+  onClearSelectedText: () => void;
   onOpenSummary: () => void;
   onCloseSummary: () => void;
   blocked: boolean;
-  onCreatePage: (summary: string) => Promise<string>;
+  onCreatePage: (summary: string, title: string) => Promise<string>;
   onReplaceBody: (summary: string) => boolean;
 }) {
-  const [summary, setSummary] = useState("");
-  const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);//퀴즈
-  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});//보기 중 하나를 고르기
-  const [quizGraded, setQuizGraded] = useState(false);//퀴즈정답
+  //prompt 사용자의 질문,summary AI답변
+  const [proposal, setProposal] = useState<{ edit: AiNoteEdit; target: AiNoteEditTarget; preview: string } | null>(null);
+  const [editStatus, setEditStatus] = useState("");
+  const [pageChoice, setPageChoice] = useState<{ prompt: string; target: AiNoteEditTarget; existing: boolean }>();
+  const [existingPageId, setExistingPageId] = useState("");
+  const [clarification, setClarification] = useState<(AiNoteClarification & { prompt: string; target: AiNoteEditTarget })>();
+  const [insertedPage, setInsertedPage] = useState<{ pageId: string; title: string }>();
+  const [summaryTitle, setSummaryTitle] = useState("");
+  const [summary, setSummary] = useState(""); //새답변을 저장후 미리보기를 갱신
+  const summaryContent = useMemo(
+    () => JSON.stringify(summaryBlocks(summary)),
+    [summary],
+  );
+  const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]); //퀴즈
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({}); //보기 중 하나를 고르기
+  const [quizGraded, setQuizGraded] = useState(false); //퀴즈정답
   const [previewScrollEnabled, setPreviewScrollEnabled] = useState(false);
-  const [prompt, setPrompt] = useState(""); //프롬포트입력
+  const [mode, setMode] = useState<AiNoteMode>("question");
+  const [drafts, setDrafts] = useState<Record<"question" | "edit", string>>({ question: "", edit: "" });
+  const prompt = mode === "quiz" ? "" : drafts[mode];
+
+  function setPrompt(value: string) {
+    if (mode === "quiz") return;
+    setDrafts((previous) => ({ ...previous, [mode]: value }));
+  }
+
+  function changeMode(nextMode: AiNoteMode) {
+    setMode(nextMode);
+    setError("");
+    if (nextMode !== "question" && summaryHost) onCloseSummary();
+  }
   const [summarizing, setSummarizing] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
   const [creatingPage, setCreatingPage] = useState(false);
   const [pageId, setPageId] = useState("");
   const [replaced, setReplaced] = useState(false);
@@ -68,7 +128,9 @@ export default function AiNotePanel({
     () => localStorage.getItem(aiPanelOpenKey) === "true",
   );
 
-  const [keyStatus, setKeyStatus] = useState<"checking" | "registered" | "missing" | "failed">("checking");
+  const [keyStatus, setKeyStatus] = useState<
+    "checking" | "registered" | "missing" | "failed"
+  >("checking");
 
   // 패널을 열 때 키 등록 여부만 조회한다.
   useEffect(() => {
@@ -76,7 +138,8 @@ export default function AiNotePanel({
     const controller = new AbortController();
     fetchGeminiKeyStatus(controller.signal)
       .then(({ registered }) => {
-        if (!controller.signal.aborted) setKeyStatus(registered ? "registered" : "missing");
+        if (!controller.signal.aborted)
+          setKeyStatus(registered ? "registered" : "missing");
       })
       .catch(() => {
         if (!controller.signal.aborted) setKeyStatus("failed");
@@ -84,13 +147,17 @@ export default function AiNotePanel({
     return () => controller.abort();
   }, [open]);
 
+  const [windowMode, setWindowMode] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = panel.current;
     const container = element?.parentElement;
     if (!element || !container) return;
     const syncHeight = () => {
-      container.style.setProperty("--ai-panel-height", element.offsetHeight + "px");
+      container.style.setProperty(
+        "--ai-panel-height",
+        element.offsetHeight + "px",
+      );
     };
     syncHeight();
     const observer = new ResizeObserver(syncHeight);
@@ -106,75 +173,230 @@ export default function AiNotePanel({
     localStorage.setItem(aiPanelOpenKey, String(nextOpen));
   }
 
-  async function handleSummarize() {
-    if (keyStatus !== "registered" || blocked || summarizing || creatingPage) return;
+  useEffect(() => () => activeRequest.current?.abort(), []);
+
+  function cancelRequest() {
+    activeRequest.current?.abort();
+    activeRequest.current = null;
+    setSummarizing(false);
+  }
+
+  function finishRequest(request: AbortController) {
+    // 취소된 요청이 새 요청의 진행 상태를 바꾸지 않게 한다.
+    if (activeRequest.current !== request) return;
+    activeRequest.current = null;
+    setSummarizing(false);
+  }
+
+  async function handleSummarize(continueFromAnswer = false) {
+    if (keyStatus !== "registered" || blocked || activeRequest.current || creatingPage)
+      return;
+    if (continueFromAnswer && (!summary || !prompt.trim())) return;
+    if (selectedText.length > 12000) {
+      setError("선택한 내용이 너무 길어요. 범위를 줄여 주세요.");
+      return;
+    }
+    const request = new AbortController();
+    activeRequest.current = request;
     setSummarizing(true);
     setError("");
 
     try {
-      const nextSummary = await summarizeNote(noteId, prompt.trim());
+      const nextSummary = await summarizeNote(
+        noteId,
+        prompt.trim() || (selectedText ? "선택한 부분의 핵심만 한국어로 정리해 주세요." : ""),
+        continueFromAnswer ? summary : undefined,
+        selectedText || undefined,
+        request.signal,
+      );
+      if (request.signal.aborted) return;
 
       setSummary(nextSummary);
+      setSummaryTitle(getRequestedAiPageTitle(prompt));
+      setPrompt(""); //이어서 질문
       setPreviewScrollEnabled(false);
       setPageId("");
       setReplaced(false);
     } catch (cause) {
+      if (request.signal.aborted) return;
       if (isAxiosError(cause) && cause.response?.status === 409) {
         setKeyStatus("missing");
       } else {
         setError("노트를 요약하지 못했습니다.");
       }
     } finally {
-      setSummarizing(false);
+      finishRequest(request);
     }
   }
-// 퀴즈만들기
-async function handleCreateQuiz() {
-  console.log("퀴즈 버튼 클릭");
-  if (keyStatus !== "registered" || blocked || summarizing || creatingPage) return;
+  async function handleEditProposal(requestText = prompt.trim(), forcePage = false, target = editTarget) {
+    if (keyStatus !== "registered" || blocked || activeRequest.current || creatingPage || !requestText.trim()) return;
+    setClarification(undefined);
+    setPageChoice(undefined);
+    setProposal(null);
+    setError("");
 
-  setSummarizing(true);
-  setError("");
-
-  try {
-    const response = await summarizeNote(
-      noteId,
-      `현재 노트로 객관식 문제 3개를 만들어 주세요.
-보기는 문제마다 4개입니다. 마크다운 없이 아래 형식의 JSON 배열만 반환해 주세요.
-[{"question":"문제","choices":["보기1","보기2","보기3","보기4"],"answerIndex":0,"explanation":"해설"}]
-answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
-    );
-    const text = response.trim();
-    const json = text.startsWith("```") && text.endsWith("```") ? text.split("\n").slice(1, -1).join("\n") : text;
-
-    const data: unknown = JSON.parse(json);
-
-    if (!Array.isArray(data) || data.length !== 3 || !data.every(isQuizQuestion)) {
-      throw new Error("퀴즈 형식이 올바르지 않아요.");
+    // 새 페이지인지 기존 페이지인지 명확하지 않으면 먼저 사용자에게 묻는다.
+    if (!forcePage && isPageRequest(requestText)) {
+      const existing = /기존|이미/.test(requestText);
+      if (existing || !/새|만들|생성/.test(requestText)) {
+        setExistingPageId("");
+        setPageChoice({ prompt: requestText, target, existing });
+        return;
+      }
+      forcePage = true;
     }
-    setQuizQuestions(data);
-    setQuizAnswers({});
-    setQuizGraded(false);
-  } catch {
-    setError("퀴즈를 만들지 못했어요.");
-  } finally {
-    setSummarizing(false);
+    const instruction = [
+      "요청을 편집 작업 하나로 제안하세요. JSON 객체만 반환하세요.",
+      '{"action":"insert|replace|page","title":"하위 페이지 제목","content":"삽입할 마크다운 본문"}',
+      "insert=블록 추가, replace=선택 교체, page=하위 페이지 생성.",
+      '모호하면 {"action":"clarify","question":"질문","options":["선택1","선택2"]}를 반환하세요.',
+      forcePage ? "action은 page로 제안하세요." : "",
+      "page의 title은 사용자가 지정한 제목 그대로, 없으면 내용에 맞는 짧은 제목을 쓰세요.",
+      selectedText ? "선택 영역이 있습니다." : "선택 영역이 없습니다. replace를 사용하지 마세요.",
+      requestText,
+    ].join("\n");
+    if (instruction.length > 1000 || selectedText.length > 12000) {
+      setError("요청이나 선택 내용이 너무 길어요. 범위를 줄인 뒤 다시 요청해 주세요.");
+      return;
+    }
+    const request = new AbortController();
+    activeRequest.current = request;
+    setSummarizing(true);
+    setError("");
+    setEditStatus("");
+    setInsertedPage(undefined);
+    setProposal(null);
+
+    try {
+      const answer = await summarizeNote(noteId, instruction, undefined, selectedText || undefined, request.signal);
+      if (request.signal.aborted) return;
+      const result = readAiNoteEdit(answer);
+      // 선택지를 누르면 원래 요청과 선택한 답을 함께 다시 보낸다.
+      if (result.action === "clarify") {
+        setClarification({ ...result, prompt: requestText, target });
+        return;
+      }
+      const edit: AiNoteEdit = forcePage || result.action === "page"
+        ? { ...result, action: "page", title: getAiPageTitle(result.content, requestText, result.title) }
+        : result;
+      if (edit.action === "replace" && !editTarget.range) {
+        setError("교체할 글자를 먼저 선택해 주세요.");
+        return;
+      }
+      setProposal({ edit, target, preview: JSON.stringify(summaryBlocks(edit.content)) });
+    } catch {
+      if (!request.signal.aborted) setError("편집 제안을 만들지 못했어요. 어떤 블록을 어디에 넣을지 적어 주세요.");
+    } finally {
+      finishRequest(request);
+    }
   }
-}
 
-
-  async function handleCreatePage() {
-    if (creatingPage || pageId || !summary) return;
+  async function applyProposal() {
+    if (!proposal || blocked || creatingPage || activeRequest.current) return;
     setCreatingPage(true);
     setError("");
     try {
-      setPageId(await onCreatePage(summary));
-      onCloseSummary();
-    } catch {
-      setError("요약을 하위 페이지로 저장하지 못했습니다.");
+      const page = await onApplyEdit(proposal.edit, proposal.target);
+      setInsertedPage(page);
+      setProposal(null);
+      setEditStatus(page ? `“${page.title}” 페이지를 본문에 추가했어요.` : "편집 제안을 노트에 적용했어요.");
+    } catch (cause) {
+      setError(cause instanceof Error && !isAxiosError(cause) ? cause.message : "편집 제안을 적용하지 못했어요.");
     } finally {
       setCreatingPage(false);
     }
+  }
+
+  // 퀴즈만들기
+  async function handleCreateQuiz() {
+    console.log("퀴즈 버튼 클릭");
+    if (keyStatus !== "registered" || blocked || activeRequest.current || creatingPage)
+      return;
+
+    const request = new AbortController();
+    activeRequest.current = request;
+    setSummarizing(true);
+    setError("");
+
+    try {
+      const response = await summarizeNote(
+        noteId,
+        `현재 노트로 객관식 문제 3개를 만들어 주세요.
+보기는 문제마다 4개입니다. 마크다운 없이 아래 형식의 JSON 배열만 반환해 주세요.
+[{"question":"문제","choices":["보기1","보기2","보기3","보기4"],"answerIndex":0,"explanation":"해설"}]
+answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
+        undefined,
+        undefined,
+        request.signal,
+      );
+      if (request.signal.aborted) return;
+      const text = response.trim();
+      const json =
+        text.startsWith("```") && text.endsWith("```")
+          ? text.split("\n").slice(1, -1).join("\n")
+          : text;
+
+      const data: unknown = JSON.parse(json);
+
+      if (
+        !Array.isArray(data) ||
+        data.length !== 3 ||
+        !data.every(isQuizQuestion)
+      ) {
+        throw new Error("퀴즈 형식이 올바르지 않아요.");
+      }
+      setQuizQuestions(data);
+      setQuizAnswers({});
+      setQuizGraded(false);
+    } catch {
+      if (!request.signal.aborted) setError("퀴즈를 만들지 못했어요.");
+    } finally {
+      finishRequest(request);
+    }
+  }
+
+  async function handleCreatePage() {
+    if (creatingPage || activeRequest.current || pageId || !summary) return;
+    const request = new AbortController();
+    activeRequest.current = request;
+    setCreatingPage(true);
+    setError("");
+    try {
+      let title = summaryTitle;
+      if (!title) {
+        // 제목을 지정하지 않은 요약은 내용의 핵심 단어로 페이지 이름을 만든다.
+        const generated = await summarizeNote(
+          noteId,
+          "선택한 요약에서 핵심 단어 2~4개를 골라 짧은 한국어 페이지 제목 한 줄로 만들어 주세요. 제목 외의 설명, 기호, 마크다운을 쓰지 마세요.",
+          undefined,
+          summary.slice(0, 12000),
+          request.signal,
+        ).catch(() => "");
+        if (request.signal.aborted) return;
+
+        const firstLine = generated.split(/\r?\n/).find((line) => line.trim())?.trim() ?? "";
+        const keywords = firstLine.replace(/^#{1,6}\s+/, "").replace(/^[*"“'‘]+|[*"”'’]+$/g, "").trim();
+        title = getAiPageTitle(summary, "", Array.from(keywords).slice(0, 60).join(""));
+      }
+      setPageId(await onCreatePage(summary, title));
+      setSummaryTitle(title);
+      onCloseSummary();
+    } catch {
+      if (!request.signal.aborted) setError("요약을 하위 페이지로 저장하지 못했습니다.");
+    } finally {
+      finishRequest(request);
+      setCreatingPage(false);
+    }
+  }
+
+  function resetAnswer() {
+    setSummary("");
+    setSummaryTitle("");
+    setPageId("");
+    setReplaced(false);
+    setPreviewScrollEnabled(false);
+    setError("");
+    if (summaryHost) onCloseSummary();
   }
 
   function handleReplaceBody() {
@@ -185,7 +407,12 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
   }
 
   return (
-    <aside className="ai-note-panel" data-open={open} aria-label="AI 노트">
+    <aside
+      className="ai-note-panel"
+      data-open={open}
+      data-mode={windowMode ? "window" : "console"}
+      aria-label="AI 노트"
+    >
       <button
         type="button"
         className="ai-note-toggle"
@@ -200,51 +427,32 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
       </button>
 
       <div id="ai-note-panel-content" ref={panel} inert={!open}>
-        <ul className="ai-note-functions" aria-label="AI 노트 기능">
-          {summary && (
-            <li>
-              <button
-                type="button"
-                onClick={() => {
-                  if (summaryHost) onCloseSummary();
-                  else onOpenSummary();
-                }}
-              >
-                {summaryHost ? "요약 분할 보기 닫기" : "요약 분할 보기 열기"}
-              </button>
-            </li>
-          )}
-          {summary && (
-            <>
-              <li>
-                <button
-                  type="button"
-                  disabled={creatingPage || Boolean(pageId)}
-                  onClick={() => void handleCreatePage()}
-                >
-                  {creatingPage ? "저장 중…" : "새 하위 페이지로 저장"}
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  disabled={blocked || replaced}
-                  onClick={handleReplaceBody}
-                >
-                  {replaced ? "본문에 적용됨" : "현재 본문 바꾸기"}
-                </button>
-              </li>
-            </>
-          )}
-          {pageId && (
-            <li>
-              <Link to={"/mypage/" + pageId}>저장한 요약 페이지 열기</Link>
-            </li>
-          )}
-        </ul>
-        {summary && (
+        <header className="ai-note-panel-header">
+          <IconButton
+            className="ai-note-mode-toggle"
+            icon={windowMode ? "collapseWindow" : "expandWindow"}
+            label={windowMode ? "콘솔 모드로 전환" : "창 모드로 전환"}
+            onClick={() => setWindowMode((value) => !value)}
+          />
+          <h2 className="ai-note-panel-heading">AI 노트</h2>
+          <Link className="ai-note-help-link" to="/help#help-ai-note">사용법</Link>
+        </header>
+        <div className="ai-note-mode-picker" role="group" aria-label="AI 노트 기능">
+          {aiNoteModes.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={mode === id}
+              disabled={summarizing || creatingPage}
+              onClick={() => changeMode(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {mode === "question" && summary && (
           <details className="ai-note-preview" open>
-            <summary>요약 미리보기</summary>
+            <summary>AI 답변 미리보기</summary>
             <div
               className="ai-note-preview-text"
               data-scroll-enabled={previewScrollEnabled}
@@ -257,12 +465,72 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
               tabIndex={0}
               aria-label="요약 내용"
             >
-              {summary}
+              <ReadOnlyNoteBody
+                content={summaryContent}
+                noteId={Number(noteId)}
+                fitPreview
+              />
             </div>
           </details>
         )}
+        {mode === "question" && summary && (
+          <section className="ai-note-response-actions" aria-label="답변 활용">
+            <div className="ai-note-answer-heading">
+              <h3>답변 활용</h3>
+              <button type="button" disabled={summarizing || creatingPage} onClick={resetAnswer}>
+                답변 초기화
+              </button>
+            </div>
+            <ul className="ai-note-functions" aria-label="AI 노트 기능">
+              {summary && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (summaryHost) onCloseSummary();
+                      else onOpenSummary();
+                    }}
+                  >
+                    {summaryHost
+                      ? "요약 분할 보기 닫기"
+                      : "요약 분할 보기 열기"}
+                  </button>
+                </li>
+              )}
+              {summary && (
+                <>
+                  <li>
+                    <button
+                      type="button"
+                      disabled={creatingPage || Boolean(pageId)}
+                      onClick={() => void handleCreatePage()}
+                    >
+                      {creatingPage ? "저장 중…" : "새 하위 페이지로 저장"}
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      disabled={blocked || replaced}
+                      onClick={handleReplaceBody}
+                    >
+                      {replaced ? "본문에 적용됨" : "현재 본문 바꾸기"}
+                    </button>
+                  </li>
+                </>
+              )}
+              {pageId && (
+                <li>
+                  <Link to={"/mypage/" + pageId}>저장한 요약 페이지 열기</Link>
+                </li>
+              )}
+            </ul>
+          </section>
+        )}
         {pageId && <p role="status">요약을 하위 페이지로 저장했어요.</p>}
-        {open && keyStatus === "checking" && <p role="status">AI 연결 상태를 확인하는 중이에요.</p>}
+        {open && keyStatus === "checking" && (
+          <p role="status">AI 연결 상태를 확인하는 중이에요.</p>
+        )}
         {open && keyStatus === "missing" && (
           <div className="ai-key-notice" role="status">
             <p>AI를 사용하려면 Gemini API 키를 먼저 연결해 주세요.</p>
@@ -270,118 +538,238 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
           </div>
         )}
         {open && keyStatus === "failed" && (
-          <p role="alert">AI 연결 상태를 확인하지 못했어요. 패널을 다시 열어 주세요.</p>
+          <p role="alert">
+            AI 연결 상태를 확인하지 못했어요. 패널을 다시 열어 주세요.
+          </p>
         )}
-        {keyStatus === "registered" && blocked && <p>현재 노트가 저장되면 요약할 수 있어요.</p>}
-        {error && open && <p role="alert">{error}</p>}
-        {keyStatus === "registered" && (
-          <form
-            className="ai-note-prompt"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void handleSummarize();
-            }}
-          >
-            <label htmlFor="ai-note-prompt">AI에게 요청할 내용</label>
-            <textarea
-              id="ai-note-prompt"
-              value={prompt}
-              onChange={(event) => setPrompt(event.currentTarget.value)}
-              placeholder="AI에게 요청할 내용을 입력하세요"
-              rows={3}
-              maxLength={1000}
-              disabled={summarizing}
-            />
-            <button type="submit" disabled={blocked || summarizing || creatingPage}>
-              {summarizing ? "AI 응답 생성 중…" : prompt.trim() ? "AI에게 요청하기" : "현재 노트 요약"}
-            </button>
+        {keyStatus === "registered" && blocked && (
+          <p>현재 노트가 저장되면 요약할 수 있어요.</p>
+        )}
+        {mode === "edit" && pageChoice && (
+          <section className="ai-note-preview" aria-label="페이지 삽입 방식">
+            <h3>{pageChoice.existing ? "연결할 페이지 선택" : "어떤 페이지를 넣을까요?"}</h3>
+            {!pageChoice.existing ? (
+              <div className="ai-note-prompt-actions">
+                <button type="button" disabled={blocked} onClick={() => void handleEditProposal(pageChoice.prompt, true, pageChoice.target)}>새 하위 페이지 만들기</button>
+                <button type="button" onClick={() => setPageChoice({ ...pageChoice, existing: true })}>기존 페이지 연결</button>
+              </div>
+            ) : (
+              <div className="ai-note-prompt-actions">
+                <select aria-label="기존 페이지" value={existingPageId} onChange={(event) => setExistingPageId(event.currentTarget.value)}>
+                  <option value="">페이지 선택</option>
+                  {linkablePages.map((page) => <option key={page.pageId} value={page.pageId}>{page.title}</option>)}
+                </select>
+                <button type="button" disabled={!existingPageId || blocked} onClick={() => {
+                  try {
+                    const page = onLinkPage(existingPageId, pageChoice.target);
+                    setInsertedPage(page);
+                    setEditStatus(page.title + " 페이지를 본문에 연결했어요.");
+                    setPageChoice(undefined);
+                    setError("");
+                  } catch (cause) {
+                    setError(cause instanceof Error ? cause.message : "페이지를 연결하지 못했어요.");
+                  }
+                }}>본문에 연결</button>
+              </div>
+            )}
+            <button type="button" onClick={() => setPageChoice(undefined)}>닫기</button>
+          </section>
+        )}
+        {mode === "edit" && clarification && (
+          <section className="ai-note-preview" aria-label="AI 확인 질문">
+            <h3>{clarification.question}</h3>
+            <div className="ai-note-prompt-actions">
+              {clarification.options.map((option, index) => (
+                <button key={index} type="button" disabled={blocked || summarizing} onClick={() =>
+                  void handleEditProposal(clarification.prompt + "\n사용자 선택: " + option, false, clarification.target)
+                }>{option}</button>
+              ))}
+              <button type="button" onClick={() => setClarification(undefined)}>닫기</button>
+            </div>
+          </section>
+        )}
+        {mode === "edit" && proposal && (
+          <section className="ai-note-preview" aria-label="AI 편집 제안">
+            <h3>{proposal.edit.action === "page" ? proposal.edit.title || "AI 하위 페이지" : proposal.edit.action === "replace" ? "선택 영역 교체" : "블록 추가"}</h3>
+            <ReadOnlyNoteBody content={proposal.preview} noteId={Number(noteId)} fitPreview />
+            <div className="ai-note-prompt-actions">
+              <button type="button" disabled={blocked || creatingPage || summarizing} onClick={() => void applyProposal()}>
+                {creatingPage ? "적용 중…" : "편집 제안 적용"}
+              </button>
+              <button type="button" disabled={creatingPage} onClick={() => setProposal(null)}>제안 닫기</button>
+            </div>
+          </section>
+        )}
+        {mode === "edit" && editStatus && <p role="status">{editStatus}</p>}
+        {mode === "edit" && insertedPage && (
+          <div className="ai-note-prompt-actions">
             <button
               type="button"
-              disabled={blocked || summarizing || creatingPage}
-              onClick={() => void handleCreateQuiz()}>
-              퀴즈 만들기
+              onClick={() => {
+                if (!onFindPage(insertedPage.pageId)) setError("본문에서 페이지 블록을 찾지 못했어요.");
+              }}
+            >
+              삽입 위치로 이동
             </button>
-          </form>
+            <Link to={`/mypage/${insertedPage.pageId}`}>새 페이지 열기</Link>
+          </div>
         )}
-        {quizQuestions.length > 0 && (
-          <section aria-label="생성된 퀴즈">
+        {error && open && <p role="alert">{error}</p>}
+        {mode === "quiz" && quizQuestions.length > 0 && (
+          <section className="ai-note-quiz" aria-label="생성된 퀴즈">
             <h3>생성된 퀴즈</h3>
             {quizQuestions.map((item, index) => (
               <div key={index}>
-                <p>{index + 1}. {item.question}</p>
+                <p>
+                  {index + 1}. {item.question}
+                </p>
                 <ol>
-                  {item.choices.map((choice, choiceIndex) => (//item은 문제 객체,index는 0부터 시작하는 순서 번호
-                    <li key={choiceIndex} className="quiz-choice"
-                    data-result={
-                      !quizGraded
-                      ? undefined
-                      : choiceIndex === item.answerIndex
-                      ? "correct"
-                      : quizAnswers[index] === choiceIndex
-                      ? "incorrect"
-                      : undefined
+                  {item.choices.map(
+                    (
+                      choice,
+                      choiceIndex, //item은 문제 객체,index는 0부터 시작하는 순서 번호
+                    ) => (
+                      <li
+                        key={choiceIndex}
+                        className="quiz-choice"
+                        data-result={
+                          !quizGraded
+                            ? undefined
+                            : choiceIndex === item.answerIndex
+                              ? "correct"
+                              : quizAnswers[index] === choiceIndex
+                                ? "incorrect"
+                                : undefined
                         }
                       >
-                      <label>
-                        <input
-                        type="radio"
-                        name={`quiz-${noteId}-${index}`}
-                        disabled={quizGraded}
-                        checked={quizAnswers[index] === choiceIndex}
-                        onChange={() =>
-                          setQuizAnswers((previous) => ({
-                            ...previous,
-                            [index]: choiceIndex,
-                          }))
-                        }
-                        />
-                        {choice}
-                      </label>
-                    </li>
-                  ))}
+                        <label>
+                          <input
+                            type="radio"
+                            name={`quiz-${noteId}-${index}`}
+                            disabled={quizGraded}
+                            checked={quizAnswers[index] === choiceIndex}
+                            onChange={() =>
+                              setQuizAnswers((previous) => ({
+                                ...previous,
+                                [index]: choiceIndex,
+                              }))
+                            }
+                          />
+                          {choice}
+                        </label>
+                      </li>
+                    ),
+                  )}
                 </ol>
                 {quizGraded && (
                   <p>
-                    {quizAnswers[index] === item.answerIndex ? "정답입니다." : "틀렸습니다."}
-                    {" "}정답: {item.choices[item.answerIndex]}
+                    {quizAnswers[index] === item.answerIndex
+                      ? "정답입니다."
+                      : "틀렸습니다."}{" "}
+                    정답: {item.choices[item.answerIndex]}
                     <br />
                     {item.explanation}
                   </p>
                 )}
               </div>
             ))}
-            <button type="button"
+            <button
+              type="button"
               disabled={
                 quizGraded ||
-                quizQuestions.some((_, index) => quizAnswers[index] === undefined)
+                quizQuestions.some(
+                  (_, index) => quizAnswers[index] === undefined,
+                )
               }
               onClick={() => setQuizGraded(true)}
-              >
-                채점하기
+            >
+              채점하기
             </button>
 
             {quizGraded && (
               <>
-              <p role="status">
-                {quizQuestions.filter((item, index) =>
-                  quizAnswers[index] === item.answerIndex
-                ).length}
-                /{quizQuestions.length}개 정답
-              </p>
+                <p role="status">
+                  {
+                    quizQuestions.filter(
+                      (item, index) => quizAnswers[index] === item.answerIndex,
+                    ).length
+                  }
+                  /{quizQuestions.length}개 정답
+                </p>
 
-             <button type="button"
-             onClick={() => {
-              setQuizAnswers({});
-              setQuizGraded(false);
-             }}>
-              같은 문제 다시풀기
-             </button>
-             </>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuizAnswers({});
+                    setQuizGraded(false);
+                  }}
+                >
+                  같은 문제 다시풀기
+                </button>
+              </>
             )}
           </section>
-
         )}
-
+        {keyStatus === "registered" && (
+          <form
+            className="ai-note-prompt"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (mode === "edit") void handleEditProposal();
+              else if (mode === "quiz") void handleCreateQuiz();
+              else void handleSummarize();
+            }}
+          >
+            {mode !== "quiz" && selectedText && (
+              <div className="ai-note-selection">
+                <span role="status">선택한 내용 · {selectedText.length}자</span>
+                <button type="button" disabled={summarizing} onClick={onClearSelectedText}>선택 해제</button>
+              </div>
+            )}
+            {mode !== "quiz" && (
+              <>
+                <label htmlFor="ai-note-prompt">{mode === "edit" ? "노트에 반영할 변경" : "질문 또는 요약 요청"}</label>
+                <textarea
+                  id="ai-note-prompt"
+                  value={prompt}
+                  onChange={(event) => setPrompt(event.currentTarget.value)}
+                  placeholder={mode === "edit" ? "예: 선택한 문장 아래에 비교 표를 추가해 줘." : "예: 핵심 개념 세 가지를 설명해 줘."}
+                  rows={3}
+                  maxLength={1000}
+                  disabled={summarizing}
+                />
+              </>
+            )}
+            {mode === "quiz" && !quizQuestions.length && <p>현재 노트에서 객관식 문제 3개를 만들어요.</p>}
+            <div className="ai-note-prompt-actions">
+              <button
+                type="submit"
+                className="ai-note-primary-action"
+                disabled={blocked || summarizing || creatingPage || (mode === "edit" && !prompt.trim())}
+              >
+                {summarizing
+                  ? "AI 응답 생성 중…"
+                  : mode === "edit"
+                    ? "편집 제안 만들기"
+                    : mode === "quiz"
+                      ? quizQuestions.length ? "새 퀴즈 만들기" : "퀴즈 만들기"
+                      : prompt.trim()
+                        ? "질문 보내기"
+                        : selectedText ? "선택한 부분 요약" : "노트 전체 요약"}
+              </button>
+              {summarizing && <button type="button" onClick={cancelRequest}>요청 취소</button>}
+              {mode === "question" && summary && (
+                <button
+                  type="button"
+                  disabled={blocked || summarizing || creatingPage || !prompt.trim()}
+                  onClick={() => void handleSummarize(true)}
+                >
+                  이어서 질문
+                </button>
+              )}
+            </div>
+          </form>
+        )}
       </div>
 
       {summaryHost &&
@@ -411,7 +799,13 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
               </button>
             </div>
             {error && !open && <p role="alert">{error}</p>}
-            <div className="note-summary-text">{summary}</div>
+            <div className="note-summary-text">
+              <ReadOnlyNoteBody
+                content={summaryContent}
+                noteId={Number(noteId)}
+                fitPreview
+              />
+            </div>
           </section>,
           summaryHost,
         )}

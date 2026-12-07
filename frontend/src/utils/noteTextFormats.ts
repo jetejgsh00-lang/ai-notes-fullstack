@@ -1,8 +1,9 @@
 import type { NoteBlock, NoteTextFormat, NoteTextRange } from "../types/NoteBlock";
+import type { NoteSelectionRange } from "./noteInputSelection";
 
-type TextBlock = Extract<NoteBlock, { type: "TEXT" }>;
+export type FormattableTextBlock = Extract<NoteBlock, { type: "TEXT" | "CODE" }>;
 
-function ranges(block: TextBlock): NoteTextRange[] {
+function ranges(block: FormattableTextBlock): NoteTextRange[] {
   if (Array.isArray(block.formats)) {
     return block.formats.filter((range) =>
       range && Number.isInteger(range.start) && Number.isInteger(range.end) &&
@@ -12,7 +13,7 @@ function ranges(block: TextBlock): NoteTextRange[] {
   return block.format && block.text ? [{ ...block.format, start: 0, end: block.text.length }] : [];
 }
 
-function sliceRanges(block: TextBlock, start: number, end: number): NoteTextRange[] {
+function sliceRanges(block: FormattableTextBlock, start: number, end: number): NoteTextRange[] {
   return ranges(block).flatMap((range) => {
     const left = Math.max(start, range.start);
     const right = Math.min(end, range.end);
@@ -20,16 +21,62 @@ function sliceRanges(block: TextBlock, start: number, end: number): NoteTextRang
   });
 }
 
-export function sliceTextBlock(block: TextBlock, start: number, end: number, id = block.id): TextBlock {
+export function sliceTextBlock<T extends FormattableTextBlock>(block: T, start: number, end: number, id = block.id): T {
   return { ...block, id, text: block.text.slice(start, end), format: undefined, formats: sliceRanges(block, start, end) };
 }
 
-export function applyTextFormat(block: TextBlock, start: number, end: number, change: Partial<NoteTextFormat>): TextBlock {
+function isFormattableBlock(block: NoteBlock | undefined): block is FormattableTextBlock {
+  return block?.type === "TEXT" || block?.type === "CODE";
+}
+
+export function splitSelectedNoteBlocks(blocks: NoteBlock[], selection: NoteSelectionRange) {
+  const first = blocks.findIndex((block) => block.id === selection.start.blockId);
+  const last = blocks.findIndex((block) => block.id === selection.end.blockId);
+  const start = selection.start.offset;
+  const end = selection.end.offset;
+  const firstBlock = blocks[first];
+  const lastBlock = blocks[last];
+  if (first < 0 || last < first || !isFormattableBlock(firstBlock) || !isFormattableBlock(lastBlock) ||
+      start < 0 || start > firstBlock.text.length || end < 0 || end > lastBlock.text.length ||
+      (first === last && start >= end)) return null;
+
+  // 양 끝은 선택된 글자와 서식만 복사하고 사이에 있는 블록은 그대로 복사한다.
+  const selected = first === last
+    ? [sliceTextBlock(firstBlock, start, end)]
+    : [
+        ...(start < firstBlock.text.length ? [sliceTextBlock(firstBlock, start, firstBlock.text.length)] : []),
+        ...blocks.slice(first + 1, last),
+        ...(end > 0 ? [sliceTextBlock(lastBlock, 0, end)] : []),
+      ];
+  if (!selected.length) return null;
+
+  const before = sliceTextBlock(firstBlock, 0, start);
+  const after = sliceTextBlock(lastBlock, end, lastBlock.text.length);
+  const replacement = [
+    ...(before.text ? [before] : []),
+    ...(after.text ? [{ ...after, id: first === last ? crypto.randomUUID() : after.id }] : []),
+  ];
+  // 한 블록 안에서 잘라낼 때는 양쪽 글자를 한 블록으로 다시 잇는다.
+  const remainder = first === last
+    ? [{
+        ...before,
+        text: before.text + after.text,
+        formats: [
+          ...ranges(before),
+          ...ranges(after).map((range) => ({ ...range, start: range.start + before.text.length, end: range.end + before.text.length })),
+        ],
+      }]
+    : replacement;
+
+  return { first, last, selected, replacement, remainder };
+}
+
+export function applyTextFormat<T extends FormattableTextBlock>(block: T, start: number, end: number, change: Partial<NoteTextFormat>): T {
   if (start >= end) return block;
   const selected: NoteTextRange[] = [];
   const addRange = (left: number, right: number, current: NoteTextFormat = {}) => {
     const format = { ...current, ...change };
-    if (left >= right || !(format.fontFamily || format.fontSize || format.color || format.bold)) return;
+    if (left >= right || !(format.fontFamily || format.fontSize || format.color || format.bold || format.code)) return;
     selected.push({ ...format, start: left, end: right });
   };
 
@@ -58,7 +105,7 @@ export function applyTextFormat(block: TextBlock, start: number, end: number, ch
   };
 }
 
-export function editFormattedText(block: TextBlock, text: string): TextBlock {
+export function editFormattedText<T extends FormattableTextBlock>(block: T, text: string): T {
   if (text === block.text) return block;
   if (!block.formats?.length) return { ...block, text };
 
@@ -85,12 +132,12 @@ export function editFormattedText(block: TextBlock, text: string): TextBlock {
   };
 }
 
-export function textFormatAt(block: TextBlock, index: number): NoteTextFormat {
+export function textFormatAt(block: FormattableTextBlock, index: number): NoteTextFormat {
   const range = ranges(block).find((item) => item.start <= index && index < item.end);
-  return range ? { fontFamily: range.fontFamily, fontSize: range.fontSize, bold: range.bold, color: range.color } : {};
+  return range ? { fontFamily: range.fontFamily, fontSize: range.fontSize, bold: range.bold, color: range.color, code: range.code } : {};
 }
 
-export function formattedTextRuns(block: TextBlock) {
+export function formattedTextRuns(block: FormattableTextBlock) {
   const result: { text: string; format?: NoteTextFormat }[] = [];
   let start = 0;
   for (const range of ranges(block)) {

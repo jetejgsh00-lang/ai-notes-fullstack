@@ -173,7 +173,7 @@ export default function NoteTrash() {
       ) : (
         <ul className="trash-list">
           {notes.map((note) => (
-            <li key={note.id}>
+            <li key={note.id} data-selected={selectedIds.includes(note.id) || undefined}>
               <div className="trash-row">
                 <input
                   type="checkbox"

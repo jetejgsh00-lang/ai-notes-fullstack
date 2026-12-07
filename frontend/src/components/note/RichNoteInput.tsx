@@ -1,19 +1,24 @@
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
-import { noteTextColors, noteTextFonts, type NoteBlock } from "../../types/NoteBlock";
-import { formattedTextRuns } from "../../utils/noteTextFormats";
+import { noteTextColors, noteTextFonts } from "../../types/NoteBlock";
+import { formattedTextRuns, type FormattableTextBlock } from "../../utils/noteTextFormats";
 
 import { insertNoteInputText, readNoteInput, selectNoteInput } from "../../utils/noteInputSelection";
 
 type Props = Omit<ComponentProps<"div">, "onInput"> & {
-  block: Extract<NoteBlock, { type: "TEXT" }>;
+  block: FormattableTextBlock;
+  focusOnMount?: boolean;
   text: string;
   onTextInput: (element: HTMLDivElement) => void;
 };
 
-export default function RichNoteInput({ block, text, onTextInput, ...props }: Props) {
+export default function RichNoteInput({ block, text, onTextInput, focusOnMount = false, className, ...props }: Props) {
   const input = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
   const previousRuns = useRef("");
+
+  useLayoutEffect(() => {
+    if (focusOnMount) input.current?.focus({ preventScroll: true });
+  }, [focusOnMount]);
 
   useLayoutEffect(() => {
     const element = input.current;
@@ -30,6 +35,7 @@ export default function RichNoteInput({ block, text, onTextInput, ...props }: Pr
     const nodes = runs.map(({ text, format }) => {
       const span = document.createElement("span");
       span.textContent = text;
+      if (format?.code) span.classList.add("note-inline-code");
       if (format?.fontFamily) span.style.fontFamily = noteTextFonts[format.fontFamily]?.family ?? "";
       if (format?.fontSize) span.style.fontSize = `${format.fontSize}px`;
       if (format?.bold) span.style.fontWeight = "700";
@@ -60,10 +66,10 @@ export default function RichNoteInput({ block, text, onTextInput, ...props }: Pr
     <div
       {...props}
       ref={input}
-      className="note-rich-input"
+      className={className ? "note-rich-input " + className : "note-rich-input"}
       role="textbox"
       aria-multiline="true"
-      aria-placeholder="/를 눌러 블록을 삽입하세요"
+      aria-placeholder={block.type === "CODE" ? "코드 입력" : "/를 눌러 블록을 삽입하세요"}
       data-empty={!text}
       contentEditable
       suppressContentEditableWarning

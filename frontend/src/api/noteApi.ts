@@ -77,11 +77,17 @@ export async function updateNote(
   );
 }
 //ai 노트요약
-export async function summarizeNote(noteId: string, prompt = ""): Promise<string> {
+export async function summarizeNote(
+  noteId: string,
+  prompt = "",
+  previousAnswer?: string, //이어서 질문
+  selectedText?: string,
+  signal?: AbortSignal,
+): Promise<string> {
   const { data } = await api.post<{ summary: string }>(
     `/notes/${noteId}/ai-summary`,
-    { prompt },
-    { headers: await noteCsrfHeaders() },
+    { prompt, previousAnswer, selectedText },
+    { headers: await noteCsrfHeaders(), signal },
   );
   return data.summary;
 }

@@ -1,4 +1,8 @@
-import { sliceTextBlock } from "../../utils/noteTextFormats";
+import type { AiNoteEdit, AiNoteEditTarget } from "../../utils/aiNoteEdit";
+import {
+  sliceTextBlock,
+  splitSelectedNoteBlocks,
+} from "../../utils/noteTextFormats";
 import AiNotePanel from "../../components/note/AiNotePanel";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody"; //pdf용
 
@@ -33,73 +37,26 @@ import {
   moveNoteBlockBetweenNotes,
 } from "../../api/noteApi";
 import type { Note } from "../../types/Note";
-import { noteHeadingLevels, type NoteBlock } from "../../types/NoteBlock";
+import type { NoteBlock } from "../../types/NoteBlock";
 import NoteBlockEditor from "../../components/note/NoteEditor";
 import NoteOutline from "../../components/note/NoteOutline";
 import NoteBreadcrumb from "../../components/note/NoteBreadcrumb";
-import IconButton from "../../components/IconButton";
+import IconButton, { ActionIcon } from "../../components/IconButton";
 import NotePageIcon from "../../components/note/NotePageIcon";
 import NoteCategoryButton from "../../components/note/NoteCategoryButton";
-import { selectNoteInput } from "../../utils/noteInputSelection";
+import {
+  selectNoteInput,
+  type NoteSelectionRange,
+} from "../../utils/noteInputSelection";
 import {
   ensureTrailingTextBlock,
   groupNoteRows,
   moveNoteBlock,
+  moveSelectedNoteBlocks,
   readNoteBlocks,
+  summaryBlocks,
+  type BlockDropPosition,
 } from "../../utils/noteBlocks";
-import type { BlockDropPosition } from "../../utils/noteBlocks";
-
-function summaryBlocks(summary: string): NoteBlock[] {
-  const blocks: NoteBlock[] = [];
-  let code: { language: string; lines: string[] } | null = null;
-
-  for (const line of summary.split(/\r?\n/)) {
-    const text = line.trim();
-    if (code) {
-      if (/^````*$/.test(text)) {
-        blocks.push({
-          id: crypto.randomUUID(),
-          type: "CODE",
-          language: code.language,
-          text: code.lines.join("\n"),
-        });
-        code = null;
-      } else {
-        code.lines.push(line);
-      }
-      continue;
-    }
-
-    const fence = text.match(/^````*([\w+-]*)$/);
-    if (fence) {
-      code = { language: fence[1], lines: [] };
-      continue;
-    }
-    if (!text) continue;
-
-    const heading = text.match(/^(#{1,6})\s+(.+)$/);
-    const id = crypto.randomUUID();
-    if (heading) {
-      const level =
-        noteHeadingLevels[
-          Math.min(heading[1].length, noteHeadingLevels.length) - 1
-        ].level;
-      blocks.push({ id, type: "HEADING", level, text: heading[2] });
-    } else {
-      blocks.push({ id, type: "TEXT", text: text.replace(/^[-*+]\s+/, "• ") });
-    }
-  }
-
-  if (code) {
-    blocks.push({
-      id: crypto.randomUUID(),
-      type: "CODE",
-      language: code.language,
-      text: code.lines.join("\n"),
-    });
-  }
-  return ensureTrailingTextBlock(blocks);
-}
 
 type DetailResult =
   | { noteId: string; note: Note }
@@ -246,27 +203,48 @@ export default function NoteDetail() {
         <div className="note-header-path" ref={setPathHost} />
         <div className="note-header-share" ref={setShareHost} />
         <div className="note-split-toolbar">
-          <button type="button" className="note-split-trigger" popoverTarget={splitPickerId}
-            aria-label={splitSide === "left" ? "왼쪽 분할자료" : "오른쪽 분할자료"}>
-            <span>{sidebarNotes.find((note) => String(note.id) === splitNoteId)?.title.trim() ||
-              (splitNoteId ? "제목 없음" : "분할자료")}</span>
+          <button
+            type="button"
+            className="note-split-trigger"
+            popoverTarget={splitPickerId}
+            aria-label={
+              splitSide === "left" ? "왼쪽 분할자료" : "오른쪽 분할자료"
+            }
+          >
+            <span>
+              {sidebarNotes
+                .find((note) => String(note.id) === splitNoteId)
+                ?.title.trim() || (splitNoteId ? "제목 없음" : "분할자료")}
+            </span>
             <span className="note-split-chevron" aria-hidden="true" />
           </button>
-          <div id={splitPickerId} ref={splitPicker} popover="auto" className="note-split-picker"
-            role="group" aria-label="분할자료 선택">
-            {sidebarNotes.filter((note) => String(note.id) !== noteId).map((note) => {
-              const title = note.title.trim() || "제목 없음";
-              return (
-                <button key={note.id} type="button" title={title}
-                  aria-pressed={String(note.id) === splitNoteId}
-                  onClick={() => {
-                    changeSplitNote(String(note.id));
-                    splitPicker.current?.hidePopover();
-                  }}>
-                  {title}
-                </button>
-              );
-            })}
+          <div
+            id={splitPickerId}
+            ref={splitPicker}
+            popover="auto"
+            className="note-split-picker"
+            role="group"
+            aria-label="분할자료 선택"
+          >
+            {sidebarNotes
+              .filter((note) => String(note.id) !== noteId)
+              .map((note) => {
+                const title = note.title.trim() || "제목 없음";
+                return (
+                  <button
+                    key={note.id}
+                    type="button"
+                    title={title}
+                    aria-pressed={String(note.id) === splitNoteId}
+                    onClick={() => {
+                      changeSplitNote(String(note.id));
+                      splitPicker.current?.hidePopover();
+                    }}
+                  >
+                    {title}
+                  </button>
+                );
+              })}
             {!sidebarNotes.some((note) => String(note.id) !== noteId) && (
               <p>분할 보기로 열 자료가 없어요.</p>
             )}
@@ -493,6 +471,26 @@ function NoteEditor({
 }) {
   const navigate = useNavigate();
   const splitBlockDragRef = useContext(SplitBlockDragContext);
+  const paneActions = useRef<HTMLDetailsElement>(null);
+  // AI 입력칸으로 이동해도 마지막으로 드래그한 범위를 보관한다.
+  const [selectedTextRange, setSelectedTextRange] =
+    useState<NoteSelectionRange | null>(null);
+
+  useEffect(() => {
+    if (!splitBlockDragRef) return;
+
+    function closeOutside(event: PointerEvent) {
+      const menu = paneActions.current;
+      if (menu?.open && !event.composedPath().includes(menu)) {
+        menu.open = false;
+      }
+    }
+
+    document.addEventListener("pointerdown", closeOutside, true);
+    return () =>
+      document.removeEventListener("pointerdown", closeOutside, true);
+  }, [splitBlockDragRef]);
+
   const pendingBlockMoves = useRef(new Map<string, () => void>());
   const [blockMoveError, setBlockMoveError] = useState("");
 
@@ -642,8 +640,19 @@ function NoteEditor({
 
   //블록 추가함수
   function handleBlockChange(nextBlock: NoteBlock) {
-    setBlocks((previous) =>
-      previous.map((block) => (block.id === nextBlock.id ? nextBlock : block)),
+    const currentBlock = blocks.find((block) => block.id === nextBlock.id);
+    if (!currentBlock || currentBlock === nextBlock) return;
+    const typing =
+      "text" in currentBlock &&
+      "text" in nextBlock &&
+      currentBlock.type === nextBlock.type &&
+      currentBlock.text !== nextBlock.text;
+    commitBlockChange(
+      (previous) =>
+        previous.map((block) =>
+          block.id === nextBlock.id ? nextBlock : block,
+        ),
+      typing ? nextBlock.id : undefined,
     );
   }
   const [imageUploadError, setImageUploadError] = useState("");
@@ -674,16 +683,22 @@ function NoteEditor({
 
   //블록추가
   function handleInsertBlocks(id: string, replacement: NoteBlock[]) {
-    setBlocks((previous) =>
+    commitBlockChange((previous) =>
       previous.flatMap((block) => (block.id === id ? replacement : [block])),
     );
   }
-  function insertChildPageBlock(pageId: number, title: string) {
+  function insertChildPageBlock(
+    pageId: number,
+    title: string,
+    afterBlockId?: string,
+    reference = false,
+  ) {
     const pageBlock: NoteBlock = {
       id: crypto.randomUUID(),
       type: "PAGE",
       pageId,
       referenceTitle: title,
+      reference,
     };
     commitBlockChange((previous) => {
       if (
@@ -693,6 +708,14 @@ function NoteEditor({
       ) {
         return previous;
       }
+      const anchor = previous.findIndex((block) => block.id === afterBlockId);
+      if (anchor >= 0) {
+        const rowId = previous[anchor].rowId;
+        const end = rowId
+          ? previous.findLastIndex((block) => block.rowId === rowId) + 1
+          : anchor + 1;
+        return [...previous.slice(0, end), pageBlock, ...previous.slice(end)];
+      }
       const last = previous.at(-1);
       return last?.type === "TEXT" && !last.text.trim()
         ? [...previous.slice(0, -1), pageBlock, last]
@@ -700,20 +723,40 @@ function NoteEditor({
     });
   }
 
-  //삭제 직전 블록 기록
-  function commitBlockChange(change: (blocks: NoteBlock[]) => NoteBlock[]) {
+  const lastTyping = useRef<{ blockId: string; time: number } | null>(null);
+
+  function commitBlockChange(
+    change: (blocks: NoteBlock[]) => NoteBlock[],
+    typingBlockId?: string,
+  ) {
+    const time = window.performance.now();
+    const previousTyping = lastTyping.current;
+    // 같은 블록에 이어서 입력한 글자는 한 번의 실행 취소로 묶는다.
+    const grouped =
+      typingBlockId !== undefined &&
+      previousTyping?.blockId === typingBlockId &&
+      time - previousTyping.time < 650;
+    lastTyping.current = typingBlockId
+      ? { blockId: typingBlockId, time }
+      : null;
     setBlockState((previous) => {
       const nextBlocks = change(previous.blocks);
       if (nextBlocks === previous.blocks) return previous;
 
       return {
         blocks: ensureTrailingTextBlock(nextBlocks),
-        undoStack: [...previous.undoStack, previous.blocks],
+        undoStack:
+          grouped && previous.undoStack.length
+            ? previous.undoStack
+            : [...previous.undoStack.slice(-99), previous.blocks],
       };
     });
   }
   //마지막 실행 취소기록 을 꺼내고 되돌리기
   function handleUndo() {
+    if (moveLocked.current) return;
+    lastTyping.current = null;
+    setSelectedTextRange(null);
     setBlockState((previous) => {
       const lastBlocks = previous.undoStack.at(-1);
       if (!lastBlocks) return previous;
@@ -901,8 +944,26 @@ function NoteEditor({
     pasted: NoteBlock[],
     targetId?: string,
     range?: { start: number; end: number },
+    textSelectionRange?: NoteSelectionRange,
   ) {
     commitBlockChange((previous) => {
+      if (textSelectionRange) {
+        const selection = splitSelectedNoteBlocks(previous, textSelectionRange);
+        if (selection) {
+          const before =
+            textSelectionRange.start.offset > 0
+              ? selection.replacement.slice(0, 1)
+              : [];
+          const after = selection.replacement.slice(before.length);
+          return [
+            ...previous.slice(0, selection.first),
+            ...before,
+            ...pasted,
+            ...after,
+            ...previous.slice(selection.last + 1),
+          ];
+        }
+      }
       const row = groupNoteRows(previous).find((items) =>
         items.some((block) => block.id === targetId),
       );
@@ -929,6 +990,21 @@ function NoteEditor({
 
       return [...previous.slice(0, index), ...pasted, ...previous.slice(index)];
     });
+  }
+
+  function handleCutTextRange(range: NoteSelectionRange) {
+    // 본문에서 선택 범위만 제거하고, 하위 페이지 자체는 보존한다.
+    commitBlockChange((previous) => {
+      const selection = splitSelectedNoteBlocks(previous, range);
+      return selection
+        ? [
+            ...previous.slice(0, selection.first),
+            ...selection.remainder,
+            ...previous.slice(selection.last + 1),
+          ]
+        : previous;
+    });
+    setSelectedTextRange(null);
   }
 
   async function handleDeleteBlocks(ids: string[]) {
@@ -1094,7 +1170,8 @@ function NoteEditor({
     });
   }
   function handleCategoryChanged(categoryId: number | null) {
-    const updateCategory = (item: Note) => item.id === note.id ? { ...item, categoryId } : item;
+    const updateCategory = (item: Note) =>
+      item.id === note.id ? { ...item, categoryId } : item;
     setSidebarNotes((previous) => previous.map(updateCategory));
     setFavoriteNotes((previous) => previous.map(updateCategory));
   }
@@ -1106,10 +1183,156 @@ function NoteEditor({
         label="게시판에 올리기"
         onClick={handleShareToBoard}
       />
-      {note.parentNoteId === null && <NoteCategoryButton note={note} onChanged={handleCategoryChanged} />}
-      <IconButton icon="pdfExport" label="PDF 내보내기" onClick={() => window.print()} />
+      {note.parentNoteId === null && (
+        <NoteCategoryButton note={note} onChanged={handleCategoryChanged} />
+      )}
+      <IconButton
+        icon="pdfExport"
+        label="PDF 내보내기"
+        onClick={() => window.print()}
+      />
     </>
   );
+
+  // 첫 블록과 마지막 블록은 드래그한 글자만 사용한다.
+  const selectionStart = blocks.findIndex(
+    (block) => block.id === selectedTextRange?.start.blockId,
+  );
+  const selectionEnd = blocks.findIndex(
+    (block) => block.id === selectedTextRange?.end.blockId,
+  );
+  const selectedText =
+    selectedTextRange && selectionStart >= 0 && selectionEnd >= selectionStart
+      ? blocks
+          .slice(selectionStart, selectionEnd + 1)
+          .map((block, index) => {
+            if (block.type === "TABLE")
+              return block.cells.map((row) => row.join(" | ")).join("\n");
+            if (
+              block.type !== "TEXT" &&
+              block.type !== "HEADING" &&
+              block.type !== "CODE"
+            )
+              return "";
+            return block.text.slice(
+              index === 0 ? selectedTextRange.start.offset : 0,
+              selectionStart + index === selectionEnd
+                ? selectedTextRange.end.offset
+                : undefined,
+            );
+          })
+          .join("\n\n")
+          .trim()
+      : "";
+  const stickyNoteEnabled =
+    localStorage.getItem("ai-notes-sticky-enabled") !== "false"; //포스트잇 숨기
+  const [stickyStatus, setStickyStatus] = useState("");
+  const [sendingSticky, setSendingSticky] = useState(false);
+
+  async function sendToStickyNote() {
+    if (!selectedText || sendingSticky) return;
+    setSendingSticky(true);
+    setStickyStatus("");
+    try {
+      const response = await fetch("http://127.0.0.1:43927/memo", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-AI-Notes": "sticky-note",
+        },
+        body: JSON.stringify({ text: selectedText }),
+      });
+      if (!response.ok) throw new Error("포스트잇 전송에 실패했어요.");
+      setStickyStatus("포스트잇에 보냈어요.");
+    } catch {
+      setStickyStatus(
+        "보내지 못했어요. 포스트잇 앱을 실행한 뒤 다시 눌러 주세요.",
+      );
+    } finally {
+      setSendingSticky(false);
+    }
+  }
+
+  async function applyAiEdit(edit: AiNoteEdit, target: AiNoteEditTarget) {
+    // 제안을 만든 뒤 본문이 달라졌으면 이전 위치에 적용하지 않는다.
+    if (target.content !== content)
+      throw new Error(
+        "노트 내용이 바뀌었어요. 편집 제안을 다시 만들어 주세요.",
+      );
+    if (hasUnsavedChanges.current || inFlight.current || moveLocked.current) {
+      throw new Error("노트 저장이 끝난 뒤 적용해 주세요.");
+    }
+
+    const proposed = summaryBlocks(edit.content).filter(
+      (block) => block.type !== "TEXT" || block.text.trim(),
+    );
+    if (proposed.length === 0) throw new Error("적용할 블록이 없어요.");
+    const range = target.range;
+    const start = blocks.findIndex(
+      (block) => block.id === range?.start.blockId,
+    );
+    const end = blocks.findIndex((block) => block.id === range?.end.blockId);
+
+    if (edit.action === "page") {
+      const title = edit.title || "AI 하위 페이지";
+      const pageId = await createNote(
+        title,
+        JSON.stringify(ensureTrailingTextBlock(proposed)),
+        note.id,
+      );
+      insertChildPageBlock(Number(pageId), title, range?.end.blockId);
+      const child = await fetchNote(pageId).catch(() => null);
+      if (child) onSummaryPageCreated(child);
+      return { pageId, title };
+    }
+
+    if (edit.action === "replace") {
+      const first = blocks[start];
+      const last = blocks[end];
+      if (
+        !range ||
+        start < 0 ||
+        end < start ||
+        first?.type !== "TEXT" ||
+        last?.type !== "TEXT" ||
+        blocks
+          .slice(start, end + 1)
+          .some((block) => block.type !== "TEXT" || block.rowId)
+      ) {
+        throw new Error("교체하려면 일반 텍스트 블록의 글자만 선택해 주세요.");
+      }
+      const before = sliceTextBlock(first, 0, range.start.offset);
+      const after = sliceTextBlock(
+        last,
+        range.end.offset,
+        last.text.length,
+        crypto.randomUUID(),
+      );
+      commitBlockChange((previous) => [
+        ...previous.slice(0, start),
+        ...(before.text ? [before] : []),
+        ...proposed,
+        ...(after.text ? [after] : []),
+        ...previous.slice(end + 1),
+      ]);
+    } else {
+      const last = blocks.at(-1);
+      const endOfNote =
+        last?.type === "TEXT" && !last.text ? blocks.length - 1 : blocks.length;
+      const rowId = blocks[end]?.rowId;
+      const insertion = rowId
+        ? blocks.findLastIndex((block) => block.rowId === rowId) + 1
+        : end >= 0
+          ? end + 1
+          : endOfNote;
+      commitBlockChange((previous) => [
+        ...previous.slice(0, insertion),
+        ...proposed,
+        ...previous.slice(insertion),
+      ]);
+    }
+    setSelectedTextRange(null);
+  }
 
   const favoriteButton = (
     <IconButton
@@ -1153,8 +1376,10 @@ function NoteEditor({
       {pathHost ? createPortal(notePath, pathHost) : notePath}
       {creating && <p role="status">하위 페이지를 만드는 중…</p>}
       {createError && <p role="alert">{createError}</p>}
-      {favoriteHost && createPortal(favoriteButton, favoriteHost)}
-      {shareHost && createPortal(shareButton, shareHost)}
+      {favoriteHost &&
+        !splitBlockDragRef &&
+        createPortal(favoriteButton, favoriteHost)}
+      {shareHost && !splitBlockDragRef && createPortal(shareButton, shareHost)}
       {trashing && <p role="status">휴지통으로 보내는 중…</p>}
       {trashError && <p role="alert">{trashError}</p>}
       {blockMoveError && <p role="alert">{blockMoveError}</p>}
@@ -1172,7 +1397,10 @@ function NoteEditor({
               value={title}
               maxLength={200}
               onChange={(event) => {
-                const nextTitle = event.currentTarget.value.replace(/[\r\n]+/g, " ");
+                const nextTitle = event.currentTarget.value.replace(
+                  /[\r\n]+/g,
+                  " ",
+                );
                 setTitle(nextTitle);
 
                 setSidebarNotes((notes) =>
@@ -1205,7 +1433,8 @@ function NoteEditor({
               }}
             />
           </h1>
-          {!shareHost && shareButton}
+
+          {!splitBlockDragRef && !shareHost && shareButton}
         </div>
         {favoriteError && <p role="alert">{favoriteError}</p>}
         <div className="note-outline-layout">
@@ -1249,6 +1478,11 @@ function NoteEditor({
               onPasteBlocks={handlePasteBlocks}
               onCreateSubpage={handleCreateSubpage}
               onMoveBlock={handleMoveBlock}
+              onMoveSelectedBlocks={(ids, targetId, position) =>
+                commitBlockChange((previous) =>
+                  moveSelectedNoteBlocks(previous, ids, targetId, position),
+                )
+              }
               onMoveBlockBeside={handleMoveBlock}
               splitDrag={
                 splitBlockDragRef
@@ -1270,11 +1504,36 @@ function NoteEditor({
               pageNotes={pageNotes}
               currentNoteId={note.id}
               onUndo={handleUndo}
+              stickyAction={
+                stickyNoteEnabled && selectedText
+                  ? {
+                      send: () => void sendToStickyNote(),
+                      pending: sendingSticky,
+                      status: stickyStatus,
+                    }
+                  : undefined
+              }
+              onTextRangeChange={(range) => {
+                setSelectedTextRange(range);
+                setStickyStatus("");
+              }}
+              onCutTextRange={handleCutTextRange}
             />
             {imageUploadError && <p role="alert">{imageUploadError}</p>}
           </div>
           <div className="note-side-tools">
-            {!favoriteHost && favoriteButton}
+            {splitBlockDragRef && (
+              <details className="note-pane-actions" ref={paneActions}>
+                <summary aria-label="자료 작업" title="자료 작업">
+                  <ActionIcon icon="menu" />
+                </summary>
+                <div className="note-pane-actions-list">
+                  {shareButton}
+                  {favoriteButton}
+                </div>
+              </details>
+            )}
+            {!favoriteHost && !splitBlockDragRef && favoriteButton}
             <NoteOutline blocks={blocks} bodyRef={body} />
           </div>
         </div>
@@ -1313,11 +1572,64 @@ function NoteEditor({
         <AiNotePanel
           noteId={noteId}
           summaryHost={summaryHost}
+          selectedText={selectedText}
+          editTarget={{ content, range: selectedTextRange }}
+          onApplyEdit={applyAiEdit}
+          linkablePages={pageNotes
+            .filter((page) => page.id !== note.id)
+            .map((page) => ({
+              pageId: String(page.id),
+              title: page.title.trim() || "제목 없음",
+            }))}
+          // 기존 페이지는 복제하지 않고 본문에 참조 블록을 넣는다.
+          onLinkPage={(pageId, target) => {
+            if (
+              target.content !== content ||
+              hasUnsavedChanges.current ||
+              inFlight.current ||
+              moveLocked.current
+            ) {
+              throw new Error("노트가 변경됐어요. 다시 요청해 주세요.");
+            }
+            const page = pageNotes.find(
+              (item) => String(item.id) === pageId && item.id !== note.id,
+            );
+            if (!page) throw new Error("연결할 페이지를 찾지 못했어요.");
+            const title = page.title.trim() || "제목 없음";
+            insertChildPageBlock(
+              page.id,
+              title,
+              target.range?.end.blockId,
+              true,
+            );
+            return { pageId, title };
+          }}
+          onFindPage={(pageId) => {
+            const block = blocks.find(
+              (item) => item.type === "PAGE" && String(item.pageId) === pageId,
+            );
+            if (!block) return false;
+            const element = body.current?.querySelector<HTMLElement>(
+              `[data-block-id="${CSS.escape(block.id)}"]`,
+            );
+            if (!element) return false;
+            element.scrollIntoView({
+              block: "center",
+              behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+                .matches
+                ? "auto"
+                : "smooth",
+            });
+            element
+              .querySelector<HTMLElement>("a")
+              ?.focus({ preventScroll: true });
+            return true;
+          }}
+          onClearSelectedText={() => setSelectedTextRange(null)}
           onOpenSummary={() => onOpenSummary(noteId)}
           onCloseSummary={onCloseSummary}
           blocked={dirty || saving || composing || movingBlock || creating}
-          onCreatePage={async (summary) => {
-            const summaryTitle = "AI 요약";
+          onCreatePage={async (summary, summaryTitle) => {
             const pageId = await createNote(
               summaryTitle,
               JSON.stringify(summaryBlocks(summary)),

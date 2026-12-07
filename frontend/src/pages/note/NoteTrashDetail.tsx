@@ -1,3 +1,4 @@
+import { ActionIcon } from "../../components/IconButton";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import {
   fetchNotes,
@@ -92,7 +93,7 @@ export default function NoteTrashDetail() {
 
   return (
     <main>
-      <h1>휴지통 자료 상세</h1>
+      <h1 className="feature-page-title"><ActionIcon icon="trash" />휴지통 자료 상세</h1>
       {current?.error ? (
         <p role="alert">{current.error}</p>
       ) : !current ? (

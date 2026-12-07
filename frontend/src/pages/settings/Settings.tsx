@@ -15,6 +15,52 @@ export default function Settings() {
   const [splitSide, setSplitSide] = useState<"left" | "right">(() =>
     localStorage.getItem("ai-notes-split-side") === "left" ? "left" : "right",
   );
+  //포스트잇 사용
+  const [stickyNoteEnabled, setStickyNoteEnabled] = useState(
+    () => localStorage.getItem("ai-notes-sticky-enabled") !== "false",
+  );
+  //환경설정중 포스트잇 체크못하게, 실패면 이유설명
+  const [stickyBusy, setStickyBusy] = useState(false);
+  const [stickyError, setStickyError] = useState("");
+  const [stickyOffline, setStickyOffline] = useState(false);
+
+  useEffect(() => {
+    if (stickyBusy) return;
+    const controller = new AbortController();
+
+    // 트레이에서 창을 열거나 숨긴 상태를 설정에 반영한다.
+    async function refreshStickyVisibility() {
+      try {
+        const response = await fetch("http://127.0.0.1:43927/memo/visibility", {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(2000)]),
+        });
+        if (!response.ok) return;
+        const { visible } = await response.json();
+        if (!controller.signal.aborted && typeof visible === "boolean") {
+          setStickyNoteEnabled(visible);
+          setStickyOffline(false);
+          if (visible) setStickyError("");
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setStickyOffline(true);
+          setStickyNoteEnabled(false);
+        }
+      }
+    }
+
+    function refreshWhileVisible() {
+      if (document.visibilityState === "visible") void refreshStickyVisibility();
+    }
+
+    refreshWhileVisible();
+    const interval = window.setInterval(refreshWhileVisible, 3000);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+    };
+  }, [stickyBusy]);
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -114,7 +160,12 @@ export default function Settings() {
   async function handleDeleteGeminiKey() {
     if (!geminiRegistered || geminiKeyBusy) return;
     if (!window.confirm("등록된 Gemini API 키를 삭제할까요?")) return;
-    if (!window.confirm("키를 삭제하면 다시 등록할 때까지 AI 기능을 사용할 수 없어요. 삭제를 진행할까요?")) return;
+    if (
+      !window.confirm(
+        "키를 삭제하면 다시 등록할 때까지 AI 기능을 사용할 수 없어요. 삭제를 진행할까요?",
+      )
+    )
+      return;
 
     setDeletingGeminiKey(true);
     setGeminiSaveError("");
@@ -132,9 +183,18 @@ export default function Settings() {
 
   return (
     <main className="settings-page">
-      <h1 className="feature-page-title">환경설정</h1>
-      <section className="settings-section" aria-labelledby="display-settings-heading">
-        <h2 id="display-settings-heading"><ActionIcon icon="settings" />화면 설정</h2>
+      <h1 className="feature-page-title">
+        <ActionIcon icon="settings" />
+        환경설정
+      </h1>
+      <section
+        className="settings-section"
+        aria-labelledby="display-settings-heading"
+      >
+        <h2 id="display-settings-heading">
+          <ActionIcon icon="settings" />
+          화면 설정
+        </h2>
         {settings ? (
           <>
             <div className="settings-field">
@@ -170,6 +230,54 @@ export default function Settings() {
                 <option value="right">두 번째 자료를 오른쪽에 열기</option>
               </select>
             </div>
+            {/* 포스트잇 */}
+            <label>
+              <input
+                type="checkbox"
+                checked={stickyNoteEnabled}
+                disabled={stickyBusy}
+                onChange={async (event) => {
+                  if (stickyBusy) return;
+                  const enabled = event.currentTarget.checked;
+                  if (enabled && stickyOffline) {
+                    setStickyError("브라우저에서 포스트잇 앱 열기를 허용해 주세요.");
+                    localStorage.setItem("ai-notes-sticky-enabled", "true");
+                    window.location.href = "ai-notes-widget://open";
+                    return;
+                  }
+                  setStickyBusy(true);
+                  setStickyError("");
+
+                  try {
+                    const response = await fetch(
+                      "http://127.0.0.1:43927/memo/visibility",
+                      {
+                        method: "POST",
+                        headers: {
+                          "Content-Type": "application/json",
+                          "X-AI-Notes": "sticky-note",
+                        },
+                        body: JSON.stringify({ visible: enabled }),
+                      },
+                    );
+                    if (!response.ok) throw new Error("창 표시 변경 실패");
+                    localStorage.setItem(
+                      "ai-notes-sticky-enabled",
+                      String(enabled),
+                    );
+                    setStickyNoteEnabled(enabled);
+                  } catch {
+                    setStickyOffline(true);
+                    setStickyNoteEnabled(false);
+                    setStickyError("포스트잇에 연결하지 못했어요. 다시 체크하면 앱을 열 수 있어요.");
+                  } finally {
+                    setStickyBusy(false);
+                  }
+                }}
+              />
+              포스트잇 사용
+            </label>
+            {stickyError && <p role="alert">{stickyError}</p>}
 
             <button type="button" onClick={handleSave} disabled={saving}>
               {saving ? "저장 중..." : "저장"}
@@ -182,8 +290,14 @@ export default function Settings() {
         {message && <p role="status">{message}</p>}
       </section>
 
-      <section className="settings-section gemini-key-settings" aria-labelledby="gemini-key-heading">
-        <h2 id="gemini-key-heading"><ActionIcon icon="key" />Gemini API 키</h2>
+      <section
+        className="settings-section gemini-key-settings"
+        aria-labelledby="gemini-key-heading"
+      >
+        <h2 id="gemini-key-heading">
+          <ActionIcon icon="key" />
+          Gemini API 키
+        </h2>
         <div className="gemini-key-guide">
           <a
             className="gemini-key-guide-link"
@@ -199,17 +313,17 @@ export default function Settings() {
             <ol>
               <li>위 링크를 열고 본인의 Google 계정으로 로그인해 주세요.</li>
               <li>
-                API 키 목록에 사용할 키가 있으면 복사해 주세요.
-                새 키가 필요하면 <strong>Create API key</strong>를 누르세요.
+                API 키 목록에 사용할 키가 있으면 복사해 주세요. 새 키가 필요하면{" "}
+                <strong>Create API key</strong>를 누르세요.
               </li>
               <li>
-                프로젝트를 선택하라는 창이 뜨면 기존 프로젝트를 선택하거나
-                화면 안내에 따라 새 프로젝트를 만든 뒤 키를 생성해 주세요.
+                프로젝트를 선택하라는 창이 뜨면 기존 프로젝트를 선택하거나 화면
+                안내에 따라 새 프로젝트를 만든 뒤 키를 생성해 주세요.
               </li>
               <li>
                 키를 복사해 이 화면의 <strong>Gemini API 키 입력</strong>에
-                붙여넣고 <strong>키 등록</strong>을 누르세요.
-                등록에 성공하면 상태가 <strong>등록됨</strong>으로 바뀌어요.
+                붙여넣고 <strong>키 등록</strong>을 누르세요. 등록에 성공하면
+                상태가 <strong>등록됨</strong>으로 바뀌어요.
               </li>
             </ol>
           </details>

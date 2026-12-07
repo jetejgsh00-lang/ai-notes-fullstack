@@ -2,6 +2,7 @@ export interface NoteTextFormat {
   fontFamily?: keyof typeof noteTextFonts;
   fontSize?: 14 | 16 | 20 | 24 | 32;
   bold?: boolean;
+  code?: boolean;
   color?: "red" | "blue" | "green" | "purple";
 }
 
@@ -11,9 +12,18 @@ export interface NoteTextRange extends NoteTextFormat {
 }
 
 export const noteTextFonts = {
-  serif: { label: "명조", family: '"Noto Serif KR", "바탕", Batang, Georgia, serif' },
-  mono: { label: "고정폭", family: 'D2Coding, Consolas, "Malgun Gothic", monospace' },
-  malgun: { label: "맑은 고딕", family: '"맑은 고딕", "Malgun Gothic", sans-serif' },
+  serif: {
+    label: "명조",
+    family: '"Noto Serif KR", "바탕", Batang, Georgia, serif',
+  },
+  mono: {
+    label: "고정폭",
+    family: 'D2Coding, Consolas, "Malgun Gothic", monospace',
+  },
+  malgun: {
+    label: "맑은 고딕",
+    family: '"맑은 고딕", "Malgun Gothic", sans-serif',
+  },
   gulim: { label: "굴림", family: '"굴림", Gulim, sans-serif' },
   dotum: { label: "돋움", family: '"돋움", Dotum, sans-serif' },
   gungsuh: { label: "궁서", family: '"궁서", Gungsuh, serif' },
@@ -36,15 +46,34 @@ export const noteHeadingLevels = [
 export type NoteHeadingLevel = (typeof noteHeadingLevels)[number]["level"];
 
 export type NoteBlock = { id: string; rowId?: string } & (
-  | { type: "TEXT"; text: string; listNumber?: number; format?: NoteTextFormat; formats?: NoteTextRange[] }
+  | {
+      type: "TEXT";
+      text: string;
+      listNumber?: number;
+      format?: NoteTextFormat;
+      formats?: NoteTextRange[];
+    }
   | { type: "HEADING"; text: string; level: NoteHeadingLevel }
-  | { type: "TABLE"; cells: string[][]; columnWidths?: number[]; rowHeight?: number; headerRow?: boolean; headerColumn?: boolean }
-  | { type: "PAGE"; pageId: number; reference?: boolean; referenceTitle?: string }
+  | {
+      type: "TABLE";
+      cells: string[][];
+      columnWidths?: number[];
+      rowHeight?: number;
+      headerRow?: boolean;
+      headerColumn?: boolean;
+    }
+  | {
+      type: "PAGE";
+      pageId: number;
+      reference?: boolean;
+      referenceTitle?: string;
+    }
   | { type: "IMAGE"; src: string; alt: string }
-  | { type: "CODE"; text: string; language: string }
+  | { type: "CODE"; text: string; language: string; compact?: boolean; fontFamily?: NoteTextFormat["fontFamily"]; format?: NoteTextFormat; formats?: NoteTextRange[] }
   | { type: "DIVIDER" }
 );
 export type SlashMenuOption =
   | Exclude<NoteBlock["type"], "IMAGE" | "DIVIDER">
+  | "COMPACT_CODE"
   | "SUBPAGE"
   | "LINKPAGE";

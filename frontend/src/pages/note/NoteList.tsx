@@ -523,7 +523,7 @@ export default function NoteList() {
 
   return (
     <main>
-      <h1 className="feature-page-title">내 자료</h1>
+      <h1 className="feature-page-title"><ActionIcon icon="notes" />내 자료</h1>
       <div className="note-list-actions">
         <IconButton
           icon="newNote"

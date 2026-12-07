@@ -1,4 +1,4 @@
-import { noteHeadingLevels } from "../../types/NoteBlock";
+import { noteHeadingLevels, noteTextFonts } from "../../types/NoteBlock";
 import { getTableColumnWidths, getTableRowHeight } from "../../utils/noteBlocks";
 import FormattedNoteText from "./FormattedNoteText";
 import { readNoteBlocks } from "../../utils/noteBlocks";
@@ -99,14 +99,17 @@ export default function ReadOnlyNoteBody({
               <pre
                 key={block.id}
                 style={{
-                  padding: 16,
+                  padding: block.compact ? "0.35rem 0.55rem" : 16,
+                  width: block.compact ? "fit-content" : undefined,
+                  maxWidth: block.compact ? "100%" : undefined,
+                  boxSizing: "border-box",
                   borderRadius: 8,
                   background: "var(--code-bg, #f5f5f5)",
                   overflowX: "auto",
-                  fontFamily: "var(--note-code-font, monospace)",
+                  fontFamily: (block.fontFamily && noteTextFonts[block.fontFamily]?.family) || "var(--note-code-font, monospace)",
                 }}
               >
-                <code>{block.text}</code>
+                <code style={{ fontFamily: "inherit" }}><FormattedNoteText block={block} /></code>
               </pre>
             );
           case "PAGE":

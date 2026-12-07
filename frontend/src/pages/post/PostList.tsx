@@ -1,3 +1,4 @@
+import { ActionIcon } from "../../components/IconButton";
 import { boardRooms, findBoardRoom } from "../../utils/boardRooms";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
@@ -116,7 +117,7 @@ export default function PostList() {
   return (
     <main className="login-screen">
       <section className="login-card post-list" aria-labelledby="posts-heading">
-        <h1 id="posts-heading" className="feature-page-title">게시글 목록</h1>
+        <h1 id="posts-heading" className="feature-page-title"><ActionIcon icon="board" />게시글 목록</h1>
         <nav className="board-room-tabs" aria-label="게시판 방">
           <Link to={roomLink()} aria-current={!room ? "page" : undefined}>전체</Link>
           {boardRooms.map((boardRoom) => (

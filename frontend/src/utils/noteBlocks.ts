@@ -53,7 +53,8 @@ function isNoteBlock(value: unknown): value is NoteBlock {
         Number.isSafeInteger(value.pageId) &&
         value.pageId > 0 &&
         (!("reference" in value) || typeof value.reference === "boolean") &&
-        (!("referenceTitle" in value) || typeof value.referenceTitle === "string")
+        (!("referenceTitle" in value) ||
+          typeof value.referenceTitle === "string")
       );
 
     default:
@@ -94,11 +95,7 @@ export function groupNoteRows(blocks: NoteBlock[]): NoteBlock[][] {
   for (const block of blocks) {
     const row = rows.at(-1);
     const first = row?.[0];
-    if (
-      row?.length === 1 &&
-      first?.rowId &&
-      first.rowId === block.rowId
-    ) {
+    if (row?.length === 1 && first?.rowId && first.rowId === block.rowId) {
       row.push(block);
     } else {
       rows.push([block]);
@@ -111,6 +108,31 @@ function detachBlock(block: NoteBlock): NoteBlock {
   return block.rowId === undefined ? block : { ...block, rowId: undefined };
 }
 
+export function moveSelectedNoteBlocks(
+  blocks: NoteBlock[],
+  ids: string[],
+  targetId: string,
+  position: "before" | "after",
+): NoteBlock[] {
+  const selected = new Set(ids);
+  if (selected.has(targetId)) return blocks;
+
+  const moving: NoteBlock[] = [];
+  const remaining: NoteBlock[][] = [];
+  for (const row of groupNoteRows(blocks)) {
+    const picked = row.filter((block) => selected.has(block.id));
+    const kept = row.filter((block) => !selected.has(block.id));
+    // 나란히 놓인 한 쌍에서 일부만 옮기면 두 블록을 독립된 줄로 남긴다.
+    moving.push(...(kept.length ? picked.map(detachBlock) : picked));
+    if (kept.length) remaining.push(picked.length ? kept.map(detachBlock) : kept);
+  }
+
+  const targetRow = remaining.findIndex((row) => row.some((block) => block.id === targetId));
+  if (targetRow < 0 || moving.length === 0) return blocks;
+  const index = targetRow + (position === "after" ? 1 : 0);
+  return [...remaining.slice(0, index).flat(), ...moving, ...remaining.slice(index).flat()];
+}
+
 export function moveNoteBlock(
   blocks: NoteBlock[],
   draggedId: string,
@@ -121,8 +143,12 @@ export function moveNoteBlock(
   if (draggedId === targetId) return blocks;
 
   const rows = groupNoteRows(blocks);
-  const sourceRow = rows.find((row) => row.some((block) => block.id === draggedId));
-  const targetRow = rows.find((row) => row.some((block) => block.id === targetId));
+  const sourceRow = rows.find((row) =>
+    row.some((block) => block.id === draggedId),
+  );
+  const targetRow = rows.find((row) =>
+    row.some((block) => block.id === targetId),
+  );
   const dragged = sourceRow?.find((block) => block.id === draggedId);
   const target = targetRow?.find((block) => block.id === targetId);
   if (!sourceRow || !targetRow || !dragged || !target) return blocks;
@@ -142,29 +168,48 @@ export function moveNoteBlock(
       }
 
       // 같은 줄에서 블록을 빼면 남은 블록도 독립된 줄로 되돌린다.
-      const targetBlocks = row === sourceRow ? remaining.map(detachBlock) : remaining;
+      const targetBlocks =
+        row === sourceRow ? remaining.map(detachBlock) : remaining;
       const moved = detachBlock(dragged);
-      return position === "before" ? [moved, ...targetBlocks] : [...targetBlocks, moved];
+      return position === "before"
+        ? [moved, ...targetBlocks]
+        : [...targetBlocks, moved];
     }
     return row === sourceRow ? remaining.map(detachBlock) : remaining;
   });
 }
 
-export function getTableRowHeight(block: Extract<NoteBlock, { type: "TABLE" }>) {
+export function getTableRowHeight(
+  block: Extract<NoteBlock, { type: "TABLE" }>,
+) {
   const height = block.rowHeight;
   return typeof height === "number" && Number.isFinite(height)
     ? Math.min(240, Math.max(28, height))
     : undefined;
 }
 
-export function getTableColumnWidths(block: Extract<NoteBlock, { type: "TABLE" }>) {
+export function getTableColumnWidths(
+  block: Extract<NoteBlock, { type: "TABLE" }>,
+) {
   const count = block.cells.reduce((max, row) => Math.max(max, row.length), 0);
   return Array.from({ length: count }, (_, index) => {
     const width = block.columnWidths?.[index];
-    return typeof width === "number" && Number.isFinite(width)
-      ? Math.min(640, Math.max(72, width))
-      : 144;
-  });
+    //자동 열 너비 맞춤
+    if (typeof width === "number" && Number.isFinite(width)) {
+      return Math.min(640, Math.max(72, width));
+    }
+
+    const longest = block.cells.reduce((max, row) => {
+      const length = Array.from(row[index] ?? "").reduce(
+        (total, char) => total + (char.charCodeAt(0) > 127 ? 2 : 1),
+        0,
+      );
+
+      return Math.max(max, length);
+    }, 0);
+
+    return longest === 0 ? 144 : Math.min(320, Math.max(88, longest * 7 + 28));
+  }); //한글 글자 폭을 더 넓게 잡아 계산하고, 자동 너비는 최대 320px로 제한
 }
 
 export function readCopiedNoteBlocks(data: string): NoteBlock[] {
@@ -195,11 +240,117 @@ export function noteHasBodyContent(content: string, noteId: number): boolean {
       case "CODE":
         return Boolean(block.text.trim());
       case "TABLE":
-        return block.cells.some((row) => row.some((cell) => Boolean(cell.trim())));
+        return block.cells.some((row) =>
+          row.some((cell) => Boolean(cell.trim())),
+        );
       case "IMAGE":
       case "PAGE":
       case "DIVIDER":
         return true;
     }
   });
+}
+
+export function summaryBlocks(summary: string): NoteBlock[] {
+  const blocks: NoteBlock[] = [];
+  let code: { language: string; lines: string[] } | null = null;
+
+  // CR(\r)은 있어도 되고 LF(\n)는 반드시 있는 줄바꿈에서 나눈다.
+  const lines = summary.split(/\r?\n/);
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    const text = line.trim();
+
+    if (code) {
+      // 줄 전체가 백틱 3개 이상이면 코드 블록을 닫는다.
+      if (/^`{3,}$/.test(text)) {
+        blocks.push({
+          id: crypto.randomUUID(),
+          type: "CODE",
+          language: code.language,
+          text: code.lines.join("\n"),
+        });
+        code = null;
+      } else {
+        code.lines.push(line);
+      }
+      continue;
+    }
+    // 줄 시작의 백틱 3개 이상으로 코드를 열고, 바로 뒤의 언어 이름을 그룹 1에 담는다.
+    const fence = text.match(/^`{3,}([\w+-]*)$/);
+    if (fence) {
+      code = { language: fence[1], lines: [] };
+      continue;
+    }
+    if (!text) continue;
+    //표처리if // 다음 줄이 | --- | --- | 형태면 현재 줄을 표의 제목 행으로 읽는다.
+    const separator = lines[index + 1]?.trim();
+
+    if (
+      text.includes("|") &&
+      separator &&
+      /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?$/.test(separator)
+    ) {
+      const readCells = (row: string) =>
+        row
+          .trim()
+          .replace(/^\||\|$/g, "")
+          .split("|")
+          .map((cell) => cell.trim());
+
+      const cells = [readCells(text)];
+      index++; //마크다운 표 구분선 건너뛰기
+
+      while (lines[index + 1]?.trim().includes("|")) {
+        const row = readCells(lines[index + 1]);
+        if (row.length !== cells[0].length) break;
+
+        cells.push(row);
+        index++;
+      }
+
+      blocks.push({
+        id: crypto.randomUUID(),
+        type: "TABLE",
+        cells,
+        headerRow: true,
+      });
+      continue;
+    }
+
+    // 줄 시작의 # 1~6개를 그룹 1에, 공백 뒤 제목을 그룹 2에 담는다.
+    const heading = text.match(/^(#{1,6})\s+(.+)$/);
+    // 줄 시작의 번호와 점 뒤에 공백이 있으면 번호와 본문을 분리한다.
+    const numberedItem = text.match(/^(\d{1,9})\.\s+(.+)$/);
+    const id = crypto.randomUUID();
+
+    if (heading) {
+      const level =
+        noteHeadingLevels[
+          Math.min(heading[1].length, noteHeadingLevels.length) - 1
+        ].level;
+      blocks.push({ id, type: "HEADING", level, text: heading[2] });
+    } else if (numberedItem) {
+      blocks.push({
+        id,
+        type: "TEXT",
+        listNumber: Number(numberedItem[1]),
+        text: numberedItem[2],
+      });
+    } else {
+      // 줄 시작의 -, *, +와 뒤따르는 공백을 글머리표로 바꾼다.
+      blocks.push({ id, type: "TEXT", text: text.replace(/^[-*+]\s+/, "• ") });
+    }
+  }
+
+  if (code) {
+    blocks.push({
+      id: crypto.randomUUID(),
+      type: "CODE",
+      language: code.language,
+      text: code.lines.join("\n"),
+    });
+  }
+
+  return ensureTrailingTextBlock(blocks);
 }

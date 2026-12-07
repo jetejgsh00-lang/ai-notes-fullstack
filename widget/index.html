@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'"
+    />
+    <title>AI Notes 포스트잇</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        color: #453719;
+        background: linear-gradient(150deg, #fff5bc, #ffed98);
+        font: 15px/28px "Malgun Gothic", system-ui, sans-serif;
+      }
+      body::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 22px;
+        height: 22px;
+        background: linear-gradient(135deg, #d4ad53, #fce28e 46%, #edd078 47%);
+        clip-path: polygon(100% 0, 100% 100%, 0 100%);
+        pointer-events: none;
+      }
+      .memo-handle {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        min-height: 44px;
+        padding: 4px 12px;
+        background: #ac781c12;
+        user-select: none;
+        touch-action: none;
+      }
+      .memo-handle { justify-content: space-between; gap: 3px; }
+      .memo-folded .memo-handle { justify-content: center; padding: 0; }
+      .memo-folded #memo,
+      .memo-folded #memo-status,
+      .memo-folded .memo-close,
+      .memo-folded::after { display: none; }
+      .memo-fold {
+        flex: 0 0 auto;
+        width: 43px;
+        touch-action: none;
+        user-select: none;
+      }
+      .memo-close {
+        flex: 0 0 auto;
+        width: 30px;
+        font: 21px/1 system-ui, sans-serif;
+      }
+      .memo-hide {
+        display: grid;
+        place-items: center;
+        height: 32px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: #59421e;
+        cursor: pointer;
+
+      }
+      .memo-hide:is(:hover, :focus-visible) { background: #ac781c24; }
+      .workspace-brand-motion { width: 34px; fill: currentColor; overflow: visible; }
+      .workspace-brand-slash { transform-origin: 344px 263px; }
+      @media (prefers-reduced-motion: no-preference) {
+        .workspace-brand-slash { animation: slash-fall 20s ease-in-out infinite; }
+        @keyframes slash-fall {
+          0%, 88%, 100% { transform: none; }
+          91%, 92.95% { transform: translate(63px, 37px) rotate(-28deg); }
+          97%, 99.25% { transform: translate(63px, 75px) rotate(62deg); }
+          98.05% { transform: translate(63px, 69px) rotate(58deg); }
+        }
+      }
+      #memo {
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        padding: 0 20px;
+        margin: 8px 0 20px;
+        border: 0;
+        outline: none;
+        resize: none;
+        background: repeating-linear-gradient(transparent 0 27px, #8a641a22 27px 28px) local;
+        color: inherit;
+        font: inherit;
+        scrollbar-color: #c9a95a transparent;
+      }
+      #memo::placeholder { color: #78602d; }
+      #memo:focus-visible::placeholder { opacity: .8; }
+      #memo-status { margin: 0 20px 12px; font-size: 12px; }
+      #memo-status:empty { display: none; }
+    </style>
+  </head>
+  <body>
+    <header class="memo-handle">
+      <button type="button" class="memo-hide memo-fold" id="memo-fold" aria-label="포스트잇 접기" title="포스트잇 접기" aria-controls="memo" aria-expanded="true">
+        <svg class="workspace-brand-motion" viewBox="0 0 800 310" aria-hidden="true">
+        <path
+          fill-rule="evenodd"
+          d="M5 245 106 49Q130 2 176 2t70 47l105 196q18 38-21 56-37 18-59-28l-12-22q-4-8-13-8H111q-9 0-13 8l-14 26a44 44 0 0 1-58 23Q-10 283 5 245ZM130 174l35-68q10-18 20 0l35 68q10 20-11 20h-68q-21 0-11-20Z"
+        />
+        <path d="M488 261V51q0-49 43-49 39 0 63 39l108 122V51a49 49 0 0 1 98 0v210q0 49-48 49-32 0-56-27L582 162v99a47 47 0 0 1-94 0Z" />
+        <path
+          class="workspace-brand-slash"
+          d="M344 263 460 47"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="76"
+          stroke-linecap="round"
+        />
+      </svg>
+      </button>
+      <button type="button" class="memo-hide memo-close" id="memo-hide" aria-label="포스트잇 닫기" title="포스트잇 닫기">
+        <span aria-hidden="true">×</span>
+      </button>
+    </header>
+    <textarea
+      id="memo"
+      aria-label="포스트잇 메모"
+      placeholder="메모를 적어 보세요"
+    ></textarea>
+
+    <p id="memo-status" role="status"></p>
+    <script src="./renderer.js"></script>
+  </body>
+</html>

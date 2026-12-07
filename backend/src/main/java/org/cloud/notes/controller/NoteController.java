@@ -275,7 +275,8 @@ public class NoteController {
         String prompt = request == null ? null : request.prompt();
         String previousAnswer = request == null ? null : request.previousAnswer();
         String summary = aiService.summarizeNote(
-                currentUserId(principal), noteId, prompt, previousAnswer
+                currentUserId(principal), noteId, prompt, previousAnswer,
+                request == null ? null : request.selectedText()
         );
 		return new AiSummaryResponse(summary);
 	}
@@ -294,7 +295,8 @@ public class NoteController {
     //ai
     public record AiSummaryRequest(
             @Size(max = 1000) String prompt,
-            @Size(max = 12000) String previousAnswer
+            @Size(max = 12000) String previousAnswer,
+            @Size(max = 12000) String selectedText
     ) {}
 
     public record AiSummaryResponse(String summary) {}

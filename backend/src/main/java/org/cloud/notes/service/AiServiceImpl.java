@@ -36,14 +36,16 @@ public class AiServiceImpl implements AiService{
 
 
 	@Override
-	public String summarizeNote(Long userId, Long noteId, String prompt, String previousAnswer) {
+	public String summarizeNote(Long userId, Long noteId, String prompt, String previousAnswer, String selectedText) {
 		NoteDto note = noteService.selectNoteById(noteId, userId);
 		//selectNoteById(noteId, userId)에 자료 번호와 회원 번호를 함께 넘겨서 본인 자료만 조회
 		if (note == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "요약할 자료를 찾을수 없습니다.");
 		}
 
-		String summaryInput = extractSummaryText(note.getContent());
+		// 선택 범위가 있으면 해당 내용만 AI에 보낸다.
+        boolean hasSelection = selectedText != null && !selectedText.isBlank();
+        String summaryInput = hasSelection ? selectedText.strip() : extractSummaryText(note.getContent());
 
 		if (summaryInput.isBlank()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "요약할 텍스트가 없습니다.");
@@ -54,7 +56,7 @@ public class AiServiceImpl implements AiService{
 		//ai응답에서 요약문꺼내기
 		JsonNode response;
 		try {
-			response = requestGeminiSummary(apiKey, note.getTitle(), summaryInput, prompt, previousAnswer);
+			response = requestGeminiSummary(apiKey, note.getTitle(), summaryInput, prompt, previousAnswer, hasSelection);
 		} catch (RestClientResponseException e) {
             log.warn("Gemini summary request rejected with HTTP {}", e.getStatusCode().value());
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Gemini 요약 요청에 실패했습니다.");
@@ -85,13 +87,15 @@ public class AiServiceImpl implements AiService{
 	}
 	//요청
 	private JsonNode requestGeminiSummary(
-            String apiKey, String noteTitle, String summaryInput, String prompt, String previousAnswer) {
+            String apiKey, String noteTitle, String summaryInput, String prompt, String previousAnswer, boolean hasSelection) {
         String instruction = prompt == null || prompt.isBlank()
                 ? "아래 노트의 핵심 내용을 한국어로 요약해 주세요."
                 : prompt.strip();
         // 제목을 본문과 함께 요약 맥락으로 전달한다.
         String title = noteTitle == null || noteTitle.isBlank() ? "제목 없음" : noteTitle.strip();
-        String message = instruction + "\n\n[노트 제목]\n" + title + "\n\n[노트 본문]\n" + summaryInput;
+        String contextLabel = hasSelection ? "[선택한 본문]" : "[노트 본문]";
+        String message = instruction + "\n\n[노트 제목]\n" + title + "\n\n"
+                + contextLabel + "\n" + summaryInput;
         if (previousAnswer != null && !previousAnswer.isBlank()) {
             message += "\n\n[직전 AI 답변]\n" + previousAnswer.strip();
         }

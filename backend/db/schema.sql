@@ -70,7 +70,7 @@ CREATE TABLE `posts` (
   `title` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
   `content` text COLLATE utf8mb4_unicode_ci NOT NULL,
   `content_blocks` json DEFAULT NULL,
-  category varchar(50) DEFAULT NULL,
+  `category` varchar(50) DEFAULT NULL,
   room_id varchar(24) NOT NULL DEFAULT 'free',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
