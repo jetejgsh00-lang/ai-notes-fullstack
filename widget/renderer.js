@@ -35,11 +35,28 @@ function refreshCreatePageButton() {
 }
 
 let saveQueue = Promise.resolve();
+const pendingDrafts = new Map();
+const saveState = document.getElementById("memo-save-state");
+const retrySave = document.getElementById("memo-retry-save");
+
+function updateSaveState(message, failed = false) {
+  saveState.textContent = message;
+  saveState.toggleAttribute("data-failed", failed);
+  retrySave.hidden = !failed;
+}
+
+retrySave.addEventListener("click", () => {
+  const draft = pendingDrafts.get(activeMemoId);
+  if (draft) void saveMemo(draft.text).catch(() => {});
+});
 //+로 새탭을만듬, 탑을눌러 글을불러옴
 const tabList = document.getElementById("memo-tab-list");
 const addTabButton = document.getElementById("memo-add-tab");
 const memoListMenu = document.getElementById("memo-list-menu");
 const allTabs = document.getElementById("memo-all-tabs");
+window.memoApi.onTabDockPreview((visible) => {
+  tabList.toggleAttribute("data-dock-preview", visible);
+});
 
 document.addEventListener("pointerdown", (event) => {
   if (memoListMenu.open && !memoListMenu.contains(event.target))
@@ -91,6 +108,7 @@ async function loadMemo() {
     const memoId = activeMemoId;
     memoImages.replaceChildren();
     memo.value = await window.memoApi.load(memoId);
+    updateSaveState("자동 저장");
     try {
       const images = await window.memoApi.loadImages(memoId);
       for (const bytes of images)
@@ -102,23 +120,36 @@ async function loadMemo() {
     memo.readOnly = false;
     refreshCreatePageButton(); //ai페이지 만들기 버튼
   } catch (error) {
+    memo.value = "";
+    document.getElementById("memo-status").textContent = "메모를 불러오지 못했어요.";
+    refreshCreatePageButton();
     console.error("메모를 불러오지 못했어요.", error);
   }
 }
 
 function saveMemo(text) {
-  //연속입력 저장
   const memoId = activeMemoId;
-  saveQueue = saveQueue.then(() => window.memoApi.save(text, memoId));
-  const saved = saveQueue;
-  saveQueue = saved.catch((error) =>
-    console.error("메모를 저장하지 못했어요.", error),
-  );
+  const draft = { text };
+  pendingDrafts.set(memoId, draft);
+  updateSaveState("저장 중…");
+
+  const saved = saveQueue.then(() => window.memoApi.save(text, memoId));
+  // 늦게 끝난 저장이 더 최신 입력의 상태를 덮지 않게 한다.
+  saveQueue = saved.then(() => {
+    if (pendingDrafts.get(memoId) !== draft) return;
+    pendingDrafts.delete(memoId);
+    if (memoId === activeMemoId) updateSaveState("저장됨");
+  }, (error) => {
+    if (pendingDrafts.get(memoId) === draft && memoId === activeMemoId) {
+      updateSaveState("저장 실패", true);
+    }
+    console.error("메모를 저장하지 못했어요.", error);
+  });
   return saved;
 }
 
 memo.addEventListener("input", () => {
-  saveMemo(memo.value);
+  void saveMemo(memo.value).catch(() => {});
   refreshCreatePageButton(); //ai페이지 만들기 버튼
 });
 
@@ -237,6 +268,10 @@ async function hideMemo() {
   status.textContent = "";
   try {
     await saveQueue;
+    if (pendingDrafts.has(activeMemoId)) {
+      updateSaveState("저장 후 창을 닫을 수 있어요.", true);
+      return;
+    }
     await window.memoApi.hide();
   } catch {
     status.textContent = "포스트잇을 숨기지 못했어요.";
@@ -256,6 +291,10 @@ closeButton.addEventListener("click", (event) => {
 });
 //탭추가// 탭을 바꾸고, +로 새 탭을 만드는 부분
 function renderTabs() {
+  const title = memoTitles.get(activeMemoId) || `메모 ${Math.max(0, memoIds.indexOf(activeMemoId)) + 1}`;
+  const windowTitle = document.getElementById("memo-window-title");
+  windowTitle.textContent = title;
+  windowTitle.title = title;
   tabList.replaceChildren();
   allTabs.replaceChildren();
 
@@ -271,14 +310,43 @@ function renderTabs() {
     //창을 클릭해서 드래그 분리
     let dragStart = null;
     let dragged = false;
+    let wasOutside = false;
+
+    function clearPreview() {
+      window.memoApi.endTabDrag();
+      wasOutside = false;
+
+      delete document.body.dataset.pullingMemo;
+      delete button.dataset.pulling;
+    }
 
     button.addEventListener("pointerdown", (event) => {
-      if (id === "main" || event.button !== 0) return;
+      if (id === "main" || event.button !== 0 || memo.readOnly) return;
 
       dragged = false;
       dragStart = { x: event.clientX, y: event.clientY };
       button.setPointerCapture(event.pointerId);
     });
+    button.addEventListener("pointermove", (event) => {
+      if (!dragStart) return;
+      if (!dragged && Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) < 8) return;
+      dragged = true;
+      button.dataset.pulling = "true";
+      const outside =
+        event.clientX < 0 || event.clientY < 0 ||
+        event.clientX >= window.innerWidth || event.clientY >= window.innerHeight;
+      // 창 경계를 넘을 때만 미리보기 열기·숨기기 신호를 보낸다.
+      if (outside === wasOutside) return;
+
+      wasOutside = outside;
+      if (id === activeMemoId) {
+        if (outside) document.body.dataset.pullingMemo = "true";
+        else delete document.body.dataset.pullingMemo;
+      }
+      window.memoApi.setTabDragOutside(id, outside, button.textContent,
+        id === activeMemoId ? memo.value.slice(0, 12000) : undefined);
+    });
+    // 마우스를 놓은 위치에서 탭 분리나 합치기를 확정한다.
     button.addEventListener("pointerup", async (event) => {
       if (!dragStart) return;
 
@@ -287,8 +355,11 @@ function renderTabs() {
         event.clientY - dragStart.y,
       );
       dragStart = null;
-      dragged = distance >= 8;
-      if (!dragged) return;
+      dragged = dragged || distance >= 8;
+      if (!dragged) {
+        clearPreview();
+        return;
+      }
 
       const outside =
         event.clientX < 0 ||
@@ -296,22 +367,27 @@ function renderTabs() {
         event.clientX >= window.innerWidth ||
         event.clientY >= window.innerHeight;
 
-      if (!outside || memo.readOnly) return;
+      if (!outside || memo.readOnly) {
+        clearPreview();
+        return;
+      }
 
       if (detachedMemoId) {
         memo.readOnly = true;
         try {
           await saveQueue;
+          if (pendingDrafts.has(id)) return;
           const result = await window.memoApi.reattachTab(id, event.screenX, event.screenY);
           if (result === "moved") {
             await removeLocalTab(id);
-          } else if (!result && memoIds.length > 1 &&
-                     await window.memoApi.detachTab(id, event.screenX, event.screenY)) {
-            await removeLocalTab(id);
+          } else if (!result) {
+            const moved = await window.memoApi.detachTab(id, event.screenX, event.screenY);
+            if (moved === true) await removeLocalTab(id);
           }
         } catch {
           document.getElementById("memo-status").textContent = "메모를 원래 창에 합치지 못했어요.";
         } finally {
+          clearPreview();
           memo.readOnly = false;
         }
         return;
@@ -320,6 +396,7 @@ function renderTabs() {
       memo.readOnly = true;
       try {
         await saveQueue;
+        if (pendingDrafts.has(id)) return;
         const moved = await window.memoApi.detachTab(id, event.screenX, event.screenY);
         if (!moved) return;
 
@@ -334,13 +411,16 @@ function renderTabs() {
         document.getElementById("memo-status").textContent =
           "메모를 별도 창으로 분리하지 못했어요.";
       } finally {
+        clearPreview();
         memo.readOnly = false;
       }
     });
 
-    button.addEventListener("pointercancel", () => {
+    button.addEventListener("lostpointercapture", () => {
+      if (!dragStart) return;
       dragStart = null;
       dragged = false;
+      clearPreview();
     });
 
     button.addEventListener("click", (event) => {
@@ -482,18 +562,35 @@ async function openMemo(id) {
   if (memo.readOnly || id === activeMemoId) return;
 
   memo.readOnly = true;
-  activeMemoId = id;
-  renderTabs();
   await saveQueue;
+  if (pendingDrafts.has(activeMemoId)) {
+    memo.readOnly = false;
+    updateSaveState("저장 후 탭을 바꿀 수 있어요.", true);
+    return;
+  }
+
+  activeMemoId = id;
+  document.getElementById("memo-status").textContent = "";
+  renderTabs();
   await loadMemo();
 }
 addTabButton.addEventListener("click", async () => {
   addTabButton.disabled = true;
 
   try {
+    await saveQueue;
+    if (pendingDrafts.has(activeMemoId)) {
+      updateSaveState("저장 후 새 메모를 만들 수 있어요.", true);
+      return;
+    }
+
     const id = await window.memoApi.createTab();
     memoIds.push(id);
+    renderTabs();
     await openMemo(id);
+  } catch (error) {
+    console.error(error);
+    document.querySelector("#memo-status").textContent = "새 메모를 만들지 못했어요.";
   } finally {
     addTabButton.disabled = false;
   }

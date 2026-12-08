@@ -14,6 +14,12 @@ contextBridge.exposeInMainWorld("memoApi", {
   createTab: () => ipcRenderer.invoke("memo:tab-create"),
   detachTab: (memoId, x, y) =>
     ipcRenderer.invoke("memo:tab-detach", memoId, x, y), //메모분리
+  setTabDragOutside: (memoId, outside, title, text) =>
+    ipcRenderer.send("memo:tab-drag-outside", memoId, outside, title, text),
+  endTabDrag: () => ipcRenderer.send("memo:tab-drag-end"),
+  onTabDockPreview: (callback) => {
+    ipcRenderer.on("memo:tab-dock-preview", (_event, visible) => callback(visible));
+  },
   reattachTab: (memoId, x, y) => ipcRenderer.invoke("memo:tab-reattach", memoId, x, y),
   onTabReattached: (callback) => {
     ipcRenderer.on("memo:tab-reattached", (_event, memoId, deleted) => callback(memoId, deleted));

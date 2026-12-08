@@ -69,6 +69,17 @@
         touch-action: none;
         user-select: none;
       }
+      .memo-window-title {
+        min-width: 0;
+        flex: 1;
+        margin: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font: 650 13px/1.4 "Segoe UI", "Malgun Gothic", sans-serif;
+      }
+      .memo-folded .memo-window-title { display: none; }
+
       .memo-close {
         flex: 0 0 auto;
         width: 30px;
@@ -171,18 +182,45 @@
 
       #memo-create-page {
         align-self: flex-end;
-        margin: 8px 20px 12px;
-        padding: 5px 10px;
-        border: 1px solid #a7804140;
-        border-radius: 6px;
-        background: #fff5c5;
-        color: inherit;
-        font: inherit;
+        margin: 0;
+        min-height: 30px;
+        padding: 4px 9px;
+        border: 1px solid #826125;
+        border-radius: 7px;
+        background: #775520;
+        color: #fffbea;
+        font: 650 12px/1.35 "Segoe UI", "Malgun Gothic", sans-serif;
+        cursor: pointer;
       }
+
+      #memo-create-page:disabled { opacity: 0.5; cursor: default; }
+      #memo-create-page:hover:enabled { background: #624414; }
 
       .memo-folded #memo-create-page {
         display: none;
       }
+
+      #memo-tab-list [data-pulling], body[data-pulling-memo] #memo { opacity: 0.55; }
+      #memo-tab-list[data-dock-preview] {
+        outline: 2px dashed #ae7b2c;
+        outline-offset: -2px;
+        border-radius: 5px;
+      }
+
+      .memo-footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 5px 10px;
+        padding: 7px 16px 12px;
+        border-top: 1px solid #9b701d26;
+      }
+      .memo-folded .memo-footer { display: none; }
+      .memo-save-feedback { display: flex; align-items: center; gap: 5px; }
+      #memo-save-state { color: #695322; font-size: 11px; line-height: 1.4; }
+      #memo-save-state[data-failed] { color: #8c3225; }
+      #memo-retry-save { font: inherit; font-size: 11px; color: #8c3225; cursor: pointer; }
 
       .memo-tabs {
         display: flex;
@@ -210,7 +248,7 @@
       }
 
       .memo-tab[data-selected="true"] {
-        background: #fff8d0;
+        background: #fff9dd;
         box-shadow: inset 0 0 0 1px #9b701d45;
       }
 
@@ -283,7 +321,7 @@
         padding: 4px;
         border: 1px solid #ab803f66;
         border-radius: 8px;
-        background: #fff8d0;
+        background: #fff9dd;
         box-shadow: 0 4px 12px #6b4b2433;
       }
       #memo-all-tabs button {
@@ -333,6 +371,7 @@
           />
         </svg>
       </button>
+      <h1 class="memo-window-title" id="memo-window-title">포스트잇</h1>
       <button
         type="button"
         class="memo-hide memo-close"
@@ -374,11 +413,14 @@
       placeholder="메모를 적어 보세요"
     ></textarea>
     <div id="memo-images" aria-label="첨부 이미지"></div>
-    <button id="memo-create-page" type="button" disabled>
-      AI로 페이지만들기
-    </button>
-
     <p id="memo-status" role="status"></p>
+    <footer class="memo-footer">
+      <div class="memo-save-feedback">
+        <span id="memo-save-state" role="status"></span>
+        <button id="memo-retry-save" type="button" hidden>다시 저장</button>
+      </div>
+      <button id="memo-create-page" type="button" disabled>AI로 페이지 만들기</button>
+    </footer>
     <dialog id="memo-rename-dialog" aria-labelledby="memo-rename-label">
       <form>
         <label id="memo-rename-label" for="memo-rename-title">메모 제목 변경</label>

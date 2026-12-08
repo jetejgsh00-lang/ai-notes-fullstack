@@ -300,6 +300,119 @@ app.whenReady().then(() => {
     if (event.sender === sticky.webContents) return !detachedWindows.has(memoId);
     return detachedWindows.get(memoId)?.webContents === event.sender;
   }
+  // 원래 창마다 드래그 중인 포스트잇 창을 하나씩 관리한다.
+  const tabDragWindows = new Map();
+
+  function stopTabDrag(senderId) {
+    const drag = tabDragWindows.get(senderId);
+    if (!drag) return;
+    tabDragWindows.delete(senderId);
+    clearInterval(drag.timer);
+    if (drag.overMain && !sticky.isDestroyed()) sticky.webContents.send("memo:tab-dock-preview", false);
+    drag.source.removeListener("closed", drag.cleanup);
+    if (!drag.preview.isDestroyed()) drag.preview.destroy();
+  }
+
+  function isInside(point, bounds) {
+    return point.x >= bounds.x && point.x < bounds.x + bounds.width &&
+      point.y >= bounds.y && point.y < bounds.y + bounds.height;
+  }
+
+  function placeDraggedMemo(window, point) {
+    const { workArea } = screen.getDisplayNearestPoint(point);
+    const [width, height] = window.getSize();
+    const position = [
+      Math.max(workArea.x, Math.min(Math.round(point.x) + 10, workArea.x + workArea.width - width)),
+      Math.max(workArea.y, Math.min(Math.round(point.y) + 12, workArea.y + workArea.height - height)),
+    ];
+    const [x, y] = window.getPosition();
+    if (x !== position[0] || y !== position[1]) window.setPosition(...position);
+  }
+
+  // 분리 창처럼 보이되 포인터 입력은 드래그를 시작한 창에 남겨둔다.
+  ipcMain.on("memo:tab-drag-outside", (event, memoId, outside, title, text) => {
+    const source = getMemoWindow(event);
+    if (!source || typeof memoId !== "string" || !/^[0-9a-f-]{36}$/i.test(memoId) ||
+        typeof outside !== "boolean" || !canAccessMemo(event, memoId)) return;
+
+    const senderId = event.sender.id;
+    const existing = tabDragWindows.get(senderId);
+    if (existing?.memoId === memoId) {
+      existing.outside = outside;
+      existing.update();
+      return;
+    }
+    if (!outside) return;
+    stopTabDrag(senderId);
+
+    const preview = new BrowserWindow({
+      width: 320,
+      height: 450,
+      show: false,
+      skipTaskbar: true,
+      frame: false,
+      focusable: false,
+      alwaysOnTop: true,
+      backgroundColor: "#fff5bc",
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    preview.setIgnoreMouseEvents(true);
+
+    const drag = {
+      memoId,
+      source,
+      preview,
+      outside: true,
+      ready: false,
+      overMain: false,
+      cleanup: () => stopTabDrag(senderId),
+      update() {
+        if (!drag.ready || preview.isDestroyed() || source.isDestroyed()) return;
+        const point = screen.getCursorScreenPoint();
+        const overSource = isInside(point, source.getBounds());
+        const overMain = source !== sticky && !sticky.isDestroyed() && sticky.isVisible() &&
+          isInside(point, sticky.getBounds());
+        const showDock = drag.outside && !overSource && overMain;
+        if (drag.overMain !== showDock) {
+          drag.overMain = showDock;
+          if (!sticky.isDestroyed()) sticky.webContents.send("memo:tab-dock-preview", showDock);
+        }
+        if (!drag.outside || overSource || overMain) {
+          if (preview.isVisible()) preview.hide();
+          return;
+        }
+        placeDraggedMemo(preview, point);
+        if (!preview.isVisible()) preview.showInactive();
+      },
+    };
+    tabDragWindows.set(senderId, drag);
+    source.once("closed", drag.cleanup);
+    // 위젯 밖에서도 화면 좌표로 커서를 따라간다.
+    drag.timer = setInterval(drag.update, 16);
+
+    const memoText = typeof text === "string"
+      ? Promise.resolve(text.slice(0, 12000))
+      : fs.readFile(getMemoPaths(memoId).textPath, "utf8").then((value) => value.slice(0, 12000)).catch(() => "");
+    Promise.all([preview.loadFile(path.join(__dirname, "drag-preview.html")), memoText])
+      .then(async ([, value]) => {
+        if (tabDragWindows.get(senderId) !== drag || preview.isDestroyed()) return;
+        const content = JSON.stringify({
+          title: typeof title === "string" ? title.slice(0, 60) : "포스트잇 메모",
+          text: value,
+        });
+        await preview.webContents.executeJavaScript(
+          `{ const memo = ${content}; document.querySelector("h1").textContent = memo.title; document.querySelector("pre").textContent = memo.text; }`,
+        );
+        if (tabDragWindows.get(senderId) !== drag) return;
+        drag.ready = true;
+        drag.update();
+      })
+      .catch(() => {
+        if (tabDragWindows.get(senderId) === drag) stopTabDrag(senderId);
+      });
+  });
+
+  ipcMain.on("memo:tab-drag-end", (event) => stopTabDrag(event.sender.id));
 
   //탭분리요청을 받고 새창을 염
   ipcMain.handle("memo:tab-detach", async (event, memoId, x, y) => {
@@ -310,7 +423,9 @@ app.whenReady().then(() => {
     }
     if (sourceWindow !== sticky &&
         [...detachedWindows.values()].filter((window) => window === sourceWindow).length < 2) {
-      return false;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+      placeDraggedMemo(sourceWindow, { x, y });
+      return "repositioned";
     }
 
     const { textPath } = getMemoPaths(memoId);
@@ -320,23 +435,8 @@ app.whenReady().then(() => {
     if (existing && existing !== sourceWindow && !existing.isDestroyed()) return false;
 
     const memoWindow = createMemoWindow();
-    //탭 드래그 빼기
     if (Number.isFinite(x) && Number.isFinite(y)) {
-      const point = { x: Math.round(x), y: Math.round(y) };
-      const { workArea } = screen.getDisplayNearestPoint(point);
-      const [width, heigth] = memoWindow.getSize();
-
-      // 놓은 모니터의 작업 영역 안에 창을 배치
-      memoWindow.setPosition(
-        Math.max(
-          workArea.x,
-          Math.min(point.x, workArea.x + workArea.width - width),
-        ),
-        Math.max(
-          workArea.y,
-          Math.min(point.y, workArea.y + workArea.height - heigth),
-        ),
-      );
+      placeDraggedMemo(memoWindow, { x, y });
     }
 
     detachedWindows.set(memoId, memoWindow);
