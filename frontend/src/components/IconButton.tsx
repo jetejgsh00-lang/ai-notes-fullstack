@@ -12,6 +12,8 @@ const iconPaths = {
   table: "M3 4h18v16H3zM3 10h18M3 15h18M9 4v16m6-16v16",
   menu: "M4 6h16M4 12h16M4 18h16",
   collapse: "M4 5h16v14H4zM10 5v14m6-10-3 3 3 3",
+  sparkles: "M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7zM19 14v6m-3-3h6M5 3v4M3 5h4",
+  chevronRight: "m9 6 6 6-6 6",
   stickyNote: "M4 4h16v10l-6 6H4zM14 20v-6h6M8 8h8m-8 4h4",
   notes: "M4 5h6l2 3h8v11H4zM4 8h8",
   board: "M4 5h16v14H4zM8 9h8m-8 3h8m-8 3h5",

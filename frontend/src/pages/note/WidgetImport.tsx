@@ -1,0 +1,300 @@
+import { isAxiosError } from "axios";
+//웹에서 위젯의 메모화면을 보여줌
+import { useEffect, useMemo, useState } from "react";
+//AI 정리 버튼과 결과 미리보기
+import {
+  createNote,
+  fetchNotes,
+  summarizeWidgetDraft,
+  updateNote,
+  uploadNoteImage,
+} from "../../api/noteApi";
+import type { Note } from "../../types/Note";
+import type { NoteBlock } from "../../types/NoteBlock";
+//선택한 자료를 블록으로 저장
+import { ensureTrailingTextBlock, summaryBlocks } from "../../utils/noteBlocks";
+import { Link } from "react-router-dom";
+import { ActionIcon } from "../../components/IconButton";
+import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
+import "./WidgetImport.css";
+
+type WidgetDraft = {
+  text: string;
+  images: string[];
+};
+
+type PendingPage = {
+  id: string;
+  title: string;
+  blocks: NoteBlock[];
+  captures: Extract<NoteBlock, { type: "IMAGE" }>[];
+};
+
+export default function WidgetImport() {
+  const [draft, setDraft] = useState<WidgetDraft | null>(null);
+  const [error, setError] = useState("");
+  //블록형태로 저장
+  const [savingPage, setSavingPage] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [savedPageId, setSavedPageId] = useState("");
+  const [pendingPage, setPendingPage] = useState<PendingPage | null>(null);
+  //AI 정리
+  const [summary, setSummary] = useState(""); //요약
+  const [summarizing, setSummarizing] = useState(false);
+  const [summaryError, setSummaryError] = useState("");
+  //정리 후 저장할곳을 정함
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [search, setSearch] = useState("");
+  const [parentNoteId, setParentNoteId] = useState<number | null>(null);
+  const [notesError, setNotesError] = useState("");
+
+  const summaryPreview = useMemo(() => summary ? JSON.stringify(summaryBlocks(summary)) : "", [summary]);
+  const query = search.trim().toLowerCase();
+  const matchingNotes = notes.filter((note) =>
+    note.title.toLowerCase().includes(query),
+  );
+  useEffect(() => {
+    //AI 정리가 끝나면 자료 목록을 불러오고, 검색어로 제목을 걸러
+    if (!summary) return;
+    let active = true;
+
+    fetchNotes()
+      .then((items) => {
+        if (active) {
+          setNotes(items);
+          setNotesError("");
+        }
+      })
+      .catch(() => {
+        if (active) setNotesError("자료 목록을 불러오지 못했습니다.");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [summary]);
+
+  async function handleSummarize() {
+    if (!draft || summarizing || savingPage || pendingPage) return;
+
+    setSummarizing(true);
+    setSummaryError("");
+
+    try {
+      const result = await summarizeWidgetDraft(draft.text, draft.images);
+      setSummary(result);
+      setSavedPageId("");
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      const messages: Record<number, string> = {
+        401: "로그인한 뒤 다시 정리해 주세요.",
+        403: "요청이 거부됐어요. 로그인 화면에서 다시 로그인해 주세요.",
+        404: "포스트잇 정리 API를 찾을 수 없어요. Eclipse에서 최신 코드로 서버를 다시 실행해 주세요.",
+        409: "환경설정에서 Gemini API 키를 등록해 주세요.",
+        413: "첨부 용량이 너무 커요. 더 작은 캡처로 다시 시도해 주세요.",
+        502: "Gemini가 정리 결과를 반환하지 못했어요. Eclipse 콘솔에서 요약 요청 로그를 확인해 주세요.",
+      };
+      setSummaryError(status
+        ? (messages[status] ?? "서버가 정리 요청을 처리하지 못했어요.") + " (HTTP " + status + ")"
+        : "정리 요청을 보내지 못했어요. 서버 연결과 캡처를 확인해 주세요.");
+    } finally {
+      setSummarizing(false);
+    }
+  }
+  async function handleSavePage() {
+    if (!draft || !summary.trim() || parentNoteId === null || savingPage || summarizing || savedPageId) return;
+
+    setSavingPage(true);
+    setSaveError("");
+    let page = pendingPage;
+
+    try {
+      if (!page) {
+        const blocks = summaryBlocks(summary);
+        const heading = blocks.find((block) => block.type === "HEADING");
+        const title = heading?.text.trim().slice(0, 200) || "포스트잇 AI 정리";
+        const id = await createNote(title, JSON.stringify(blocks), parentNoteId);
+        page = { id, title, blocks, captures: [] };
+        if (draft.images.length) setPendingPage(page);
+      }
+
+      // 저장이 중단되면 이미 올린 캡처는 다음 시도에서 재사용한다.
+      for (let index = page.captures.length; index < draft.images.length; index++) {
+        const response = await fetch(draft.images[index]);
+        if (!response.ok) throw new Error("캡처를 읽지 못했어요.");
+        const blob = await response.blob();
+        const file = new File([blob], `capture-${index + 1}.png`, { type: "image/png" });
+        const src = await uploadNoteImage(page.id, file);
+        page = {
+          ...page,
+          captures: [...page.captures, {
+            id: crypto.randomUUID(),
+            type: "IMAGE",
+            src,
+            alt: `원본 캡처 ${index + 1}`,
+          }],
+        };
+        setPendingPage(page);
+      }
+
+      if (page.captures.length) {
+        const lastBlock = page.blocks.at(-1);
+        const summaryContent = lastBlock?.type === "TEXT" && !lastBlock.text
+          ? page.blocks.slice(0, -1)
+          : page.blocks;
+        const content = ensureTrailingTextBlock([
+          ...summaryContent,
+          ...page.captures,
+        ]);
+        await updateNote(page.id, page.title, JSON.stringify(content));
+      }
+
+      setSavedPageId(page.id);
+      setPendingPage(null);
+    } catch {
+      setSaveError(page
+        ? "하위 페이지는 만들어졌지만 캡처 저장을 마치지 못했어요. 같은 페이지에 이어서 저장할 수 있어요."
+        : "하위 페이지를 저장하지 못했어요.");
+    } finally {
+      setSavingPage(false);
+    }
+  }
+
+  useEffect(() => {
+    const draftId = window.location.hash.slice(1);
+
+    if (!/^[0-9a-f-]{36}$/i.test(draftId)) {
+      setError("포스트잇에서 'AI로 페이지 만들기' 를 눌러 열어주세요.");
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function loadDraft() {
+      try {
+        const response = await fetch(
+          `http://127.0.0.1:43927/memo/draft/${draftId}`, //Electron 위젯의 로컬 서버 주소(가져온 임시주소)
+          { signal: controller.signal },
+        );
+        if (!response.ok) throw new Error("메모 조회 실패");
+
+        const data: WidgetDraft = await response.json();
+        if (!controller.signal.aborted) setDraft(data);
+      } catch {
+        if (!controller.signal.aborted) {
+          setError("메모를 불러오지 못했어요. 포스트잇에서 다시 열어 주세요.");
+        }
+      }
+    }
+
+    void loadDraft();
+    return () => controller.abort();
+  }, []);
+
+  return (
+    <main className="widget-import">
+      <header className="widget-import-heading">
+        <span className="widget-import-mark"><ActionIcon icon="stickyNote" /></span>
+        <h1>포스트잇으로 페이지 만들기</h1>
+      </header>
+
+      {error && <p className="widget-import-error" role="alert">{error}</p>}
+      {!draft && !error && <p role="status">메모를 불러오는 중…</p>}
+
+      {draft && (
+        <div className="widget-import-grid" data-has-summary={Boolean(summary)}>
+          <section className="widget-import-card widget-import-source" aria-labelledby="widget-source-heading">
+            <h2 id="widget-source-heading"><ActionIcon icon="stickyNote" /> 원본 메모</h2>
+            {draft.text && <p className="widget-import-note">{draft.text}</p>}
+            {draft.images.length > 0 && (
+              <ul className="widget-import-images" aria-label="첨부 캡처">
+                {draft.images.map((image, index) => (
+                  <li key={index}>
+                    <img src={image} alt={`첨부 캡처 ${index + 1}`} loading="lazy" />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button
+              className="widget-import-primary"
+              type="button"
+              disabled={summarizing || savingPage || Boolean(pendingPage)}
+              onClick={() => void handleSummarize()}
+            >
+              <ActionIcon icon="sparkles" />
+              {summarizing ? "정리 중…" : summary ? "다시 정리" : "AI로 정리"}
+            </button>
+            {summaryError && <p className="widget-import-error" role="alert">{summaryError}</p>}
+          </section>
+
+          {summary && (
+            <div className="widget-import-result">
+              <section className="widget-import-card" aria-labelledby="widget-summary-heading">
+                <h2 id="widget-summary-heading"><ActionIcon icon="sparkles" /> AI 정리 결과</h2>
+                <div className="widget-import-summary">
+                  <ReadOnlyNoteBody content={summaryPreview} noteId={0} fitPreview />
+                </div>
+              </section>
+
+              <section className="widget-import-card" aria-labelledby="widget-save-heading">
+                <h2 id="widget-save-heading"><ActionIcon icon="notes" /> 저장 위치</h2>
+                <div className="widget-import-fields">
+                  <label htmlFor="widget-parent-search">
+                    자료 제목 검색
+                    <span className="widget-import-search">
+                      <ActionIcon icon="search" />
+                      <input
+                        id="widget-parent-search"
+                        type="search"
+                        value={search}
+                        disabled={savingPage || Boolean(pendingPage)}
+                        onChange={(event) => {
+                          setSearch(event.currentTarget.value);
+                          setParentNoteId(null);
+                        }}
+                        placeholder="자료 제목 입력"
+                      />
+                    </span>
+                  </label>
+                  <label htmlFor="widget-parent-note">
+                    상위 페이지 선택
+                    <select
+                      id="widget-parent-note"
+                      value={parentNoteId ?? ""}
+                      disabled={savingPage || Boolean(pendingPage)}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        setParentNoteId(value === "" ? null : Number(value));
+                      }}
+                    >
+                      <option value="">{query && matchingNotes.length === 0 ? "검색 결과 없음" : "자료를 선택하세요"}</option>
+                      {matchingNotes.map((note) => (
+                        <option key={note.id} value={note.id}>{note.title}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <button
+                  className="widget-import-primary"
+                  type="button"
+                  disabled={parentNoteId === null || savingPage || summarizing || Boolean(savedPageId)}
+                  onClick={() => void handleSavePage()}
+                >
+                  <ActionIcon icon="folderAdd" />
+                  {savingPage ? "저장 중…" : pendingPage ? "캡처 이어서 저장" : "하위 페이지로 저장"}
+                </button>
+                {notesError && <p className="widget-import-error" role="alert">{notesError}</p>}
+                {saveError && <p className="widget-import-error" role="alert">{saveError}</p>}
+                {savedPageId && (
+                  <p className="widget-import-saved" role="status">
+                    저장했어요. <Link to={`/mypage/${savedPageId}`}>저장한 페이지 열기</Link>
+                  </p>
+                )}
+              </section>
+            </div>
+          )}
+        </div>
+      )}
+    </main>
+  );
+}

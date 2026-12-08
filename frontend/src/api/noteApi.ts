@@ -91,6 +91,29 @@ export async function summarizeNote(
   );
   return data.summary;
 }
+//메모, 캡처를 백엔드로 보냄
+export async function summarizeWidgetDraft(
+  text: string,
+  images: string[],
+): Promise<string> {
+  const form = new FormData();
+  form.append("text", text);
+
+  for (const [index, image] of images.entries()) {
+    //미리보기data url를 PNG로 변환
+    const response = await fetch(image);
+    const blob = await response.blob();
+    form.append("images", blob, `capture-${index + 1}.png`);
+  }
+
+  const { data } = await api.post<{ summary: string }>( //정리결과를보냄
+    "/notes/widget-summary",
+    form,
+    { headers: await noteCsrfHeaders() }, //토큰만 넣기
+  );
+
+  return data.summary;
+}
 
 //블록이동 타입
 export async function moveNoteBlockBetweenNotes(

@@ -1,4 +1,10 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
 import Join from "./pages/member/Join";
 import Login from "./pages/member/Login";
 import PostList from "./pages/post/PostList";
@@ -12,11 +18,15 @@ import NoteTrash from "./pages/note/NoteTrash";
 import NoteTrashDetail from "./pages/note/NoteTrashDetail";
 import PostWrite from "./pages/post/PostWrite";
 import PostDetail from "./pages/post/PostDetail";
+import WidgetImport from "./pages/note/WidgetImport";
 
 function SiteCopyright() {
   const { pathname } = useLocation();
-  const show = pathname === "/login" || pathname === "/join" ||
-    pathname === "/posts" || pathname.startsWith("/posts/");
+  const show =
+    pathname === "/login" ||
+    pathname === "/join" ||
+    pathname === "/posts" ||
+    pathname.startsWith("/posts/");
   if (!show) return null;
 
   return <footer className="site-copyright">©AISTUDENTNOTE/KH</footer>;
@@ -39,6 +49,7 @@ function App() {
           <Route path="/mypage">
             <Route index element={<NoteList />} />
             <Route path="write" element={<Navigate to="/mypage" replace />} />
+            <Route path="widget-import" element={<WidgetImport />} />
             <Route path=":noteId" element={<NoteDetail />} />
             <Route path="settings" element={<Settings />} />
             <Route path="trash" element={<NoteTrash />} />

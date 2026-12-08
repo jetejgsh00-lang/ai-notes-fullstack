@@ -280,6 +280,21 @@ public class NoteController {
         );
 		return new AiSummaryResponse(summary);
 	}
+    //위젯 본문이 넘어가게
+    //웹에서 FormData로 보낸 메모와 캡처를 이 컨트롤러가 받는다.
+    @PostMapping(value = "/widget-summary", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public AiSummaryResponse summarizeWidgetDraft(
+            @RequestParam(value = "text", defaultValue = "") String text,
+            @RequestParam(value = "images", required = false) List<MultipartFile> images,
+            Principal principal
+            ) {
+
+        String summary = aiService.summarizeWidgetDraft(currentUserId(principal),
+                text,
+                images == null ? List.of() : images);
+
+        return new AiSummaryResponse(summary);
+	}
 
 
     public record CategoryNameRequest(String name) {}

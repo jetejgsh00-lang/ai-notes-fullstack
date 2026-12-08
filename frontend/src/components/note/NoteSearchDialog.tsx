@@ -17,6 +17,8 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
   const [showRecentSearches, setShowRecentSearches] = useState(false);
   const [showRecentNotes, setShowRecentNotes] = useState(true);
   const [previewNoteId, setPreviewNoteId] = useState<number | null>(null);
+  const [previewTrail, setPreviewTrail] = useState<{ rootId: number; query: string; ids: number[] } | null>(null);
+  const [previewPageError, setPreviewPageError] = useState("");
   const [showPreview, setShowPreview] = useState(true);
   const [dateFilter, setDateFilter] = useState<"all" | "today" | "week" | "month" | "custom">("all");
   const [dateFrom, setDateFrom] = useState("");
@@ -102,7 +104,29 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
     return b.updatedAt.localeCompare(a.updatedAt);
   });
 
-  const previewNote = searchResult.find((note) => note.id === previewNoteId) ?? searchResult[0];
+  const notesById = new Map((notes ?? []).map((note) => [note.id, note]));
+  const previewRoot = searchResult.find((note) => note.id === previewNoteId) ?? searchResult[0];
+  // 하위 페이지는 현재 검색 결과에 없어도 전체 자료에서 찾는다.
+  const trail = previewTrail && previewTrail.rootId === previewRoot?.id && previewTrail.query === query
+    ? previewTrail.ids
+    : [];
+  const previewNote = notesById.get(trail[trail.length - 1]) ?? previewRoot;
+
+  function selectPreview(id: number) {
+    setPreviewNoteId(id);
+    setPreviewTrail(null);
+    setPreviewPageError("");
+  }
+
+  function openPreviewPage(id: number) {
+    if (!previewRoot || id === previewNote?.id) return;
+    if (!notesById.has(id)) {
+      setPreviewPageError("이 페이지를 미리 볼 수 없어요.");
+      return;
+    }
+    setPreviewPageError("");
+    setPreviewTrail({ rootId: previewRoot.id, query, ids: [...trail, id] });
+  }
 
   async function copyNoteLink(note: Note) {
     const url = new URL(`/mypage/${note.id}`, window.location.origin);
@@ -164,7 +188,6 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
     groups[group].push(entry);
   }
   //상위 페이지 경로표시
-  const notesById = new Map((notes ?? []).map((note) => [note.id, note]));
 
   function getParenPath(note: Note): string {
     const titles: string[] = [];
@@ -339,13 +362,13 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
                     {searchResult.map((note) => (
                       <li
                         key={note.id}
-                        onMouseEnter={() => setPreviewNoteId(note.id)}
+                        onMouseEnter={() => selectPreview(note.id)}
                       >
                         <Link
                           to={`/mypage/${note.id}`} onClick={closeOnNavigation}
                           className="note-search-result-title note-title-ellipsis"
                           title={note.title}
-                          onFocus={() => setPreviewNoteId(note.id)}
+                          onFocus={() => selectPreview(note.id)}
                         >
                           {note.title}
                         </Link>
@@ -366,8 +389,14 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
               </div>
             </div>
             {(typedQuery || showRecentNotes) && showPreview && previewNote && searchResult.length > 0 && (
-              <section aria-label="자료 미리보기" tabIndex={0}>
+              <section key={previewNote.id} aria-label="자료 미리보기" tabIndex={0}>
                 <div className="note-search-preview-actions">
+                  {trail.length > 0 && (
+                    <button type="button" onClick={() => {
+                      setPreviewPageError("");
+                      setPreviewTrail((previous) => previous && { ...previous, ids: previous.ids.slice(0, -1) });
+                    }}>뒤로</button>
+                  )}
                   <button type="button" onClick={() => void copyNoteLink(previewNote)}>링크 복사</button>
                   <Link to={`/mypage/${previewNote.id}`} onClick={closeOnNavigation}>페이지 열기</Link>
                 </div>
@@ -377,11 +406,13 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
                 <small className="note-title-ellipsis" title={getParenPath(previewNote)}>
                   {getParenPath(previewNote)}
                 </small>
+                {previewPageError && <p role="alert">{previewPageError}</p>}
                 <ReadOnlyNoteBody
                   content={previewNote.content}
                   noteId={previewNote.id}
                   fitPreview
-                  getPageHref={(id) => `/mypage/${id}`}
+                  onOpenPage={openPreviewPage}
+                  getPageTitle={(id) => notesById.get(id)?.title}
                 />
               </section>
             )}

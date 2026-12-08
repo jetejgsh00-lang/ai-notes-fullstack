@@ -3,17 +3,23 @@ import { getTableColumnWidths, getTableRowHeight } from "../../utils/noteBlocks"
 import FormattedNoteText from "./FormattedNoteText";
 import { readNoteBlocks } from "../../utils/noteBlocks";
 import { Link } from "react-router-dom";
+import { ActionIcon } from "../IconButton";
+import NotePageIcon from "./NotePageIcon";
 // ReadOnlyNoteBody 함수 선언 (블록 클릭시 하위페이지열림)
 export default function ReadOnlyNoteBody({
   content,
   noteId,
   getPageHref,
+  onOpenPage,
+  getPageTitle,
   fitPreview = false,
 }: {
   content: string;
   noteId: number;
   getPageHref?: (pageId: number) => string;
   fitPreview?: boolean;
+  onOpenPage?: (pageId: number) => void;
+  getPageTitle?: (pageId: number) => string | undefined;
 }) {
   return (
     <div>
@@ -112,18 +118,31 @@ export default function ReadOnlyNoteBody({
                 <code style={{ fontFamily: "inherit" }}><FormattedNoteText block={block} /></code>
               </pre>
             );
-          case "PAGE":
+          case "PAGE": {
+            const title = getPageTitle?.(block.pageId) || block.referenceTitle || `하위 페이지 · ${block.pageId}`;
+            const label = (
+              <>
+                <span className="note-page-block-badge"><NotePageIcon noteId={block.pageId} /></span>
+                <span className="note-title-ellipsis" title={title}>{title}</span>
+                {(onOpenPage || getPageHref) && (
+                  <span className="note-page-block-arrow"><ActionIcon icon="chevronRight" /></span>
+                )}
+              </>
+            );
             return (
               <p key={block.id}>
-                {getPageHref ? (
-                  <Link to={getPageHref(block.pageId)}>
-                    하위 페이지 · {block.pageId}
-                  </Link>
+                {onOpenPage ? (
+                  <button className="note-page-block-link" type="button" onClick={() => onOpenPage(block.pageId)}>
+                    {label}
+                  </button>
+                ) : getPageHref ? (
+                  <Link className="note-page-block-link" to={getPageHref(block.pageId)}>{label}</Link>
                 ) : (
-                  `하위 페이지 · ${block.pageId}`
+                  <span className="note-page-block-link">{label}</span>
                 )}
               </p>
             );
+          }
         }
       })}
     </div>

@@ -1888,13 +1888,42 @@ textarea.note-code-body {
 
 .note-page-block-link {
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.42rem;
-  font-size: 1.0625em;
-  font-family: "NanumSquareRound", "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", var(--sans);
-  font-weight: 500;
-  letter-spacing: 0.005em;
+  align-items: center;
+  gap: .55rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 2.35rem;
+  box-sizing: border-box;
+  padding: .25rem .55rem .25rem .3rem;
+  border: 1px solid var(--border);
+  border-radius: .6rem;
+  background: light-dark(#f8f8fb, #292d37);
+  color: var(--text-h);
+  font: 600 1.025em/1.35 "NanumSquareRound", "Segoe UI", "Malgun Gothic", var(--sans);
+  text-align: start;
+  text-decoration: none;
+  vertical-align: middle;
 }
+
+:is(a, button).note-page-block-link:is(:hover, :focus-visible) {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: var(--text-h);
+  text-decoration: none;
+}
+
+.note-page-block-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.65rem;
+  block-size: 1.65rem;
+  border-radius: .4rem;
+  background: light-dark(#ececf5, #363d4d);
+}
+
+.note-page-block-arrow { display: grid; flex: none; place-items: center; color: var(--text); }
+.note-page-block-arrow svg { inline-size: .9rem; block-size: .9rem; }
 
 .note-page-icon-picker {
   flex: none;

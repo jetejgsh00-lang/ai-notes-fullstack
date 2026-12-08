@@ -1,8 +1,17 @@
 //숨겨진 아이콘설정 : Tray
 
 //포스트잇 ----------------------------------------------------
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu } = require("electron");
-//	Electron에서 app과 BrowserWindow를 가져와.
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  screen,
+  Tray,
+  Menu,
+  nativeImage,
+  shell, //브라우저에서 주소를여는 기능
+} = require("electron");
+//	Electron에서 app과 BrowserWindow를 가져옴
 // app은 앱 시작·종료를,
 // BrowserWindow는 창 생성을 담당
 const fs = require("node:fs/promises");
@@ -10,6 +19,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { startMemoBridge } = require("./memo-bridge.cjs");
+const { bytes, text } = require("node:stream/consumers");
 //	파일 경로를 조합할 때 쓰는 Node.js 기능
 
 const openMemoUrl = "ai-notes-widget://open";
@@ -33,45 +43,329 @@ app.on("second-instance", (_event, args) => {
 app.whenReady().then(() => {
   // 웹 설정에서 포스트잇 앱을 다시 실행할 수 있게 등록한다.
   const registered = process.defaultApp
-    ? app.setAsDefaultProtocolClient("ai-notes-widget", process.execPath, [__dirname])
+    ? app.setAsDefaultProtocolClient("ai-notes-widget", process.execPath, [
+        __dirname,
+      ])
     : app.setAsDefaultProtocolClient("ai-notes-widget");
   if (!registered) console.warn("포스트잇 실행 링크를 등록하지 못했어요.");
   //	Electron이 준비되면 안에 있는 코드를 실행
   const memoPath = path.join(app.getPath("userData"), "memo.txt");
   // 저장된 메모를 읽고, 처음 실행할 때 빈문자열을 반환
-  ipcMain.handle("memo:load", async () => {
+  ipcMain.handle("memo:load", async (event, memoId = "main") => {
+    if (!canAccessMemo(event, memoId)) throw new Error("메모에 접근할 수 없어요.");
+    const { textPath } = getMemoPaths(memoId);
     try {
-      return await fs.readFile(memoPath, "utf8");
+      return await fs.readFile(textPath, "utf8");
     } catch (error) {
       if (error.code === "ENOENT") return "";
       throw error;
     }
   });
   // 포스트잇의 글을 파일에 저장
-  ipcMain.handle("memo:save", async (_event, text) => {
+  ipcMain.handle("memo:save", async (event, text, memoId = "main") => {
+    if (!canAccessMemo(event, memoId)) throw new Error("메모에 접근할 수 없어요.");
     //ipcMain포스트잇 화면에서 보낸 요청을 Electron 메인 프로세스가 받아 처리하게 해 주는 기능
-    if (typeof text !== "string")
+    if (typeof text !== "string") {
       throw new Error("메모는 글자만 저장할 수 있어요");
-    await fs.writeFile(memoPath, text, "utf8");
+    }
+
+    const { textPath } = getMemoPaths(memoId);
+    //새탭의 메모 폴더는 처음저장할때 만듬
+    await fs.mkdir(path.dirname(textPath), { recursive: true }); //웹이꺼져도 실행할수있게 폴더 경로를 만듬
+    await fs.writeFile(textPath, text, "utf8");
+  });
+  //종료해도 포스트잇 내용유지
+  const imageDirectory = path.join(app.getPath("userData"), "memo-images");
+  //탭마다 글과 캡쳐를 따로저장할 경로
+  function getMemoPaths(memoId = "main") {
+    //기존 메모와 캡처는 메모1에서 그대로 읽음
+    if (memoId === "main") {
+      return { textPath: memoPath, imagesPath: imageDirectory };
+    }
+
+    if (typeof memoId !== "string" || !/^[0-9a-f-]{36}$/i.test(memoId)) {
+      throw new Error("올바르지 않은 메모 ID 입니다.");
+    }
+
+    const directory = path.join(app.getPath("userData"), "memos", memoId);
+
+    return {
+      textPath: path.join(directory, "memo.txt"),
+      imagesPath: path.join(directory, "images"),
+    };
+  }
+  // +버튼이 새메모를 만들수있게 설정
+  const memosDirectory = path.join(app.getPath("userData"), "memos");
+  //저장된 메모 탭의 ID를 불러온다.
+  ipcMain.handle("memo:tabs-load", async () => {
+    await fs.mkdir(memosDirectory, { recursive: true });
+
+    const entries = await fs.readdir(memosDirectory, { withFileTypes: true });
+    const ids = entries
+      .filter(
+        (entry) => entry.isDirectory() && /^[0-9a-f-]{36}$/i.test(entry.name),
+      )
+      .map((entry) => entry.name);
+
+    return Promise.all(
+      ["main", ...ids].map(async (id) => {
+        const { textPath } = getMemoPaths(id);
+        try {
+          const title = await fs.readFile(
+            path.join(path.dirname(textPath), "memo-title.txt"),
+            "utf8",
+          );
+          return { id, title };
+        } catch (error) {
+          if (error.code === "ENOENT") return { id, title: "" };
+          throw error;
+        }
+      }),
+    );
+  });
+  //다른 메모와 분리된 빈메모를 만든다.
+  ipcMain.handle("memo:tab-create", async (event) => {
+    const memoWindow = getMemoWindow(event);
+    if (!memoWindow) throw new Error("메모 창을 찾을 수 없어요.");
+    const memoId = randomUUID(); //새메모마다 고유번호만듬randomUUID
+    const { textPath } = getMemoPaths(memoId);
+    //fs는 파일을 읽고쓰는 Node.js모듈 require("node:fs/promises")에서 가져옴
+    await fs.mkdir(path.dirname(textPath), { recursive: true });
+    await fs.writeFile(textPath, "", "utf8");
+
+    if (memoWindow !== sticky) detachedWindows.set(memoId, memoWindow);
+    return memoId;
   });
 
-  const sticky = new BrowserWindow({
-    //포스트잇 생성
-    width: 320,
-    height: 450,
-    show: false,
-    skipTaskbar: true,
-    frame: false,
-    maximizable: false,
-    backgroundColor: "#fff5bc",
-    title: "AI Notes 포스트잇",
-    alwaysOnTop: true, //다른창위에 생성
-    webPreferences: {
-      preload: path.join(__dirname, "preload.cjs"),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
+  ipcMain.handle("memo:tab-rename", async (event, memoId, title) => {
+    if (
+      !canAccessMemo(event, memoId) ||
+      typeof memoId !== "string" ||
+      typeof title !== "string" ||
+      !title.trim() ||
+      title.trim().length > 60
+    ) {
+      throw new Error("올바르지 않은 메모 제목입니다.");
+    }
+
+    const { textPath } = getMemoPaths(memoId);
+    await fs.writeFile(
+      path.join(path.dirname(textPath), "memo-title.txt"),
+      title.trim(),
+      "utf8",
+    );
   });
+
+  ipcMain.handle("memo:tab-delete", async (event, memoId) => {
+    if (
+      !canAccessMemo(event, memoId) ||
+      typeof memoId !== "string" ||
+      memoId === "main"
+    ) {
+      throw new Error("삭제할 수 없는 메모입니다.");
+    }
+
+    const { textPath } = getMemoPaths(memoId);
+    // 메모 폴더를 Windows 휴지통으로 보낸다.
+    await shell.trashItem(path.dirname(textPath));
+    const detached = detachedWindows.get(memoId);
+    if (detached && !detached.isDestroyed()) {
+      if ([...detachedWindows.values()].filter((window) => window === detached).length === 1) {
+        deletedDetachedIds.add(memoId);
+        detached.close();
+      } else {
+        detachedWindows.delete(memoId);
+        if (!sticky.isDestroyed()) sticky.webContents.send("memo:tab-reattached", memoId, true);
+      }
+    }
+  });
+
+  ipcMain.handle("memo:image-save", async (event, bytes, memoId) => {
+    const { imagesPath } = getMemoPaths(memoId);
+    if (!canAccessMemo(event, memoId)) {
+      throw new Error("포스트잇 창에서만 이미지를 저장할 수 있어요.");
+    }
+
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength > 10 * 1024 * 1024) {
+      throw new Error("10MB 이하의 이미지를 붙여주세요.");
+    }
+
+    // 이미지로 읽을 수있는 데이터인지 확인한뒤 png로 저장
+    const image = nativeImage.createFromBuffer(Buffer.from(bytes));
+    if (image.isEmpty()) {
+      throw new Error("이미지를 읽을 수 없어요.");
+    }
+
+    await fs.mkdir(imagesPath, { recursive: true });
+    const filename = `${randomUUID()}.png`;
+    await fs.writeFile(path.join(imagesPath, filename), image.toPNG());
+  });
+  //위젯을 다시부르면 저장된 캡쳐를 불러옴
+  ipcMain.handle("memo:image-load", async (event, memoId) => {
+    const { imagesPath } = getMemoPaths(memoId);
+    if (!canAccessMemo(event, memoId)) {
+      throw new Error("포스트잇 창에서만 이미지를 불러올수 있습니다.");
+    }
+
+    //fs는 파일과 폴더를 다룸
+    //처음 실행에도 빈 목록을 불러올수있게 폴더를 준비
+    await fs.mkdir(imagesPath, { recursive: true });
+
+    const entries = await fs.readdir(imagesPath, { withFileTypes: true });
+    const images = entries.filter(
+      (entry) => entry.isFile() && /^[0-9a-f-]{36}\.png$/i.test(entry.name),
+    );
+
+    return Promise.all(
+      images.map((entry) => fs.readFile(path.join(imagesPath, entry.name))),
+    );
+  });
+  //메모,캡쳐를 준비, 웹을 여는 기능
+  let aiPageDraft = null;
+
+  ipcMain.handle("memo:open-ai-page", async (event, text, memoId) => {
+    const { imagesPath } = getMemoPaths(memoId);
+    if (!canAccessMemo(event, memoId) || typeof text !== "string") {
+      throw new Error("올바르지 않은 페이지 만들기 요청입니다.");
+    }
+
+    await fs.mkdir(imagesPath, { recursive: true });
+    const entries = await fs.readdir(imagesPath, { withFileTypes: true });
+    const imageNames = entries
+      .filter(
+        (entry) => entry.isFile() && /^[0-9a-f-]{36}\.png$/i.test(entry.name),
+      )
+      .map((entry) => entry.name);
+
+    const memoText = text.trim();
+    if (!memoText && imageNames.length === 0) {
+      throw new Error("페이지로 만들 메모나 캡처가 없습니다.");
+    }
+
+    //본문과 캡처 파일을 임시로 보관
+    const draftId = randomUUID();
+    aiPageDraft = {
+      id: draftId,
+      text: memoText,
+      imageNames,
+      imagesPath,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    };
+
+    await shell.openExternal(
+      `http://localhost:5173/mypage/widget-import#${draftId}`,
+    );
+  });
+  //웹에서 임시번호로  메모,캡쳐를 읽게 연결
+  async function readAiPageDraft(id) {
+    const draft = aiPageDraft;
+    if (!draft || draft.id !== id || Date.now() >= draft.expiresAt) {
+      return null;
+    }
+
+    const images = await Promise.all(
+      draft.imageNames.map(async (name) => {
+        const bytes = await fs.readFile(path.join(draft.imagesPath, name));
+        return `data:image/png;base64,${bytes.toString("base64")}`; //브라우저 표시주소
+      }),
+    );
+    return { text: draft.text, images };
+  }
+  //창 분리기능//// 메모 ID마다 분리된 창을 하나씩 관리한다.
+  const detachedWindows = new Map();
+  const deletedDetachedIds = new Set();
+  //기본 창과 분리 창이 같은 설정을 씀
+  function createMemoWindow() {
+    return new BrowserWindow({
+      //포스트잇 생성
+      width: 320,
+      height: 450,
+      show: false,
+      skipTaskbar: true,
+      frame: false,
+      maximizable: false,
+      backgroundColor: "#fff5bc",
+      title: "AI Notes 포스트잇",
+      alwaysOnTop: true, //다른창위에 생성
+      webPreferences: {
+        preload: path.join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+  }
+  const sticky = createMemoWindow();
+  //분리 창에서도 캡처를 불러오고, ×로 닫음
+  function canAccessMemo(event, memoId) {
+    if (event.sender === sticky.webContents) return !detachedWindows.has(memoId);
+    return detachedWindows.get(memoId)?.webContents === event.sender;
+  }
+
+  //탭분리요청을 받고 새창을 염
+  ipcMain.handle("memo:tab-detach", async (event, memoId, x, y) => {
+    const sourceWindow = getMemoWindow(event);
+    if (!sourceWindow || typeof memoId !== "string" || memoId === "main" ||
+        !canAccessMemo(event, memoId)) {
+      throw new Error("올바르지 않은 탭 분리 요청입니다.");
+    }
+    if (sourceWindow !== sticky &&
+        [...detachedWindows.values()].filter((window) => window === sourceWindow).length < 2) {
+      return false;
+    }
+
+    const { textPath } = getMemoPaths(memoId);
+    if (memoId !== "main") await fs.access(textPath);
+    //이미 분리된 메모는 열린창을 다시 보여줌
+    const existing = detachedWindows.get(memoId);
+    if (existing && existing !== sourceWindow && !existing.isDestroyed()) return false;
+
+    const memoWindow = createMemoWindow();
+    //탭 드래그 빼기
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      const point = { x: Math.round(x), y: Math.round(y) };
+      const { workArea } = screen.getDisplayNearestPoint(point);
+      const [width, heigth] = memoWindow.getSize();
+
+      // 놓은 모니터의 작업 영역 안에 창을 배치
+      memoWindow.setPosition(
+        Math.max(
+          workArea.x,
+          Math.min(point.x, workArea.x + workArea.width - width),
+        ),
+        Math.max(
+          workArea.y,
+          Math.min(point.y, workArea.y + workArea.height - heigth),
+        ),
+      );
+    }
+
+    detachedWindows.set(memoId, memoWindow);
+
+    memoWindow.once("closed", () => {
+      for (const [id, window] of detachedWindows) {
+        if (window !== memoWindow) continue;
+        detachedWindows.delete(id);
+        const deleted = deletedDetachedIds.delete(id);
+        if (!sticky.isDestroyed()) sticky.webContents.send("memo:tab-reattached", id, deleted);
+      }
+    });
+
+    try {
+      await memoWindow.loadFile(path.join(__dirname, "index.html"), {
+        query: { memoId },
+      });
+      if (memoWindow.isDestroyed()) return false;
+      memoWindow.show();
+      return true;
+    } catch (error) {
+      if (sourceWindow !== sticky && !sourceWindow.isDestroyed()) {
+        detachedWindows.set(memoId, sourceWindow);
+      }
+      if (!memoWindow.isDestroyed()) memoWindow.destroy();
+      throw error;
+    }
+  });
+
   //창연결
   async function setMemoVisible(visible) {
     if (visible) {
@@ -96,64 +390,100 @@ app.whenReady().then(() => {
     }
   });
 
+  function getMemoWindow(event) {
+    const memoWindow = BrowserWindow.fromWebContents(event.sender);
+    if (memoWindow === sticky || [...detachedWindows.values()].includes(memoWindow)) {
+      return memoWindow;
+    }
+  }
+
   ipcMain.on("memo:move", (event, dx, dy) => {
-    if (
-      event.sender !== sticky.webContents ||
-      !Number.isSafeInteger(dx) ||
-      !Number.isSafeInteger(dy)
-    )
-      return;
-    const [x, y] = sticky.getPosition();
-    sticky.setPosition(x + dx, y + dy);
+    if (!Number.isSafeInteger(dx) || !Number.isSafeInteger(dy)) return;
+    const memoWindow = getMemoWindow(event);
+    if (!memoWindow) return;
+    const [x, y] = memoWindow.getPosition();
+    memoWindow.setPosition(x + dx, y + dy);
   });
 
-  let expandedSize;
-  let normalSize;
-  ipcMain.on("memo:toggle-size", (event) => {
-    if (event.sender !== sticky.webContents || expandedSize) return;
+  ipcMain.handle("memo:tab-reattach", (event, memoId, x, y) => {
+    const memoWindow = getMemoWindow(event);
+    if (!memoWindow || memoWindow === sticky || detachedWindows.get(memoId) !== memoWindow || !sticky.isVisible()) return false;
 
+    // 분리 탭을 기본 창 안에 내려놓았을 때만 합친다.
     const bounds = sticky.getBounds();
+    if (!Number.isFinite(x) || !Number.isFinite(y) ||
+        x < bounds.x || x >= bounds.x + bounds.width ||
+        y < bounds.y || y >= bounds.y + bounds.height) return false;
+
+    if ([...detachedWindows.values()].filter((window) => window === memoWindow).length > 1) {
+      detachedWindows.delete(memoId);
+      sticky.webContents.send("memo:tab-reattached", memoId, false);
+      return "moved";
+    }
+
+    setImmediate(() => {
+      if (!memoWindow.isDestroyed()) memoWindow.close();
+      if (!sticky.isDestroyed()) sticky.focus();
+    });
+    return "closing";
+  });
+
+  // 접기와 확대 상태는 창마다 따로 관리한다.
+  const foldedSizes = new WeakMap();
+  const normalSizes = new WeakMap();
+
+  ipcMain.on("memo:toggle-size", (event) => {
+    const memoWindow = getMemoWindow(event);
+    if (!memoWindow || foldedSizes.has(memoWindow)) return;
+
+    const bounds = memoWindow.getBounds();
     const { workArea } = screen.getDisplayMatching(bounds);
+    const normalSize = normalSizes.get(memoWindow);
     const [width, height] = normalSize ?? [bounds.width * 2, bounds.height * 2];
     const nextWidth = Math.min(width, workArea.width);
     const nextHeight = Math.min(height, workArea.height);
-    sticky.setBounds({
-      x: Math.max(
-        workArea.x,
-        Math.min(bounds.x, workArea.x + workArea.width - nextWidth),
-      ),
-      y: Math.max(
-        workArea.y,
-        Math.min(bounds.y, workArea.y + workArea.height - nextHeight),
-      ),
+    memoWindow.setBounds({
+      x: Math.max(workArea.x, Math.min(bounds.x, workArea.x + workArea.width - nextWidth)),
+      y: Math.max(workArea.y, Math.min(bounds.y, workArea.y + workArea.height - nextHeight)),
       width: nextWidth,
       height: nextHeight,
     });
-    normalSize = normalSize ? undefined : [bounds.width, bounds.height];
+    if (normalSize) normalSizes.delete(memoWindow);
+    else normalSizes.set(memoWindow, [bounds.width, bounds.height]);
   });
+
   ipcMain.handle("memo:toggle-fold", (event) => {
-    if (event.sender !== sticky.webContents) return false;
+    const memoWindow = getMemoWindow(event);
+    if (!memoWindow) return false;
 
-    const bounds = sticky.getBounds();
-
-    // 접고 펼칠 때 창의 왼쪽 끝을 기준으로 크기를 바꾼다.
+    const bounds = memoWindow.getBounds();
+    const expandedSize = foldedSizes.get(memoWindow);
     if (expandedSize) {
       const [width, height] = expandedSize;
-      sticky.setResizable(true);
-      sticky.setBounds({ ...bounds, width, height });
-      expandedSize = undefined;
+      memoWindow.setResizable(true);
+      memoWindow.setBounds({ ...bounds, width, height });
+      foldedSizes.delete(memoWindow);
       return false;
     }
 
-    expandedSize = [bounds.width, bounds.height];
-    const width = 64;
-    sticky.setBounds({ ...bounds, width, height: 44 });
-    sticky.setResizable(false);
+    foldedSizes.set(memoWindow, [bounds.width, bounds.height]);
+    memoWindow.setBounds({ ...bounds, width: 64, height: 44 });
+    memoWindow.setResizable(false);
     return true;
   });
 
   ipcMain.handle("memo:hide", async (event) => {
-    if (event.sender === sticky.webContents) await setMemoVisible(false);
+    if (event.sender === sticky.webContents) {
+      await setMemoVisible(false);
+      return;
+    }
+
+    for (const memoWindow of detachedWindows.values()) {
+      if (event.sender === memoWindow.webContents) {
+        memoWindow.close();
+        return;
+      }
+    }
   });
 
   const pending = new Map();
@@ -183,6 +513,7 @@ app.whenReady().then(() => {
     setMemoVisible,
     //창이보이는 상태인지, 숨긴상태인지 확인
     () => sticky.isVisible(),
+    readAiPageDraft, //임시데이터
   );
   sticky.on("closed", () => {
     bridge.close();
@@ -190,9 +521,14 @@ app.whenReady().then(() => {
   });
 
   stickyWindow = sticky;
-  sticky.loadFile(path.join(__dirname, "index.html")).then(() => {
-    if (openRequested && !sticky.isDestroyed()) sticky.show();
-  }).catch((error) => console.error("포스트잇 화면을 불러오지 못했어요.", error));
+  sticky
+    .loadFile(path.join(__dirname, "index.html"))
+    .then(() => {
+      if (openRequested && !sticky.isDestroyed()) sticky.show();
+    })
+    .catch((error) =>
+      console.error("포스트잇 화면을 불러오지 못했어요.", error),
+    );
   //main.cjs와 같은 폴더에 있는 index.html을 찾아 창 안에 띄움
 });
 

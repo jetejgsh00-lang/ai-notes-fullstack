@@ -1237,17 +1237,20 @@ export default function NoteEditor({
                     className="note-page-block-link"
                     to={`/mypage/${block.pageId}`}
                   >
-                    <NotePageIcon
-                      noteId={block.pageId}
-                      userId={linkedPage?.userId}
-                      hasContent={Boolean(
-                        linkedPage &&
-                        noteHasBodyContent(linkedPage.content, linkedPage.id),
-                      )}
-                    />
+                    <span className="note-page-block-badge">
+                      <NotePageIcon
+                        noteId={block.pageId}
+                        userId={linkedPage?.userId}
+                        hasContent={Boolean(
+                          linkedPage &&
+                          noteHasBodyContent(linkedPage.content, linkedPage.id),
+                        )}
+                      />
+                    </span>
                     <span className="note-title-ellipsis" title={linkedTitle}>
                       {linkedTitle}
                     </span>
+                    <span className="note-page-block-arrow"><ActionIcon icon="chevronRight" /></span>
                   </Link>
                 ) : block.type === "CODE" ? (
                   <div className="note-code-area" data-compact={block.compact || undefined}>

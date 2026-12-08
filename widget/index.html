@@ -4,19 +4,29 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'"
+      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob:;"
     />
+    <!-- 어떤 파일이나 데이터를 불러올 수 있는지 정하는 보안 설정 -->
+
     <title>AI Notes 포스트잇</title>
     <style>
-      * { box-sizing: border-box; }
-      html, body { height: 100%; }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+      }
       body {
         margin: 0;
         display: flex;
         flex-direction: column;
         color: #453719;
         background: linear-gradient(150deg, #fff5bc, #ffed98);
-        font: 15px/28px "Malgun Gothic", system-ui, sans-serif;
+        font:
+          15px/28px "Malgun Gothic",
+          system-ui,
+          sans-serif;
       }
       body::after {
         content: "";
@@ -39,12 +49,20 @@
         user-select: none;
         touch-action: none;
       }
-      .memo-handle { justify-content: space-between; gap: 3px; }
-      .memo-folded .memo-handle { justify-content: center; padding: 0; }
+      .memo-handle {
+        justify-content: space-between;
+        gap: 3px;
+      }
+      .memo-folded .memo-handle {
+        justify-content: center;
+        padding: 0;
+      }
       .memo-folded #memo,
       .memo-folded #memo-status,
       .memo-folded .memo-close,
-      .memo-folded::after { display: none; }
+      .memo-folded::after {
+        display: none;
+      }
       .memo-fold {
         flex: 0 0 auto;
         width: 43px;
@@ -54,7 +72,9 @@
       .memo-close {
         flex: 0 0 auto;
         width: 30px;
-        font: 21px/1 system-ui, sans-serif;
+        font:
+          21px/1 system-ui,
+          sans-serif;
       }
       .memo-hide {
         display: grid;
@@ -65,18 +85,39 @@
         background: transparent;
         color: #59421e;
         cursor: pointer;
-
       }
-      .memo-hide:is(:hover, :focus-visible) { background: #ac781c24; }
-      .workspace-brand-motion { width: 34px; fill: currentColor; overflow: visible; }
-      .workspace-brand-slash { transform-origin: 344px 263px; }
+      .memo-hide:is(:hover, :focus-visible) {
+        background: #ac781c24;
+      }
+      .workspace-brand-motion {
+        width: 34px;
+        fill: currentColor;
+        overflow: visible;
+      }
+      .workspace-brand-slash {
+        transform-origin: 344px 263px;
+      }
       @media (prefers-reduced-motion: no-preference) {
-        .workspace-brand-slash { animation: slash-fall 20s ease-in-out infinite; }
+        .workspace-brand-slash {
+          animation: slash-fall 20s ease-in-out infinite;
+        }
         @keyframes slash-fall {
-          0%, 88%, 100% { transform: none; }
-          91%, 92.95% { transform: translate(63px, 37px) rotate(-28deg); }
-          97%, 99.25% { transform: translate(63px, 75px) rotate(62deg); }
-          98.05% { transform: translate(63px, 69px) rotate(58deg); }
+          0%,
+          88%,
+          100% {
+            transform: none;
+          }
+          91%,
+          92.95% {
+            transform: translate(63px, 37px) rotate(-28deg);
+          }
+          97%,
+          99.25% {
+            transform: translate(63px, 75px) rotate(62deg);
+          }
+          98.05% {
+            transform: translate(63px, 69px) rotate(58deg);
+          }
         }
       }
       #memo {
@@ -88,47 +129,267 @@
         border: 0;
         outline: none;
         resize: none;
-        background: repeating-linear-gradient(transparent 0 27px, #8a641a22 27px 28px) local;
+        background: repeating-linear-gradient(
+            transparent 0 27px,
+            #8a641a22 27px 28px
+          )
+          local;
         color: inherit;
         font: inherit;
         scrollbar-color: #c9a95a transparent;
       }
-      #memo::placeholder { color: #78602d; }
-      #memo:focus-visible::placeholder { opacity: .8; }
-      #memo-status { margin: 0 20px 12px; font-size: 12px; }
-      #memo-status:empty { display: none; }
+      #memo::placeholder {
+        color: #78602d;
+      }
+      #memo:focus-visible::placeholder {
+        opacity: 0.8;
+      }
+      #memo-status {
+        margin: 0 20px 12px;
+        font-size: 12px;
+      }
+      #memo-status:empty {
+        display: none;
+      }
+      #memo-images {
+        flex-shrink: 0;
+        max-height: 40%;
+        overflow: auto;
+        padding-inline: 20px;
+      }
+
+      #memo-images img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        margin-bottom: 8px;
+      }
+
+      .memo-folded #memo-images {
+        display: none;
+      }
+
+      #memo-create-page {
+        align-self: flex-end;
+        margin: 8px 20px 12px;
+        padding: 5px 10px;
+        border: 1px solid #a7804140;
+        border-radius: 6px;
+        background: #fff5c5;
+        color: inherit;
+        font: inherit;
+      }
+
+      .memo-folded #memo-create-page {
+        display: none;
+      }
+
+      .memo-tabs {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 12px 6px;
+        border-bottom: 1px solid #9b701d26;
+      }
+
+      #memo-tab-list {
+        display: flex;
+        min-width: 0;
+        overflow-x: auto;
+        flex: 1;
+        gap: 4px;
+        scrollbar-width: thin;
+      }
+
+      .memo-tab {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        border-radius: 7px;
+        background: #ac781c10;
+      }
+
+      .memo-tab[data-selected="true"] {
+        background: #fff8d0;
+        box-shadow: inset 0 0 0 1px #9b701d45;
+      }
+
+      .memo-tabs button {
+        border: 0;
+        border-radius: 6px;
+        color: inherit;
+        background: transparent;
+        font: 600 12px/1.3 system-ui, sans-serif;
+        cursor: pointer;
+      }
+
+      .memo-tabs button:hover { background: #ac781c22; }
+      .memo-tabs button:focus-visible { outline: 2px solid #846224; outline-offset: -2px; }
+      .memo-tabs [role="tab"] { padding: 6px 8px; white-space: nowrap; touch-action: none; user-select: none; }
+      .memo-tab [role="tab"] {
+        max-width: 130px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .memo-tabs .memo-tab-rename { flex: 0 0 auto; padding: 3px 5px; }
+      #memo-rename-dialog {
+        width: min(260px, calc(100% - 24px));
+        padding: 14px;
+        border: 1px solid #a780415e;
+        border-radius: 10px;
+        background: #fff7c9;
+        color: inherit;
+        font-size: 13px;
+      }
+      #memo-rename-dialog::backdrop { background: #46351840; }
+      #memo-rename-dialog input {
+        width: 100%;
+        padding: 5px 7px;
+        border: 1px solid #a7804180;
+        border-radius: 5px;
+        background: #fffbed;
+        color: inherit;
+        font: inherit;
+      }
+      .memo-rename-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+      #memo-rename-error:empty { display: none; }
+      .memo-tabs .memo-tab-delete { padding: 3px 5px; margin-right: 3px; }
+      .memo-tabs .memo-tab-delete:hover { color: #8c3225; background: #8c32251a; }
+      #memo-add-tab { flex: 0 0 25px; min-height: 25px; font-size: 17px; }
+      #memo-add-tab:disabled { opacity: .45; cursor: default; }
+
+      .memo-list-menu { position: relative; flex: 0 0 auto; }
+      .memo-list-menu summary {
+        display: grid;
+        place-items: center;
+        width: 25px;
+        height: 25px;
+        border-radius: 6px;
+        list-style: none;
+        cursor: pointer;
+      }
+      .memo-list-menu summary::-webkit-details-marker { display: none; }
+      .memo-list-menu summary:hover,
+      .memo-list-menu[open] summary { background: #ac781c22; }
+      #memo-all-tabs {
+        position: absolute;
+        z-index: 1;
+        top: calc(100% + 5px);
+        right: 0;
+        display: grid;
+        width: 138px;
+        max-height: 150px;
+        overflow: auto;
+        padding: 4px;
+        border: 1px solid #ab803f66;
+        border-radius: 8px;
+        background: #fff8d0;
+        box-shadow: 0 4px 12px #6b4b2433;
+      }
+      #memo-all-tabs button {
+        padding: 6px 8px;
+        text-align: left;
+      }
+      #memo-all-tabs [aria-current="true"] { background: #ac781c24; }
+
+      .memo-folded .memo-tabs {
+        display: none;
+      }
     </style>
   </head>
   <body>
     <header class="memo-handle">
-      <button type="button" class="memo-hide memo-fold" id="memo-fold" aria-label="포스트잇 접기" title="포스트잇 접기" aria-controls="memo" aria-expanded="true">
-        <svg class="workspace-brand-motion" viewBox="0 0 800 310" aria-hidden="true">
-        <path
-          fill-rule="evenodd"
-          d="M5 245 106 49Q130 2 176 2t70 47l105 196q18 38-21 56-37 18-59-28l-12-22q-4-8-13-8H111q-9 0-13 8l-14 26a44 44 0 0 1-58 23Q-10 283 5 245ZM130 174l35-68q10-18 20 0l35 68q10 20-11 20h-68q-21 0-11-20Z"
-        />
-        <path d="M488 261V51q0-49 43-49 39 0 63 39l108 122V51a49 49 0 0 1 98 0v210q0 49-48 49-32 0-56-27L582 162v99a47 47 0 0 1-94 0Z" />
-        <path
-          class="workspace-brand-slash"
-          d="M344 263 460 47"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="76"
-          stroke-linecap="round"
-        />
-      </svg>
+      <button
+        type="button"
+        class="memo-hide memo-fold"
+        id="memo-fold"
+        aria-label="포스트잇 접기"
+        title="포스트잇 접기"
+        aria-controls="memo"
+        aria-expanded="true"
+      >
+        <svg
+          class="workspace-brand-motion"
+          viewBox="0 0 800 310"
+          aria-hidden="true"
+        >
+          <!-- 로고 -->
+          <path
+            fill-rule="evenodd"
+            d="M5 245 106 49Q130 2 176 2t70 47l105 196q18 38-21 56-37 18-59-28l-12-22q-4-8-13-8H111q-9 0-13 8l-14 26a44 44 0 0 1-58 23Q-10 283 5 245ZM130 174l35-68q10-18 20 0l35 68q10 20-11 20h-68q-21 0-11-20Z"
+          />
+          <!-- A -->
+          <path
+            d="M488 261V51q0-49 43-49 39 0 63 39l108 122V51a49 49 0 0 1 98 0v210q0 49-48 49-32 0-56-27L582 162v99a47 47 0 0 1-94 0Z"
+          />
+          <!-- N -->
+          <path
+            class="workspace-brand-slash"
+            d="M344 263 460 47"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="76"
+            stroke-linecap="round"
+          />
+        </svg>
       </button>
-      <button type="button" class="memo-hide memo-close" id="memo-hide" aria-label="포스트잇 닫기" title="포스트잇 닫기">
+      <button
+        type="button"
+        class="memo-hide memo-close"
+        id="memo-hide"
+        aria-label="포스트잇 닫기"
+        title="포스트잇 닫기"
+      >
         <span aria-hidden="true">×</span>
       </button>
     </header>
+    <!-- 메모 텝창만들기 -->
+    <div class="memo-tabs">
+      <div id="memo-tab-list" role="tablist" aria-label="포스트잇 메모">
+        <button
+          type="button"
+          id="memo-tab-main"
+          role="tab"
+          aria-selected="true"
+          aria-controls="memo"
+        >
+          메모 1
+        </button>
+      </div>
+
+      <button type="button" id="memo-add-tab" aria-label="새 메모 탭" disabled>
+        +
+      </button>
+      <details class="memo-list-menu" id="memo-list-menu">
+        <summary aria-label="전체 메모 목록" title="전체 메모 목록">
+          <span aria-hidden="true">▾</span>
+        </summary>
+        <div id="memo-all-tabs" aria-label="메모 선택"></div>
+      </details>
+    </div>
+
     <textarea
       id="memo"
       aria-label="포스트잇 메모"
       placeholder="메모를 적어 보세요"
     ></textarea>
+    <div id="memo-images" aria-label="첨부 이미지"></div>
+    <button id="memo-create-page" type="button" disabled>
+      AI로 페이지만들기
+    </button>
 
     <p id="memo-status" role="status"></p>
+    <dialog id="memo-rename-dialog" aria-labelledby="memo-rename-label">
+      <form>
+        <label id="memo-rename-label" for="memo-rename-title">메모 제목 변경</label>
+        <input id="memo-rename-title" type="text" maxlength="60" required />
+        <p id="memo-rename-error" role="alert"></p>
+        <div class="memo-rename-actions">
+          <button type="button" id="memo-rename-cancel">취소</button>
+          <button type="submit">저장</button>
+        </div>
+      </form>
+    </dialog>
     <script src="./renderer.js"></script>
   </body>
 </html>

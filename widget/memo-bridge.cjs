@@ -7,7 +7,12 @@ const allowedOrigins = new Set([
 ]);
 const maxBodyBytes = 256 * 1024;
 
-function startMemoBridge(appendMemo, setMemoVisible, isMemoVisible) {
+function startMemoBridge(
+  appendMemo,
+  setMemoVisible,
+  isMemoVisible,
+  readAiPageDraft,
+) {
   //환경설정에서 켜져있는지 확인가능
   const server = http.createServer(async (request, response) => {
     const origin = request.headers.origin;
@@ -22,6 +27,28 @@ function startMemoBridge(appendMemo, setMemoVisible, isMemoVisible) {
 
     response.setHeader("Access-Control-Allow-Origin", origin);
     response.setHeader("Vary", "Origin");
+    //임시데이터 조회경로
+    const draftMatch = /^\/memo\/draft\/([0-9a-f-]{36})$/i.exec(
+      request.url ?? "",
+    );
+
+    if (request.method === "GET" && draftMatch) {
+      response.setHeader("Cache-Control", "no-store");
+
+      try {
+        const draft = await readAiPageDraft(draftMatch[1]); //주소끝에 임시번호
+        if (!draft) {
+          response.writeHead(404).end(); //없으면 404
+          return;
+        }
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(JSON.stringify(draft));
+      } catch {
+        response.writeHead(500).end();
+      }
+      return;
+    }
+
     if (request.method === "GET" && request.url === "/memo/visibility") {
       //포스트잇이 켜진지 바로확인(경로)로확인
       response.setHeader("Cache-Control", "no-store");
