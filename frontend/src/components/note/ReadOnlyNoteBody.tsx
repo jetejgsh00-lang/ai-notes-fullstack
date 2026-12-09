@@ -3,8 +3,8 @@ import { getTableColumnWidths, getTableRowHeight } from "../../utils/noteBlocks"
 import FormattedNoteText from "./FormattedNoteText";
 import { readNoteBlocks } from "../../utils/noteBlocks";
 import { Link } from "react-router-dom";
-import { ActionIcon } from "../IconButton";
 import NotePageIcon from "./NotePageIcon";
+import SiteLink from "./SiteLink";
 // 저장된 블록을 읽기 전용으로 표시하고 화면에 맞춰 페이지 링크를 처리한다.
 export default function ReadOnlyNoteBody({
   content,
@@ -25,6 +25,8 @@ export default function ReadOnlyNoteBody({
     <div>
       {readNoteBlocks(content, String(noteId)).map((block) => {
         switch (block.type) {
+          case "SITE_LINK":
+            return <SiteLink key={block.id} url={block.url} />;
           case "DIVIDER":
             return <hr key={block.id} className="note-divider" />;
           case "TEXT":
@@ -124,9 +126,6 @@ export default function ReadOnlyNoteBody({
               <>
                 <span className="note-page-block-badge"><NotePageIcon noteId={block.pageId} /></span>
                 <span className="note-title-ellipsis" title={title}>{title}</span>
-                {(onOpenPage || getPageHref) && (
-                  <span className="note-page-block-arrow"><ActionIcon icon="chevronRight" /></span>
-                )}
               </>
             );
             return (

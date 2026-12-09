@@ -479,8 +479,7 @@ button:disabled {
 .trash-select-all,
 .trash-row,
 .trash-row-details a,
-.trash-row-actions,
-.trash-action {
+.trash-row-actions {
   display: flex;
   align-items: center;
   gap: 0.55rem;
@@ -524,17 +523,6 @@ button:disabled {
 .trash-row-details a {
   font-weight: 650;
   overflow-wrap: anywhere;
-}
-.trash-action {
-  font-size: 0.8rem;
-}
-.trash-action svg {
-  flex: none;
-  inline-size: 1rem;
-  block-size: 1rem;
-}
-.trash-action-danger {
-  color: var(--danger);
 }
 .trash-preview {
   margin-block-start: 0.65rem;
@@ -877,6 +865,8 @@ button:disabled {
 
 .note-search-items > ul {
   flex: 1;
+  padding-inline-start: 0;
+  list-style: none;
 }
 
 .note-search-columns > section .note-sized-table :is(th, td) {
@@ -1020,16 +1010,6 @@ button:disabled {
   align-items: center;
   gap: 0.5rem;
   margin-block: 0.75rem 1rem;
-}
-
-.note-list-actions > button:first-child {
-  color: var(--primary-ink);
-  background: var(--primary);
-  border-color: transparent;
-}
-
-.note-list-actions > button:first-child:hover:enabled {
-  filter: brightness(0.9);
 }
 
 .note-slash-menu {
@@ -1889,41 +1869,36 @@ textarea.note-code-body {
 .note-page-block-link {
   display: inline-flex;
   align-items: center;
-  gap: .55rem;
+  gap: 0.3rem;
   min-inline-size: 0;
   max-inline-size: 100%;
-  min-block-size: 2.35rem;
+  min-block-size: 2rem;
   box-sizing: border-box;
-  padding: .25rem .55rem .25rem .3rem;
-  border: 1px solid var(--border);
-  border-radius: .6rem;
-  background: light-dark(#f8f8fb, #292d37);
+  padding: 0.15rem 0.25rem;
+  border: 0;
+  background: transparent;
   color: var(--text-h);
-  font: 600 1.025em/1.35 "NanumSquareRound", "Segoe UI", "Malgun Gothic", var(--sans);
+  font: 500 1rem/1.4 "NanumSquareRound", "Segoe UI", "Malgun Gothic", var(--sans);
   text-align: start;
   text-decoration: none;
   vertical-align: middle;
+  opacity: 0.88;
 }
 
 :is(a, button).note-page-block-link:is(:hover, :focus-visible) {
-  background: var(--accent-bg);
-  border-color: var(--accent-border);
   color: var(--text-h);
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  opacity: 1;
 }
 
 .note-page-block-badge {
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: 1.65rem;
-  block-size: 1.65rem;
-  border-radius: .4rem;
-  background: light-dark(#ececf5, #363d4d);
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
 }
-
-.note-page-block-arrow { display: grid; flex: none; place-items: center; color: var(--text); }
-.note-page-block-arrow svg { inline-size: .9rem; block-size: .9rem; }
 
 .note-page-icon-picker {
   flex: none;
@@ -2147,7 +2122,36 @@ textarea.note-code-body {
 }
 
 .note-search-items > ul > li {
+  display: grid;
+  grid-template-columns: 0.55rem minmax(0, 1fr);
+  column-gap: 0.4rem;
   min-inline-size: 0;
+}
+
+.note-search-items > ul > li::before {
+  content: "";
+  inline-size: 0.25rem;
+  block-size: 0.25rem;
+  justify-self: center;
+  margin-block-start: 0.65em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.note-search-items > ul > li > * {
+  grid-column: 2;
+}
+
+@media (max-height: 560px) {
+  .workspace-content .note-search-dialog {
+    height: 90dvh;
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+
+  .note-search-dialog > .note-search-results {
+    min-height: 11rem;
+  }
 }
 
 .note-list-title,
@@ -3479,46 +3483,6 @@ textarea.note-code-body {
   margin-block-start: .8rem;
 }
 
-.settings-page .widget-sync-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: .4rem;
-  min-block-size: 2.35rem;
-  padding: .35rem .75rem;
-  border: 1px solid var(--border);
-  border-radius: .55rem;
-  background: light-dark(#fff, #303541);
-  color: var(--text-h);
-  font: 600 .82rem/1.35 var(--sans);
-  cursor: pointer;
-}
-
-.settings-page .widget-sync-primary {
-  border-color: var(--accent-border);
-  background: var(--accent-bg);
-}
-
-.settings-page .widget-sync-button:not(:disabled):hover {
-  border-color: var(--accent);
-}
-
-.settings-page .widget-sync-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.settings-page .widget-sync-button:disabled {
-  opacity: .55;
-  cursor: default;
-}
-
-.widget-sync-button svg {
-  inline-size: 1rem;
-  block-size: 1rem;
-  flex: none;
-}
-
 .widget-sync-confirm {
   margin-block-start: .8rem;
   padding: .75rem;
@@ -3534,4 +3498,66 @@ textarea.note-code-body {
 
 @media (max-width: 440px) {
   .widget-sync-actions > button { flex: 1 1 auto; }
+}
+
+/* 기능 페이지의 공통 버튼 */
+.feature-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  box-sizing: border-box;
+  min-block-size: 2.25rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: light-dark(#fff, #303541);
+  color: var(--text-h);
+  font: 600 0.84rem/1.3 var(--sans);
+  text-decoration: none;
+}
+
+.feature-action.icon-button {
+  inline-size: 2.25rem;
+  padding: 0;
+}
+
+.feature-action > svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.feature-action.trash-action-danger {
+  color: var(--danger);
+}
+
+.feature-action:is(:hover, :focus-visible):not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+
+.feature-action.feature-action-primary {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+
+.feature-action.feature-action-primary:hover:not(:disabled) {
+  filter: brightness(0.9);
+}
+
+.note-site-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.note-site-link > svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  align-self: center;
 }

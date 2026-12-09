@@ -24,7 +24,7 @@ import "./Layout.css";
 import IconButton, { ActionIcon } from "./IconButton";
 import NotePageIcon from "./note/NotePageIcon";
 import NoteSearchDialog from "./note/NoteSearchDialog";
-import { boardRooms } from "../utils/boardRooms";
+import { boardRooms, findBoardRoom } from "../utils/boardRooms";
 
 function pinnedCategoryKey(userId: number) {
   return `ai-notes-sidebar-category-${userId}`;
@@ -111,8 +111,10 @@ function SidebarNoteLink({
 export default function Layout() {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
-  const boardRoomId =
-    pathname === "/posts" ? new URLSearchParams(search).get("room") : null;
+  const boardRoomId = pathname === "/posts"
+    ? findBoardRoom(new URLSearchParams(search).get("room"))?.id
+    : undefined;
+  const boardIsCurrent = !boardRoomId && (pathname === "/posts" || pathname.startsWith("/posts/"));
   const [menuOpen, setMenuOpen] = useState(
     () => window.matchMedia("(min-width: 641px)").matches,
   );
@@ -264,6 +266,9 @@ export default function Layout() {
         !pinnedNoteIds.has(note.id),
     )
     .slice(0, 4);
+  const currentNote = sidebarNotes.find((note) => pathname === `/mypage/${note.id}`);
+  const showCurrentNote = currentNote && !favoriteIds.has(currentNote.id) &&
+    !pinnedNoteIds.has(currentNote.id) && !regularNotes.some((note) => note.id === currentNote.id);
 
   return (
     <div className="workspace-layout" data-menu-open={menuOpen}>
@@ -319,6 +324,11 @@ export default function Layout() {
 
               <div className="sidebar-menu-reveal">
                 <ul className="sidebar-notes">
+                  {showCurrentNote && (
+                    <li className="sidebar-note-group">
+                      <SidebarNoteLink id={currentNote.id} userId={currentNote.userId} title={currentNote.title} />
+                    </li>
+                  )}
                   {favoriteNotes.length > 0 && (
                     <li className="sidebar-note-group">
                       <span className="sidebar-note-label">즐겨찾기</span>
@@ -383,10 +393,10 @@ export default function Layout() {
               </div>
             </li>
             <li className="sidebar-menu-trigger">
-              <NavLink className="workspace-nav-link" to="/posts">
+              <Link className="workspace-nav-link" to="/posts" aria-current={boardIsCurrent ? "page" : undefined}>
                 <ActionIcon icon="board" />
                 공용 게시판
-              </NavLink>
+              </Link>
               <div className="sidebar-menu-reveal">
                 <ul className="sidebar-rooms" aria-label="게시판 방">
                   {boardRooms.map((room) => (

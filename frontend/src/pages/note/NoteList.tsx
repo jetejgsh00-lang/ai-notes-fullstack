@@ -391,14 +391,16 @@ export default function NoteList() {
       <h1 className="feature-page-title"><ActionIcon icon="notes" />내 자료</h1>
       <div className="note-list-actions">
         <IconButton
+          className="feature-action feature-action-primary"
           icon="newNote"
           label={creating ? "자료 만드는 중…" : "새 자료 작성"}
           onClick={handleCreateNote}
           disabled={creating || trashing}
         />
-        <IconButton icon="search" label="자료 검색" aria-haspopup="dialog" onClick={openSearch} />
+        <IconButton className="feature-action" icon="search" label="자료 검색" aria-haspopup="dialog" onClick={openSearch} />
         {!needsLogin && (
           <IconButton
+            className="feature-action"
             icon="folderAdd"
             label="카테고리 추가"
             aria-haspopup="dialog"
@@ -410,13 +412,14 @@ export default function NoteList() {
           />
         )}
         {!classifying && !needsLogin && rootNotes.length > 0 && categories.length > 0 && (
-          <button type="button" onClick={startClassifying} disabled={trashing}>
-            자료 분류
+          <button className="feature-action" type="button" onClick={startClassifying} disabled={trashing}>
+            <ActionIcon icon="switchBase" />자료 분류
           </button>
         )}
         {classifying && (
           <button
             type="button"
+            className="feature-action"
             disabled={movingNoteId !== null}
             onClick={() => {
               setClassifying(false);
@@ -424,7 +427,7 @@ export default function NoteList() {
               finishCategorySelection();
             }}
           >
-            분류 닫기
+            <ActionIcon icon="close" />분류 닫기
           </button>
         )}
         {!classifying && noteCount > 0 &&
@@ -432,12 +435,14 @@ export default function NoteList() {
           (selectingForTrash ? (
             <>
               <IconButton
+                className="feature-action"
                 icon="trash"
                 label={trashing ? "휴지통으로 보내는 중…" : "선택한 자료 삭제"}
                 onClick={handleTrashSelected}
                 disabled={selectedIds.length === 0 || trashing || creating}
               />
               <IconButton
+                className="feature-action"
                 icon="close"
                 label="삭제 선택 취소"
                 disabled={trashing}
@@ -450,6 +455,7 @@ export default function NoteList() {
             </>
           ) : (
             <IconButton
+              className="feature-action"
               icon="selectTrash"
               label="삭제할 자료 선택"
               disabled={creating}

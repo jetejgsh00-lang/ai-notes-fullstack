@@ -149,7 +149,7 @@ export default function NoteTrash() {
           </span>
           <button
             type="button"
-            className="trash-action trash-action-danger"
+            className="feature-action trash-action-danger"
             disabled={busy || selectedIds.length === 0}
             onClick={() => void handlePermanentDelete(selectedIds)}
           >
@@ -157,7 +157,7 @@ export default function NoteTrash() {
             {deleting ? "삭제 중…" : "선택 영구 삭제"}
           </button>
 
-          <button type="button" className="trash-action trash-action-danger" disabled={busy} onClick={handleEmptyTrash}>
+          <button type="button" className="feature-action trash-action-danger" disabled={busy} onClick={handleEmptyTrash}>
             <ActionIcon icon="trash" />
             휴지통 비우기
           </button>
@@ -202,7 +202,7 @@ export default function NoteTrash() {
                 <div className="trash-row-actions">
                   <button
                     type="button"
-                    className="trash-action"
+                    className="feature-action"
                     aria-expanded={previewId === note.id}
                     onClick={() =>
                       setPreviewId((current) =>
@@ -216,7 +216,7 @@ export default function NoteTrash() {
 
                   <button
                     type="button"
-                    className="trash-action"
+                    className="feature-action"
                     disabled={busy}
                     onClick={() => void handleRestore(note.id)}
                   >
@@ -225,7 +225,7 @@ export default function NoteTrash() {
                   </button>
                   <button
                     type="button"
-                    className="trash-action trash-action-danger"
+                    className="feature-action trash-action-danger"
                     disabled={busy}
                     onClick={() => void handlePermanentDelete([note.id])}
                   >

@@ -213,7 +213,7 @@ public class NoteServiceImpl implements NoteService {
 		}
 
         String type = sourceBlock.path("type").asText();
-        if (!Set.of("TEXT", "HEADING", "TABLE", "CODE", "IMAGE", "DIVIDER").contains(type)) {
+        if (!Set.of("TEXT", "HEADING", "TABLE", "CODE", "IMAGE", "DIVIDER", "SITE_LINK").contains(type)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이 종류의 블록은 아직 이동할 수 없습니다.");
 		}
 

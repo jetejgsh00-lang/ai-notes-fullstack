@@ -837,6 +837,7 @@ function NoteEditor({
       drag.block.type === "TABLE" ||
       drag.block.type === "CODE" ||
       drag.block.type === "DIVIDER" ||
+      drag.block.type === "SITE_LINK" ||
       drag.block.type === "IMAGE"
     ) {
       drag.setMoveLock(true);
@@ -1152,7 +1153,11 @@ function NoteEditor({
 
   //
   function handleShareToBoard() {
-    const sharedBlocks = blocks.filter((block) => block.type !== "PAGE");
+    const sharedBlocks: NoteBlock[] = blocks
+      .filter((block) => block.type !== "PAGE")
+      .map((block) => block.type === "SITE_LINK"
+        ? { id: block.id, rowId: block.rowId, type: "TEXT", text: block.url }
+        : block);
 
     const content = sharedBlocks
       .flatMap((block) => {

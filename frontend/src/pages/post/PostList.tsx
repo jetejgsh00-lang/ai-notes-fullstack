@@ -161,11 +161,11 @@ export default function PostList() {
             />
           </div>
           {signedIn ? (
-            <Link className="board-write-link" to={room ? `/posts/write?room=${room.id}` : "/posts/write"}>글쓰기</Link>
+            <Link className="feature-action feature-action-primary" to={room ? `/posts/write?room=${room.id}` : "/posts/write"}><ActionIcon icon="newNote" />글쓰기</Link>
           ) : (
-            <button className="board-write-link" type="button" disabled={signedIn === null}
+            <button className="feature-action feature-action-primary" type="button" disabled={signedIn === null}
               onClick={() => setShowLoginPrompt(true)}>
-              글쓰기
+              <ActionIcon icon="newNote" />글쓰기
             </button>
           )}
         </div>

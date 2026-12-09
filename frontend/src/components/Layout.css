@@ -13,6 +13,7 @@
 }
 
 .workspace-sidebar {
+  --sidebar-nav-inset: 0.75rem;
   grid-column: 1;
   grid-row: 1;
   inline-size: var(--sidebar-width);
@@ -44,7 +45,7 @@
 
 .workspace-sidebar :is(a, .workspace-logout) {
   display: block;
-  padding: 0.55rem 0.75rem;
+  padding: 0.55rem var(--sidebar-nav-inset);
   border-radius: 0.5rem;
   color: inherit;
   text-decoration: none;
@@ -76,7 +77,19 @@
 }
 
 .workspace-sidebar a[aria-current="page"] {
+  position: relative;
   font-weight: 700;
+}
+
+.workspace-sidebar a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.45rem;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
 }
 
 .workspace-sidebar a:focus-visible {
@@ -173,6 +186,13 @@
     visibility 0s 100ms;
 }
 
+.sidebar-menu-reveal:has(a[aria-current="page"]) {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+
 .sidebar-menu-trigger:has(:focus-visible) > .sidebar-menu-reveal {
   transition-delay: 0s;
 }
@@ -219,9 +239,7 @@
 }
 
 .sidebar-note-group + .sidebar-note-group {
-  margin-block-start: 0.35rem;
-  padding-block-start: 0.35rem;
-  border-block-start: 1px solid var(--border);
+  margin-block-start: 0.6rem;
 }
 
 .sidebar-favorite-star {
@@ -251,7 +269,17 @@
 }
 
 .workspace-sidebar .workspace-board-logo-link {
-  width: fit-content;
-  padding: 0;
+  display: flex;
+  align-items: center;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin-block-end: 0.8rem;
+  padding: 0 var(--sidebar-nav-inset);
   background: transparent;
+}
+
+.workspace-board-logo-link > .workspace-brand {
+  margin-block-end: 0;
+  /* SVG 왼쪽으로 나오는 A 획을 메뉴 아이콘 시작점에 맞춘다. */
+  margin-inline-start: 0.28rem;
 }

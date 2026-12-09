@@ -25,6 +25,7 @@ import {
 } from "../../utils/noteTextFormats";
 import NoteTableEditor from "./NoteTableEditor";
 import NotePageIcon from "./NotePageIcon";
+import SiteLink from "./SiteLink";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -33,6 +34,7 @@ import {
   groupNoteRows,
   noteHasBodyContent,
   readCopiedNoteBlocks,
+  readSiteUrl,
   type BlockDropPosition,
 } from "../../utils/noteBlocks";
 import type {
@@ -749,6 +751,8 @@ export default function NoteEditor({
             return block.cells.map((row) => row.join("\t")).join("\n");
           case "IMAGE":
             return block.alt;
+          case "SITE_LINK":
+            return block.url;
           case "DIVIDER":
             return "---";
           default:
@@ -773,19 +777,23 @@ export default function NoteEditor({
     if (!onPasteBlocks) return;
     const targetElement = event.target instanceof Element ? event.target : null;
     const data = event.clipboardData.getData(blockClipboardType);
-    if (!data) return; // 일반 텍스트나 이미지는 기존 붙여넣기에서 처리한다.
-    const pasted = readCopiedNoteBlocks(data);
-    if (!pasted.length) return;
-
     const target =
       targetElement?.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
+    const textInput =
+      targetElement?.closest<HTMLDivElement>(".note-rich-input");
+    const pasted = data ? readCopiedNoteBlocks(data) : [];
+    // 본문에 주소만 붙여넣을 때 링크 블록을 넣는다.
+    if (!data && textInput && blocks.some((block) => block.id === target && block.type === "TEXT") &&
+        event.clipboardData.files.length === 0) {
+      const url = readSiteUrl(event.clipboardData.getData("text/plain"));
+      if (url) pasted.push({ id: crypto.randomUUID(), type: "SITE_LINK", url });
+    }
+    if (!pasted.length) return;
     const lastSelected = blocks.findLast((block) =>
       selectedBlockIds.includes(block.id),
     )?.id;
     event.preventDefault();
     event.stopPropagation();
-    const textInput =
-      targetElement?.closest<HTMLDivElement>(".note-rich-input");
     onPasteBlocks(
       pasted,
       target ?? lastSelected,
@@ -1233,6 +1241,8 @@ export default function NoteEditor({
                       })
                     }
                   />
+                ) : block.type === "SITE_LINK" ? (
+                  <SiteLink url={block.url} />
                 ) : block.type === "PAGE" ? (
                   <Link
                     className="note-page-block-link"
@@ -1251,7 +1261,6 @@ export default function NoteEditor({
                     <span className="note-title-ellipsis" title={linkedTitle}>
                       {linkedTitle}
                     </span>
-                    <span className="note-page-block-arrow"><ActionIcon icon="chevronRight" /></span>
                   </Link>
                 ) : block.type === "CODE" ? (
                   <div className="note-code-area" data-compact={block.compact || undefined}>

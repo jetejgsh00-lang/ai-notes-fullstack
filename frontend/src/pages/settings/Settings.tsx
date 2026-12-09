@@ -393,7 +393,7 @@ export default function Settings() {
             <p className="settings-note">
               화면과 시작 설정은 저장을 누르면 적용돼요.
             </p>
-            <button type="button" onClick={handleSave} disabled={saving}>
+            <button className="feature-action feature-action-primary" type="button" onClick={handleSave} disabled={saving}>
               {saving ? "저장 중..." : "저장"}
             </button>
           </>
@@ -501,7 +501,7 @@ export default function Settings() {
             disabled={geminiKeyBusy}
             required
           />
-          <button type="submit" disabled={geminiKeyBusy}>
+          <button className="feature-action feature-action-primary" type="submit" disabled={geminiKeyBusy}>
             {savingGeminiKey
               ? "저장 중..."
               : geminiRegistered
@@ -598,7 +598,7 @@ export default function Settings() {
         <div className="widget-sync-actions">
           <button
             type="button"
-            className="widget-sync-button widget-sync-primary"
+            className="feature-action feature-action-primary"
             disabled={widgetSyncBusy || memberId == null || Boolean(widgetRestore)}
             onClick={() => void handleSaveWidgetToServer()}
           >
@@ -607,7 +607,7 @@ export default function Settings() {
           </button>
           <button
             type="button"
-            className="widget-sync-button"
+            className="feature-action"
             disabled={widgetSyncBusy || memberId == null || Boolean(widgetRestore)}
             onClick={() => void prepareWidgetRestore()}
           >
@@ -622,7 +622,7 @@ export default function Settings() {
             <div className="widget-sync-actions">
               <button
                 type="button"
-                className="widget-sync-button widget-sync-primary"
+                className="feature-action feature-action-primary"
                 disabled={restoringWidget}
                 onClick={() => void applyWidgetRestore()}
               >
@@ -631,7 +631,7 @@ export default function Settings() {
               </button>
               <button
                 type="button"
-                className="widget-sync-button"
+                className="feature-action"
                 disabled={restoringWidget}
                 onClick={() => setWidgetRestore(null)}
               >

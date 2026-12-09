@@ -1,6 +1,13 @@
 import { noteHeadingLevels } from "../types/NoteBlock";
 import type { NoteBlock } from "../types/NoteBlock";
 
+export function readSiteUrl(value: string): string | undefined {
+  const text = value.trim();
+  if (!/^https?:\/\//i.test(text) || /[\s\u0000-\u001f\u007f]/.test(text)) return;
+  const url = URL.canParse(text) ? new URL(text) : null;
+  if (url?.hostname && !url.username && !url.password) return url.href;
+}
+
 //휴지통 상세읽기
 function isNoteBlock(value: unknown): value is NoteBlock {
   if (typeof value !== "object" || value == null) return false;
@@ -9,6 +16,8 @@ function isNoteBlock(value: unknown): value is NoteBlock {
   if ("rowId" in value && typeof value.rowId !== "string") return false;
 
   switch (value.type) {
+    case "SITE_LINK":
+      return "url" in value && typeof value.url === "string" && Boolean(readSiteUrl(value.url));
     case "DIVIDER":
       return true;
     case "TEXT":
@@ -244,6 +253,7 @@ export function noteHasBodyContent(content: string, noteId: number): boolean {
           row.some((cell) => Boolean(cell.trim())),
         );
       case "IMAGE":
+      case "SITE_LINK":
       case "PAGE":
       case "DIVIDER":
         return true;

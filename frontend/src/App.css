@@ -48,7 +48,7 @@
 }
 
 .post-search label,
-.post-list-toolbar .board-write-link { flex: none; white-space: nowrap; }
+.post-list-toolbar .feature-action { flex: none; white-space: nowrap; }
 
 .post-search input,
 .post-search select {
@@ -98,8 +98,7 @@
   padding-block: 0.4rem;
 }
 
-.board-room-tabs a,
-.board-write-link {
+.board-room-tabs a {
   padding: 0.35rem 0.65rem;
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -108,8 +107,7 @@
   font-size: 0.88rem;
 }
 
-.board-room-tabs a:is(:hover, [aria-current="page"]),
-.board-write-link:hover {
+.board-room-tabs a:is(:hover, [aria-current="page"]) {
   background: var(--accent-bg);
   border-color: var(--accent-border);
 }
@@ -137,17 +135,6 @@
 }
 
 .board-room-tabs a { border-radius: 999px; }
-
-.post-list-toolbar .board-write-link {
-  font: inherit;
-  font-size: 0.88rem;
-  text-decoration: none;
-  color: var(--text-h);
-  background: var(--accent-bg);
-  border-color: var(--accent-border);
-}
-
-.post-list-toolbar .board-write-link:hover { background: var(--social-bg); }
 
 .board-login-notice {
   display: flex;

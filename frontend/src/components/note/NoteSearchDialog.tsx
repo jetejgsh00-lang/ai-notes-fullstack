@@ -89,6 +89,8 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
           return block.cells.some((row) =>
             row.some((cell) => cell.toLowerCase().includes(query)),
           );
+        case "SITE_LINK":
+          return block.url.toLowerCase().includes(query);
         case "IMAGE":
         case "PAGE":
           return false;
@@ -214,6 +216,7 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
         if (block.type === "TABLE") return block.cells.flat();
         if (block.type === "PAGE") return [];
         if (block.type === "IMAGE" || block.type === "DIVIDER") return [];
+        if (block.type === "SITE_LINK") return [block.url];
         return [block.text];
       },
     );
@@ -359,7 +362,7 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
               )}
               <div id="note-search-result-items" className="note-search-items" hidden={!typedQuery && !showRecentNotes}>
                 {searchResult.length > 0 ? (
-                  <ul aria-label="검색 결과">
+                  <ul role="list" aria-label="검색 결과">
                     {searchResult.map((note) => (
                       <li
                         key={note.id}
