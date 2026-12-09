@@ -7,6 +7,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { register } from "../../api/memberApi";
 import "../../App.css";
 
+// 회원가입 입력을 받아 계정을 등록한다.
 export default function Join() {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);

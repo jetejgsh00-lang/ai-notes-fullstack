@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
+// 회원 소유 대화방과 메시지의 조회·삭제를 처리한다.
 public class ChatServiceImpl implements ChatService{
 
 	private final ChatRoomMapper chatRoomMapper;

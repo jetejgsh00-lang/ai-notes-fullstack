@@ -6,6 +6,7 @@ import org.cloud.notes.dto.RegisterRequestDto;
 import org.cloud.notes.dto.UserDto;
 import org.cloud.notes.mapper.UserMapper;
 import org.cloud.notes.service.MemberService;
+import org.cloud.notes.service.WidgetAccountLinkService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DuplicateKeyException;
@@ -24,10 +25,12 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/api/users")
 @RequiredArgsConstructor
+// 회원가입과 로그인 회원 조회 요청을 처리한다.
 public class MemberController {
 
 	private final MemberService memberService;
 	private final UserMapper userMapper;
+	private final WidgetAccountLinkService widgetAccountLinkService;
 	
 	@PostMapping("/join")
 	@ResponseStatus(HttpStatus.CREATED)
@@ -62,6 +65,41 @@ public class MemberController {
                 .cacheControl(CacheControl.noStore())
                 .body(new MemberResponse(user.getId(), user.getLoginId(), user.getNickname()));
     }
+
+    @PostMapping("/widget-link")
+    public ResponseEntity<WidgetLinkResponse> issueWidgetLink(Principal principal) {
+		//로그인 세션의 회원 정보로 전환 코드를 발급
+        UserDto user = userMapper.selectByLoginId(principal.getName());
+        if (user == null) {
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+		}
+
+        String code = widgetAccountLinkService.issue(user.getId());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new WidgetLinkResponse(code));
+	}
+    //위젯이 일회용 코드를 제출하고 서버가 확인된 회원 번호를 돌려주는 API
+    @PostMapping("/widget-link/redeem")
+    public ResponseEntity<WidgetAccountResponse> redeemWidgetLink(
+            @RequestBody WidgetLinkRequest request) {
+		//일회용 코드를 소비하고 발급 당시의 회원 번호를 반환
+        Long userId = widgetAccountLinkService.redeem(request.code());
+
+        if (userId == null) {
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+		}
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new WidgetAccountResponse(userId));
+	}
+
+    public record WidgetLinkRequest(String code) {}
+
+    public record WidgetAccountResponse(Long userId) {}
+
+    public record WidgetLinkResponse(String code) {}
 
     public record CsrfResponse(String headerName, String token) {}
 

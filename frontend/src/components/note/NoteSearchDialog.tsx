@@ -6,6 +6,7 @@ import type { Note } from "../../types/Note";
 import { readNoteBlocks } from "../../utils/noteBlocks";
 import ReadOnlyNoteBody from "./ReadOnlyNoteBody";
 
+// 자료를 검색하고 결과와 하위 페이지를 같은 창에서 미리 본다.
 export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [loadError, setLoadError] = useState("");

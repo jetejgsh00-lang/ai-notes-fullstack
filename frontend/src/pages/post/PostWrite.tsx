@@ -5,6 +5,7 @@ import { createPost } from "../../api/postApi";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
 import type { NoteBlock } from "../../types/NoteBlock";
 
+// 새 게시글을 작성하고 공유할 노트 블록을 미리 보여준다.
 export default function PostWrite() {
   const { signedIn } = useOutletContext<{ signedIn: boolean | null }>();
   const { search } = useLocation();

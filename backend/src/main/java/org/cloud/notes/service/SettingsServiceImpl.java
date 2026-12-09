@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
+// 회원별 환경설정의 기본값과 저장값을 관리한다.
 public class SettingsServiceImpl implements SettingsService {
 
 	private final UserSettingsMapper userSettingsMapper;

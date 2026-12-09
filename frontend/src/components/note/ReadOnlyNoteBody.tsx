@@ -5,7 +5,7 @@ import { readNoteBlocks } from "../../utils/noteBlocks";
 import { Link } from "react-router-dom";
 import { ActionIcon } from "../IconButton";
 import NotePageIcon from "./NotePageIcon";
-// ReadOnlyNoteBody 함수 선언 (블록 클릭시 하위페이지열림)
+// 저장된 블록을 읽기 전용으로 표시하고 화면에 맞춰 페이지 링크를 처리한다.
 export default function ReadOnlyNoteBody({
   content,
   noteId,

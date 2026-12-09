@@ -46,6 +46,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/notes")
+// 개인 노트, 이미지, 카테고리, 휴지통과 AI 요청을 연결한다.
 public class NoteController {
 
 	private final NoteService noteService;
@@ -87,7 +88,7 @@ public class NoteController {
 		}
 		return ResponseEntity.noContent().build();
 	}
-    //최사위 자료의 카테고리를 변경
+    // 최상위 자료의 카테고리를 변경한다.
     @PatchMapping("/{id}/category")
     public ResponseEntity<Void> changeNoteCategory(@PathVariable("id")Long id, @RequestBody NoteCategoryRequest request, Principal principal) {
 		if (!noteService.changeNoteCategory(id, currentUserId(principal), request.categoryId())) {
@@ -280,8 +281,7 @@ public class NoteController {
         );
 		return new AiSummaryResponse(summary);
 	}
-    //위젯 본문이 넘어가게
-    //웹에서 FormData로 보낸 메모와 캡처를 이 컨트롤러가 받는다.
+    // 위젯 메모와 캡처를 multipart 요청으로 받아 AI 정리를 요청한다.
     @PostMapping(value = "/widget-summary", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public AiSummaryResponse summarizeWidgetDraft(
             @RequestParam(value = "text", defaultValue = "") String text,

@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 @Configuration
 @RequiredArgsConstructor
 @MapperScan(basePackages = "org.cloud.notes.mapper")
+// 데이터 소스와 MyBatis 매퍼를 연결한다.
 public class DatabaseConfig {
 
 	private final ApplicationContext applicationContext;

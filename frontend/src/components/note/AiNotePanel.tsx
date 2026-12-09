@@ -75,6 +75,7 @@ function readPromptHistory(key: string): PromptHistoryEntry[] {
   }
 }
 
+// AI 답변을 표시하고 노트에 적용할 작업을 연결한다.
 export default function AiNotePanel({
   noteId,
   memberId,

@@ -38,6 +38,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/api/posts")
 @RequiredArgsConstructor
+// 공개 게시글, 첨부 이미지와 댓글 API를 제공한다.
 public class PostController {
 
     private final PostService postService;

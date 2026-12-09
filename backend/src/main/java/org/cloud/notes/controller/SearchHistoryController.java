@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/search-history")
+// 회원별 최근 검색어를 조회·기록·삭제한다.
 public class SearchHistoryController {
 	
 	private final SearchHistoryService searchHistoryService;

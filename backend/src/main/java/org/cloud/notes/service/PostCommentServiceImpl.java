@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
+// 게시글 댓글을 조회하고 작성자 기준으로 수정·삭제한다.
 public class PostCommentServiceImpl implements PostCommentService{
 	private final PostCommentMapper postCommentMapper;
 	private final PostMapper postMapper;

@@ -8,8 +8,6 @@ export async function fetchNotes(): Promise<Note[]> {
   const response = await api.get<Note[]>("/notes");
   return response.data;
 }
-//noteCsrfHeaders 서버에서 CSRF 토큰을 받아 요청해더로 만듬
-//CSRF 토큰: 외부에서 접촉을 막기위한 확인값
 export async function createNote(
   title: string,
   content: string,
@@ -41,6 +39,7 @@ export async function fetchNote(
   return response.data;
 }
 
+// 상태 변경 요청에 사용할 CSRF 헤더를 서버에서 받아 구성한다.
 async function noteCsrfHeaders(): Promise<Record<string, string>> {
   const { data } = await api.get<{ headerName: string; token: string }>(
     "/users/csrf",
@@ -100,7 +99,7 @@ export async function summarizeWidgetDraft(
   form.append("text", text);
 
   for (const [index, image] of images.entries()) {
-    //미리보기data url를 PNG로 변환
+    // PNG 데이터 URL을 요청에 첨부할 Blob으로 읽는다.
     const response = await fetch(image);
     const blob = await response.blob();
     form.append("images", blob, `capture-${index + 1}.png`);

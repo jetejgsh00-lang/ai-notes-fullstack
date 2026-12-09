@@ -11,7 +11,7 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-public class AiKeyService {//Gemini 키의 등록 상태 조회, 등록·교체, 삭제만 연결
+public class AiKeyService { // 회원별 Gemini 키의 등록·교체·삭제와 복호화 조회를 처리한다.
 
 	private static final String PROVIDER = "gemini";
 

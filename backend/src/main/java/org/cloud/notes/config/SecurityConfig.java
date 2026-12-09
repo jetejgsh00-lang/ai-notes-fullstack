@@ -16,6 +16,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
 @Configuration
+// 로그인 세션과 요청별 접근 권한을 설정한다.
 public class SecurityConfig {
 
     @Bean
@@ -46,6 +47,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/posts/{id}/images/{imageId}").permitAll()//이미지 조회공개
                 .requestMatchers(HttpMethod.POST, "/api/users/join", "/api/users/login").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/posts/{postId}/comments").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/users/widget-link/redeem").permitAll()//코드만 확인하는경로(로그인)
                 .anyRequest().authenticated())//위에서 요청한거 이외에는 로그인이 필요함
 
             .exceptionHandling(exceptions -> exceptions//로그인없이 보호된주소에 접근하면 401로 응답

@@ -96,7 +96,7 @@ export async function createPost(
     "/posts",
     { title, content, contentBlocks, category, roomId },
     { headers: { [csrf.headerName]: csrf.token } },
-  ); //해더에서 토큰을 담아서 글등록요청
+  ); // CSRF 토큰을 헤더에 담아 게시글을 등록한다.
 }
 
 //삭제함수

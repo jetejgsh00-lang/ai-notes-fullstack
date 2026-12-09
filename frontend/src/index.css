@@ -3470,3 +3470,68 @@ textarea.note-code-body {
   border-radius: 0.2rem;
   background: var(--accent-bg);
 }
+
+/* 위젯 서버 저장·복원 버튼과 확인 영역 */
+.widget-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin-block-start: .8rem;
+}
+
+.settings-page .widget-sync-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-block-size: 2.35rem;
+  padding: .35rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: .55rem;
+  background: light-dark(#fff, #303541);
+  color: var(--text-h);
+  font: 600 .82rem/1.35 var(--sans);
+  cursor: pointer;
+}
+
+.settings-page .widget-sync-primary {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+
+.settings-page .widget-sync-button:not(:disabled):hover {
+  border-color: var(--accent);
+}
+
+.settings-page .widget-sync-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-page .widget-sync-button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.widget-sync-button svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex: none;
+}
+
+.widget-sync-confirm {
+  margin-block-start: .8rem;
+  padding: .75rem;
+  border: 1px solid var(--border);
+  border-radius: .55rem;
+  background: light-dark(#f8f8fb, #292d37);
+}
+
+.widget-sync-confirm p {
+  margin: 0;
+  font-size: .82rem;
+}
+
+@media (max-width: 440px) {
+  .widget-sync-actions > button { flex: 1 1 auto; }
+}

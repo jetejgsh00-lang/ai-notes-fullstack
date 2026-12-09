@@ -43,6 +43,7 @@ function matchesPost(post: Post, field: SearchField, query: string) {
       values.hashtag.toLowerCase().includes(query.replace(/\s+/g, "_")));
 }
 
+// 게시판 글을 검색하고 페이지 단위로 보여준다.
 export default function PostList() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { signedIn } = useOutletContext<{ signedIn: boolean | null }>();

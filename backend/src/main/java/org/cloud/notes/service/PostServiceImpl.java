@@ -26,6 +26,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @RequiredArgsConstructor
+// 게시글과 공유 이미지 복사본의 저장·정리를 처리한다.
 public class PostServiceImpl implements PostService {
 
     private static final Pattern NOTE_IMAGE_PATH = Pattern.compile(

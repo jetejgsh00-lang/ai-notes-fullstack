@@ -1,7 +1,5 @@
 import { isAxiosError } from "axios";
-//웹에서 위젯의 메모화면을 보여줌
 import { useEffect, useMemo, useState } from "react";
-//AI 정리 버튼과 결과 미리보기
 import {
   createNote,
   fetchNotes,
@@ -11,7 +9,6 @@ import {
 } from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import type { NoteBlock } from "../../types/NoteBlock";
-//선택한 자료를 블록으로 저장
 import { ensureTrailingTextBlock, summaryBlocks } from "../../utils/noteBlocks";
 import { Link } from "react-router-dom";
 import { ActionIcon } from "../../components/IconButton";
@@ -30,6 +27,7 @@ type PendingPage = {
   captures: Extract<NoteBlock, { type: "IMAGE" }>[];
 };
 
+// 위젯의 메모와 캡처를 AI로 정리해 선택한 자료 아래에 저장한다.
 export default function WidgetImport() {
   const [draft, setDraft] = useState<WidgetDraft | null>(null);
   const [error, setError] = useState("");

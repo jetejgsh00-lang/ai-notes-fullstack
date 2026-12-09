@@ -22,6 +22,7 @@ import {
 } from "../../api/postApi";
 
 //게시글을 조회
+// 게시글과 댓글을 표시하고 편집 작업을 처리한다.
 export default function PostDetail() {
   const { postId } = useParams<{ postId: string }>();
   if (!postId) return <main><p role="alert">게시글을 찾을 수 없습니다.</p></main>;

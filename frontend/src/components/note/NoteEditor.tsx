@@ -128,6 +128,7 @@ interface NoteEditorProps {
 }
 
 //매개변수 꺼내기
+// 블록 입력, 선택, 서식 변경과 드래그를 처리한다.
 export default function NoteEditor({
   blocks,
   onBlockChange,

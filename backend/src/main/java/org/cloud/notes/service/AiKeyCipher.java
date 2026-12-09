@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
+// 회원의 AI API 키를 AES-GCM으로 암호화하고 복호화한다.
 public class AiKeyCipher {
 
 	private static final int NONCE_BYTES = 12;
@@ -75,7 +76,7 @@ public class AiKeyCipher {
 
 		try {//Cipher 암호 복호화 객체
 			Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-			//복호화할지,암호화할지정해서  nonce로넘김
+			// 저장할 때 사용한 nonce로 AES-GCM 복호화를 초기화한다.
 			cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(TAG_BITS, nonce));
 
 			return new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);

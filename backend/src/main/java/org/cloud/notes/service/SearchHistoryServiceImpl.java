@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
+// 최근 검색어를 저장하고 회원별 기록을 관리한다.
 public class SearchHistoryServiceImpl implements SearchHistoryService{
 
 	private final SearchHistoryMapper searchHistoryMapper;

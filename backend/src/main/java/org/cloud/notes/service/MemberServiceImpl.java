@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
+// 회원 가입과 계정 정보 조회를 처리한다.
 public class MemberServiceImpl implements MemberService{
 
 	private final UserMapper userMapper;

@@ -23,7 +23,7 @@ import lombok.RequiredArgsConstructor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-//로그인한 회원이 소유한 노트를 가져옴
+// 저장된 노트와 위젯의 메모·캡처를 Gemini로 정리한다.
 @Service
 @RequiredArgsConstructor
 public class AiServiceImpl implements AiService{
@@ -33,7 +33,7 @@ public class AiServiceImpl implements AiService{
 	private final ObjectMapper objectMapper;
 	//로그인한 ai키 가져오기
 	private final AiKeyService aiKeyService;
-	//ai에게 예약요청 보냄
+	// Gemini 요청에 사용할 HTTP 클라이언트다.
 	private final RestClient geminiClient = RestClient.builder()
 			.baseUrl("https://generativelanguage.googleapis.com")
 			.build();
@@ -55,9 +55,9 @@ public class AiServiceImpl implements AiService{
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "요약할 텍스트가 없습니다.");
 		}
 
-		//본문이 있는 노트만
+		// 요청한 회원의 Gemini 키를 불러온다.
 		String apiKey = aiKeyService.requireGeminiKey(userId);
-		//ai응답에서 요약문꺼내기
+		// Gemini에 노트 내용을 보내고 응답을 받는다.
 		JsonNode response;
 		try {
 			response = requestGeminiSummary(apiKey, note.getTitle(), summaryInput, prompt, previousAnswer, hasSelection);
@@ -202,7 +202,7 @@ public class AiServiceImpl implements AiService{
 
 			switch (block.path("type").asText()) {
 
-				case "TEXT", "HEADING", "CODE" -> {//본문 읽는줄
+				case "TEXT", "HEADING", "CODE" -> { // 텍스트가 있는 블록에서 본문을 추출한다.
 					String value = block.path("text").asText("").strip();
 					if (!value.isEmpty()) {
 						text.append(value).append('\n');

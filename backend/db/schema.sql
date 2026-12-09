@@ -151,3 +151,13 @@ CREATE TABLE `chat_messages` (
   KEY `idx_chat_messages_room_id` (`chat_room_id`,`id`),
   CONSTRAINT `fk_chat_messages_room` FOREIGN KEY (`chat_room_id`) REFERENCES `chat_rooms` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Stores one versioned widget memo snapshot per account.
+CREATE TABLE IF NOT EXISTS `widget_memo_sync` (
+  `user_id` bigint NOT NULL,
+  `version` bigint NOT NULL DEFAULT 1,
+  `snapshot` longblob NOT NULL,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`user_id`),
+  CONSTRAINT `fk_widget_memo_sync_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

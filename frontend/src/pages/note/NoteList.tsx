@@ -21,6 +21,7 @@ import NotePageIcon from "../../components/note/NotePageIcon";
 
 const NOTES_PER_PAGE = 10;
 
+// 자료 목록, 카테고리 분류와 휴지통 이동을 관리한다.
 export default function NoteList() {
   const { setSidebarNotes, pinnedCategory, pinCategory, openSearch } = useOutletContext<{
     setSidebarNotes: Dispatch<SetStateAction<Note[]>>;

@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/chat/rooms")
+// 회원의 대화방과 메시지를 조회하고 대화방을 삭제한다.
 public class ChatController {
 
 	private final ChatService chatService;

@@ -24,6 +24,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @RequiredArgsConstructor
+// 노트 권한과 하위 페이지 관계를 확인하고 변경을 처리한다.
 public class NoteServiceImpl implements NoteService {
 
     private static final Pattern NOTE_IMAGE_PATH = Pattern.compile(

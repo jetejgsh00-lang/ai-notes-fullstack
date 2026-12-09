@@ -32,6 +32,7 @@ function SiteCopyright() {
   return <footer className="site-copyright">©AISTUDENTNOTE/KH</footer>;
 }
 
+// 로그인, 게시판과 내 자료의 화면 경로를 연결한다.
 function App() {
   return (
     <BrowserRouter>

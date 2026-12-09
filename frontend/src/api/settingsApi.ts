@@ -1,3 +1,4 @@
+// 회원별 환경설정을 조회하고 저장한다.
 import api from "./axios";
 
 import type { UserSettings } from "../types/UserSettings";

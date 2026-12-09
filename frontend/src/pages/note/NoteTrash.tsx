@@ -13,6 +13,7 @@ import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
 import NotePageIcon from "../../components/note/NotePageIcon";
 import { ActionIcon } from "../../components/IconButton";
 
+// 휴지통 자료를 선택해 복원하거나 영구 삭제한다.
 export default function NoteTrash() {
   const { setSidebarNotes } = useOutletContext<{
     setSidebarNotes: Dispatch<SetStateAction<Note[]>>;

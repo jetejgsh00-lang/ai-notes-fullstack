@@ -1,4 +1,13 @@
+import { isAxiosError } from "axios";
 import { fetchSettings, saveSettings } from "../../api/settingsApi";
+import {
+  fetchWidgetSnapshot,
+  getCurrentMember,
+  linkWidgetAccount,
+  readLocalWidgetSnapshot,
+  restoreLocalWidgetSnapshot,
+  saveWidgetSnapshot,
+} from "../../api/memberApi";
 import { ActionIcon } from "../../components/IconButton";
 import AnimatedNoteLogo from "../../components/AnimatedNoteLogo";
 import type { UserSettings } from "../../types/UserSettings";
@@ -11,15 +20,46 @@ import {
 import type { FormEvent } from "react";
 import { useOutletContext } from "react-router-dom";
 import { readEnterToSend, saveEnterToSend } from "../../utils/aiPreferences";
-import { parseStartScreen, readStartScreen, saveStartScreen, type StartScreen } from "../../utils/startScreen";
+import {
+  parseStartScreen,
+  readStartScreen,
+  saveStartScreen,
+  type StartScreen,
+} from "../../utils/startScreen";
 
+const stickyVisibilityUrl = "http://127.0.0.1:43927/memo/visibility";
+
+async function waitForStickyWidget() {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(stickyVisibilityUrl, {
+        signal: AbortSignal.timeout(700),
+      });
+      if (response.ok) return;
+    } catch {
+      // 브라우저에서 앱 열기를 승인하면 다음 조회부터 연결된다.
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 300));
+  }
+  throw new Error("위젯 실행 시간 초과");
+}
+
+// 테마, 분할 보기, 포스트잇과 AI 키를 설정한다.
 export default function Settings() {
   const { memberId } = useOutletContext<{ memberId?: number | null }>();
   const [shortcutError, setShortcutError] = useState("");
-  const [savedEnterToSend, setSavedEnterToSend] = useState<boolean | null>(null);
-  const enterToSend = savedEnterToSend ?? (memberId != null && readEnterToSend(memberId));
-  const [draftStartScreen, setDraftStartScreen] = useState<StartScreen | null>(null);
-  const startScreen = draftStartScreen ?? (memberId == null ? "welcome" : readStartScreen(memberId));
+  const [savedEnterToSend, setSavedEnterToSend] = useState<boolean | null>(
+    null,
+  );
+  const enterToSend =
+    savedEnterToSend ?? (memberId != null && readEnterToSend(memberId));
+  const [draftStartScreen, setDraftStartScreen] = useState<StartScreen | null>(
+    null,
+  );
+  const startScreen =
+    draftStartScreen ??
+    (memberId == null ? "welcome" : readStartScreen(memberId));
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [theme, setTheme] = useState<UserSettings["theme"]>("light");
   const [splitSide, setSplitSide] = useState<"left" | "right">(() =>
@@ -33,6 +73,91 @@ export default function Settings() {
   const [stickyBusy, setStickyBusy] = useState(false);
   const [stickyError, setStickyError] = useState("");
   const [stickyOffline, setStickyOffline] = useState(false);
+  //메모장내용을 서버에 저장할지
+  const [savingWidget, setSavingWidget] = useState(false);
+  const [widgetSyncMessage, setWidgetSyncMessage] = useState("");
+  const [loadingWidget, setLoadingWidget] = useState(false);
+  const [restoringWidget, setRestoringWidget] = useState(false);
+  const [widgetRestore, setWidgetRestore] = useState<{
+    userId: number;
+    snapshot: Blob;
+    version: number;
+  } | null>(null);
+  const widgetSyncBusy = stickyBusy || savingWidget || loadingWidget || restoringWidget;
+
+  async function handleSaveWidgetToServer() {
+    if (memberId == null || widgetSyncBusy || widgetRestore) return;
+
+    setSavingWidget(true);
+    setWidgetSyncMessage("");
+
+    const versionKey = `ai-notes-widget-server-version-${memberId}`;
+
+    try {
+      //마지막으로 직접 저장한 버전으로만 갱신을 요청
+      const expectedVersion = Number(localStorage.getItem(versionKey) ?? "0");
+      const snapshot = await readLocalWidgetSnapshot();
+      const version = await saveWidgetSnapshot(snapshot, expectedVersion);
+
+      localStorage.setItem(versionKey, String(version));
+      setWidgetSyncMessage("메모와 캡처를 서버에 저장했습니다.");
+    } catch (error) {
+      setWidgetSyncMessage(
+        isAxiosError(error) && error.response?.status === 409
+          ? "서버에 다른 버전의 메모가있습니다. 이번 저장은 적용되지 않았습니다."
+          : "서버에 저장하지 못했습니다. 위젯 실행 상태와 연결 계정을 확인해 주세요.",
+      );
+    } finally {
+      setSavingWidget(false);
+    }
+  }
+
+  async function prepareWidgetRestore() {
+    if (memberId == null || widgetSyncBusy || widgetRestore) return;
+
+    setLoadingWidget(true);
+    setWidgetSyncMessage("");
+    try {
+      const saved = await fetchWidgetSnapshot();
+      if (!saved) {
+        setWidgetSyncMessage("서버에 저장된 메모가 없어요.");
+        return;
+      }
+      setWidgetRestore({ ...saved, userId: memberId });
+    } catch {
+      setWidgetSyncMessage("서버 메모를 확인하지 못했어요.");
+    } finally {
+      setLoadingWidget(false);
+    }
+  }
+
+  async function applyWidgetRestore() {
+    if (!widgetRestore || widgetSyncBusy || widgetRestore.userId !== memberId) return;
+
+    setRestoringWidget(true);
+    setWidgetSyncMessage("");
+    try {
+      const member = await getCurrentMember();
+      if (member.id !== widgetRestore.userId) {
+        setWidgetRestore(null);
+        setWidgetSyncMessage("로그인 계정이 바뀌었어요. 서버 메모를 다시 불러와 주세요.");
+        return;
+      }
+
+      // 위젯에서 백업과 복원을 마친 뒤에만 서버 버전을 기록한다.
+      await restoreLocalWidgetSnapshot(widgetRestore.snapshot);
+      localStorage.setItem(
+        `ai-notes-widget-server-version-${widgetRestore.userId}`,
+        String(widgetRestore.version),
+      );
+      setWidgetRestore(null);
+      setWidgetSyncMessage("이전 메모를 백업하고 서버 메모를 불러왔어요.");
+    } catch {
+      setWidgetSyncMessage("서버 메모를 복원하지 못했어요. 위젯 실행 상태와 연결 계정을 확인해 주세요.");
+    } finally {
+      setRestoringWidget(false);
+    }
+  }
 
   useEffect(() => {
     if (stickyBusy) return;
@@ -42,7 +167,10 @@ export default function Settings() {
     async function refreshStickyVisibility() {
       try {
         const response = await fetch("http://127.0.0.1:43927/memo/visibility", {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(2000)]),
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(2000),
+          ]),
         });
         if (!response.ok) return;
         const { visible } = await response.json();
@@ -60,7 +188,8 @@ export default function Settings() {
     }
 
     function refreshWhileVisible() {
-      if (document.visibilityState === "visible") void refreshStickyVisibility();
+      if (document.visibilityState === "visible")
+        void refreshStickyVisibility();
     }
 
     refreshWhileVisible();
@@ -127,11 +256,11 @@ export default function Settings() {
 
     try {
       await saveSettings(theme, settings.shortcuts);
-      // 이미지 크기는 현재 브라우저에 저장한다.
-      //분할 화면 위치를 현재 브라우저에 저장한다
+      // 분할 보기 위치는 이 브라우저에 저장한다.
       localStorage.setItem("ai-notes-split-side", splitSide);
       if (memberId != null) {
-        if (draftStartScreen !== null) saveStartScreen(memberId, draftStartScreen);
+        if (draftStartScreen !== null)
+          saveStartScreen(memberId, draftStartScreen);
       }
       document.documentElement.dataset.theme = theme;
       setMessage("설정을 저장했습니다.");
@@ -245,17 +374,25 @@ export default function Settings() {
             </div>
             <div className="settings-field">
               <label htmlFor="start-screen">로그인 후 시작 화면</label>
-              <select id="start-screen" value={startScreen} disabled={saving || memberId == null}
+              <select
+                id="start-screen"
+                value={startScreen}
+                disabled={saving || memberId == null}
                 onChange={(event) => {
-                  setDraftStartScreen(parseStartScreen(event.currentTarget.value));
+                  setDraftStartScreen(
+                    parseStartScreen(event.currentTarget.value),
+                  );
                   setMessage("");
-                }}>
+                }}
+              >
                 <option value="welcome">환영 화면</option>
                 <option value="notes">내 자료</option>
                 <option value="recent">최근에 열었던 노트</option>
               </select>
             </div>
-            <p className="settings-note">화면과 시작 설정은 저장을 누르면 적용돼요.</p>
+            <p className="settings-note">
+              화면과 시작 설정은 저장을 누르면 적용돼요.
+            </p>
             <button type="button" onClick={handleSave} disabled={saving}>
               {saving ? "저장 중..." : "저장"}
             </button>
@@ -273,21 +410,39 @@ export default function Settings() {
       >
         <header className="settings-card-header">
           <h2 id="gemini-key-heading">
-            <span className="settings-ai-mark" aria-hidden="true"><AnimatedNoteLogo /></span>
+            <span className="settings-ai-mark" aria-hidden="true">
+              <AnimatedNoteLogo />
+            </span>
             AI 노트
           </h2>
-          <span className="settings-status" data-connected={geminiRegistered === true} role="status">
-            {geminiStatusError ? "상태 확인 실패" : geminiRegistered === null
-              ? "연결 확인 중…" : geminiRegistered ? "Gemini 연결됨" : "Gemini 미연결"}
+          <span
+            className="settings-status"
+            data-connected={geminiRegistered === true}
+            role="status"
+          >
+            {geminiStatusError
+              ? "상태 확인 실패"
+              : geminiRegistered === null
+                ? "연결 확인 중…"
+                : geminiRegistered
+                  ? "Gemini 연결됨"
+                  : "Gemini 미연결"}
           </span>
         </header>
         <div className="settings-field settings-toggle-row">
           <div>
             <label htmlFor="ai-enter-to-send">Enter로 AI 요청 전송</label>
-            <p className="settings-note">켜면 Enter로 보내고 Shift+Enter로 줄바꿈해요.</p>
+            <p className="settings-note">
+              켜면 Enter로 보내고 Shift+Enter로 줄바꿈해요.
+            </p>
           </div>
-          <input id="ai-enter-to-send" type="checkbox" role="switch" className="settings-switch"
-            checked={enterToSend} disabled={memberId == null}
+          <input
+            id="ai-enter-to-send"
+            type="checkbox"
+            role="switch"
+            className="settings-switch"
+            checked={enterToSend}
+            disabled={memberId == null}
             onChange={(event) => {
               if (memberId == null) return;
               const enabled = event.currentTarget.checked;
@@ -298,7 +453,8 @@ export default function Settings() {
               } catch {
                 setShortcutError("AI 전송 설정을 저장하지 못했어요.");
               }
-            }} />
+            }}
+          />
         </div>
         {shortcutError && <p role="alert">{shortcutError}</p>}
         <div className="gemini-key-guide">
@@ -364,43 +520,61 @@ export default function Settings() {
           {geminiSaveError && <p role="alert">{geminiSaveError}</p>}
         </form>
       </section>
-      <section className="settings-section" aria-labelledby="sticky-settings-heading">
-        <h2 id="sticky-settings-heading"><ActionIcon icon="stickyNote" />포스트잇</h2>
+      <section
+        className="settings-section"
+        aria-labelledby="sticky-settings-heading"
+      >
+        <h2 id="sticky-settings-heading">
+          <ActionIcon icon="stickyNote" />
+          포스트잇
+        </h2>
         <div className="settings-field settings-toggle-row">
           <div>
             <label htmlFor="sticky-note-enabled">포스트잇 사용</label>
             <p className="settings-note">
-              {stickyOffline ? "위젯이 꺼져 있어요. 스위치를 켜서 위젯을 열 수 있어요." : "Windows 바탕화면 위젯을 바로 표시하거나 숨겨요."}
+              {stickyOffline
+                ? "위젯이 꺼져 있어요. 스위치를 켜서 위젯을 열 수 있어요."
+                : "Windows 바탕화면 위젯을 바로 표시하거나 숨겨요."}
             </p>
           </div>
           <input
-            id="sticky-note-enabled" type="checkbox" role="switch" className="settings-switch"
+            id="sticky-note-enabled"
+            type="checkbox"
+            role="switch"
+            className="settings-switch"
             checked={stickyNoteEnabled}
-            disabled={stickyBusy}
+            disabled={widgetSyncBusy || Boolean(widgetRestore)}
             onChange={async (event) => {
               if (stickyBusy) return;
               const enabled = event.currentTarget.checked;
-              if (enabled && stickyOffline) {
-                setStickyError("브라우저에서 포스트잇 앱 열기를 허용해 주세요.");
-                localStorage.setItem("ai-notes-sticky-enabled", "true");
-                window.location.href = "ai-notes-widget://open";
-                return;
-              }
+              const launching = enabled && stickyOffline;
               setStickyBusy(true);
               setStickyError("");
 
               try {
-                const response = await fetch(
-                  "http://127.0.0.1:43927/memo/visibility",
-                  {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                      "X-AI-Notes": "sticky-note",
-                    },
-                    body: JSON.stringify({ visible: enabled }),
+                if (launching) {
+                  // 앱을 숨긴 채 시작하고 현재 웹 계정을 연결한 뒤 창을 연다.
+                  setStickyError(
+                    "브라우저에서 포스트잇 앱 열기를 허용해 주세요.",
+                  );
+                  window.location.href = "ai-notes-widget://start";
+                  await waitForStickyWidget();
+                  setStickyOffline(false);
+                }
+
+                if (enabled) {
+                  setStickyError("");
+                  await linkWidgetAccount();
+                }
+                const response = await fetch(stickyVisibilityUrl, {
+                  signal: AbortSignal.timeout(3000),
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    "X-AI-Notes": "sticky-note",
                   },
-                );
+                  body: JSON.stringify({ visible: enabled }),
+                });
                 if (!response.ok) throw new Error("창 표시 변경 실패");
                 localStorage.setItem(
                   "ai-notes-sticky-enabled",
@@ -408,17 +582,65 @@ export default function Settings() {
                 );
                 setStickyNoteEnabled(enabled);
               } catch {
-                setStickyOffline(true);
-                setStickyNoteEnabled(false);
-                setStickyError("포스트잇에 연결하지 못했어요. 다시 체크하면 앱을 열 수 있어요.");
+                setStickyError(
+                  launching
+                    ? "포스트잇 앱을 열지 못했어요. 앱 설치와 브라우저 열기 허용을 확인해 주세요."
+                    : "포스트잇 계정을 확인하거나 창을 전환하지 못했어요. 로그인 상태를 확인하고 다시 시도해 주세요.",
+                );
               } finally {
                 setStickyBusy(false);
               }
             }}
           />
         </div>
-        {stickyError && <p role="alert">{stickyError}</p>}
+        {stickyError && <p className="settings-note" role="alert">{stickyError}</p>}
 
+        <div className="widget-sync-actions">
+          <button
+            type="button"
+            className="widget-sync-button widget-sync-primary"
+            disabled={widgetSyncBusy || memberId == null || Boolean(widgetRestore)}
+            onClick={() => void handleSaveWidgetToServer()}
+          >
+            <ActionIcon icon="publish" />
+            {savingWidget ? "서버에 저장 중…" : "서버에 지금 저장"}
+          </button>
+          <button
+            type="button"
+            className="widget-sync-button"
+            disabled={widgetSyncBusy || memberId == null || Boolean(widgetRestore)}
+            onClick={() => void prepareWidgetRestore()}
+          >
+            <ActionIcon icon="restore" />
+            {loadingWidget ? "확인 중…" : "서버에서 불러오기"}
+          </button>
+        </div>
+
+        {widgetRestore && (
+          <div className="widget-sync-confirm" role="group" aria-label="서버 메모 복원 확인">
+            <p>현재 PC의 메모를 백업한 뒤 서버 메모로 바꿔요.</p>
+            <div className="widget-sync-actions">
+              <button
+                type="button"
+                className="widget-sync-button widget-sync-primary"
+                disabled={restoringWidget}
+                onClick={() => void applyWidgetRestore()}
+              >
+                <ActionIcon icon="restore" />
+                {restoringWidget ? "복원 중…" : "복원하기"}
+              </button>
+              <button
+                type="button"
+                className="widget-sync-button"
+                disabled={restoringWidget}
+                onClick={() => setWidgetRestore(null)}
+              >
+                취소
+              </button>
+            </div>
+          </div>
+        )}
+        {widgetSyncMessage && <p className="settings-note" role="status">{widgetSyncMessage}</p>}
       </section>
     </main>
   );

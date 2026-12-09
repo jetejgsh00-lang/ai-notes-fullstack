@@ -1,13 +1,25 @@
-//포스트잇 화면과 프로세스(메모 파일을 읽고 씀)를 연결
+// 포스트잇 화면과 Electron 메인 프로세스 사이의 요청을 연결한다.
 const { contextBridge, ipcRenderer } = require("electron");
 
-//포스트있 화면에서 메모 읽기와 저장만 요청
+// 포스트잇 화면에서 쓸 수 있는 기능만 노출한다.
 contextBridge.exposeInMainWorld("memoApi", {
+  // 계정을 전환하기 전에 열린 메모의 저장이 끝났는지 확인한다.
+  onPrepareAccountSwitch: (callback) => {
+    ipcRenderer.on("memo:prepare-account-switch", (_event, requestId) => {
+      callback(requestId);
+    });
+  },
+  replyAccountSwitch: (requestId, saved) =>
+    ipcRenderer.send("memo:account-switch-ready", requestId, saved),
+  onCancelAccountSwitch: (callback) => {
+    ipcRenderer.on("memo:cancel-account-switch", () => callback());
+  },
+
   //invoke()는 포스트잇 화면에서 Electron 메인 프로세스에 작업을 요청하고, 결과를 기다리는 함수
   move: (dx, dy) => ipcRenderer.send("memo:move", dx, dy), //자유이동
   toggleSize: () => ipcRenderer.send("memo:toggle-size"),
   toggleFold: () => ipcRenderer.invoke("memo:toggle-fold"),
-  hide: () => ipcRenderer.invoke("memo:hide"), //접기
+  hide: () => ipcRenderer.invoke("memo:hide"), // 창 숨기기
   load: (memoId) => ipcRenderer.invoke("memo:load", memoId),
   save: (text, memoId) => ipcRenderer.invoke("memo:save", text, memoId),
   loadTabs: () => ipcRenderer.invoke("memo:tabs-load"),
@@ -18,11 +30,16 @@ contextBridge.exposeInMainWorld("memoApi", {
     ipcRenderer.send("memo:tab-drag-outside", memoId, outside, title, text),
   endTabDrag: () => ipcRenderer.send("memo:tab-drag-end"),
   onTabDockPreview: (callback) => {
-    ipcRenderer.on("memo:tab-dock-preview", (_event, visible) => callback(visible));
+    ipcRenderer.on("memo:tab-dock-preview", (_event, visible) =>
+      callback(visible),
+    );
   },
-  reattachTab: (memoId, x, y) => ipcRenderer.invoke("memo:tab-reattach", memoId, x, y),
+  reattachTab: (memoId, x, y) =>
+    ipcRenderer.invoke("memo:tab-reattach", memoId, x, y),
   onTabReattached: (callback) => {
-    ipcRenderer.on("memo:tab-reattached", (_event, memoId, deleted) => callback(memoId, deleted));
+    ipcRenderer.on("memo:tab-reattached", (_event, memoId, deleted) =>
+      callback(memoId, deleted),
+    );
   },
   renameTab: (memoId, title) =>
     ipcRenderer.invoke("memo:tab-rename", memoId, title),
@@ -30,6 +47,10 @@ contextBridge.exposeInMainWorld("memoApi", {
   saveImage: (bytes, memoId) =>
     ipcRenderer.invoke("memo:image-save", bytes, memoId),
   loadImages: (memoId) => ipcRenderer.invoke("memo:image-load", memoId),
+  loadImageLayout: (memoId) =>
+    ipcRenderer.invoke("memo:image-layout-load", memoId),
+  saveImageLayout: (memoId, layout) =>
+    ipcRenderer.invoke("memo:image-layout-save", memoId, layout), //layout: 이미지 배치위치 배열
   openAiPage: (text, memoId) =>
     ipcRenderer.invoke("memo:open-ai-page", text, memoId), //ai페이지를 Electron에 넘김
   onAppend: (callback) => {

@@ -22,6 +22,7 @@ function subscribe(onChange: () => void) {
   };
 }
 
+// 자료 아이콘을 표시하고 선택값을 브라우저에 저장한다.
 export default function NotePageIcon({
   noteId,
   userId,

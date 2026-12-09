@@ -6,12 +6,17 @@ const allowedOrigins = new Set([
   "http://127.0.0.1:5173",
 ]);
 const maxBodyBytes = 256 * 1024;
+const maxSnapshotBytes = 16 * 1024 * 1024;
 
 function startMemoBridge(
   appendMemo,
   setMemoVisible,
   isMemoVisible,
   readAiPageDraft,
+  redeemWidgetAccountLink,
+  lockMemoAccount,
+  exportMemoSnapshot,
+  importMemoSnapshot,
 ) {
   //환경설정에서 켜져있는지 확인가능
   const server = http.createServer(async (request, response) => {
@@ -57,7 +62,14 @@ function startMemoBridge(
       return;
     }
 
-    if (request.url !== "/memo" && request.url !== "/memo/visibility") {
+    if (
+      request.url !== "/memo" &&
+      request.url !== "/memo/visibility" &&
+      request.url !== "/memo/account-link" &&
+      request.url !== "/memo/account-lock" &&
+      request.url !== "/memo/snapshot/export" &&
+      request.url !== "/memo/snapshot/import"
+    ) {
       response.writeHead(404).end();
       return;
     }
@@ -65,18 +77,36 @@ function startMemoBridge(
       response.setHeader("Access-Control-Allow-Methods", "POST");
       response.setHeader(
         "Access-Control-Allow-Headers",
-        "Content-Type, X-AI-Notes",
+        "Content-Type, X-AI-Notes, X-AI-Notes-Link-Code",
       );
       response.setHeader("Access-Control-Allow-Private-Network", "true");
       response.writeHead(204).end();
       return;
     }
+    const importingSnapshot = request.url === "/memo/snapshot/import";
+    const expectedType = importingSnapshot
+      ? /^application\/octet-stream(?:;|$)/i
+      : /^application\/json(?:;|$)/i;
     if (
       request.method !== "POST" ||
       request.headers["x-ai-notes"] !== "sticky-note" ||
-      !/^application\/json(?:;|$)/i.test(request.headers["content-type"] ?? "")
+      !expectedType.test(request.headers["content-type"] ?? "")
     ) {
       response.writeHead(415).end();
+      return;
+    }
+
+    // 복원 요청은 일회용 코드와 메모 데이터 본문을 따로 받는다.
+    const linkCode = request.headers["x-ai-notes-link-code"];
+    if (importingSnapshot &&
+        (typeof linkCode !== "string" || !/^[0-9a-f-]{36}$/i.test(linkCode))) {
+      response.writeHead(400).end();
+      return;
+    }
+
+    const limit = importingSnapshot ? maxSnapshotBytes : maxBodyBytes;
+    if (Number(request.headers["content-length"]) > limit) {
+      response.writeHead(413).end();
       return;
     }
 
@@ -85,13 +115,59 @@ function startMemoBridge(
     try {
       for await (const chunk of request) {
         bytes += chunk.length;
-        if (bytes > maxBodyBytes) {
+        if (bytes > limit) {
           response.writeHead(413).end();
           return;
         }
         chunks.push(chunk);
       }
-      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      const payload = Buffer.concat(chunks);
+      if (importingSnapshot) {
+        if (payload.length === 0) {
+          response.writeHead(400).end();
+          return;
+        }
+        await importMemoSnapshot(linkCode, payload);
+        response.writeHead(204).end();
+        return;
+      }
+
+      const body = JSON.parse(payload.toString("utf8"));
+
+      if (
+        request.url === "/memo/account-link" ||
+        request.url === "/memo/account-lock" ||
+        request.url === "/memo/snapshot/export"
+      ) {
+        if (
+          typeof body?.code !== "string" ||
+          !/^[0-9a-f-]{36}$/i.test(body.code)
+        ) {
+          response.writeHead(400).end();
+          return;
+        }
+
+        if (request.url === "/memo/snapshot/export") {
+          const snapshot = await exportMemoSnapshot(body.code);
+          response.writeHead(200, {
+            "Content-Type": "application/octet-stream",
+            "Cache-Control": "no-store",
+          });
+          response.end(snapshot);
+          return;
+        }
+
+        if (request.url === "/memo/account-lock") {
+          await lockMemoAccount(body.code);
+        } else {
+          //계정 번호는 서버가 전환 코드를 확인한 결과로 받음
+          await redeemWidgetAccountLink(body.code);
+        }
+
+        response.writeHead(204).end();
+        return;
+      }
+
       //창표시
       if (request.url === "/memo/visibility") {
         if (typeof body?.visible !== "boolean") {

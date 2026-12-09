@@ -20,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/settings")
+// 로그인 회원의 환경설정을 조회하고 저장한다.
 public class SettingsController {
 	
 	private final SettingsService settingsService;

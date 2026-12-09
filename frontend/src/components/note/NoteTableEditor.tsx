@@ -7,6 +7,7 @@ import {
 
 type TableBlock = Extract<NoteBlock, { type: "TABLE" }>;
 
+// 표의 셀을 편집하고 행·열과 크기를 조절한다.
 export default function NoteTableEditor({
   block,
   onChange,

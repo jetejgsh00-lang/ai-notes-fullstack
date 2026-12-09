@@ -24,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 
 @Service
+// 노트 원본 이미지와 게시글용 복사본을 파일로 관리한다.
 public class ImageStorageServiceImpl implements ImageStorageService {
 
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/gif");

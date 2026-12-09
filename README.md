@@ -43,6 +43,38 @@ npm start
 - **×**는 창을 숨깁니다. 트레이 아이콘을 우클릭해 **앱 종료**를 선택하면 완전히 종료됩니다. 웹 환경설정에서 **포스트잇 사용**을 다시 체크하고 브라우저의 열기 요청을 허용하면 위젯을 다시 실행할 수 있습니다.
 
 
+### 계정별 메모와 서버 동기화
+
+웹 로그인에 사용한 계정의 포스트잇을 위젯에 연결합니다. 계정별 메모와 캡처는 Windows의 `%APPDATA%\ai-notes-widget\accounts\<회원번호>`에 저장됩니다. 웹을 닫아도 위젯에서 메모를 편집할 수 있습니다. 웹 로그아웃 시 **메모장 유지**, **메모장 숨기기**, **취소**를 선택할 수 있습니다. 숨기기를 선택하면 저장 후 위젯이 잠깁니다.
+
+1. 웹의 **환경설정 → 포스트잇 사용**을 켜고 현재 계정의 위젯을 엽니다.
+2. **서버에 지금 저장**을 누르면 현재 계정의 메모 탭, 본문, 제목, 캡처와 배치를 서버에 저장합니다.
+3. 다른 PC에서 같은 계정으로 로그인하고 **서버에서 불러오기 → 복원하기**를 누르면 서버 메모를 가져옵니다. 복원 전에 기존 PC 메모를 `accounts\backup-*` 폴더에 백업합니다.
+
+서버 저장과 복원은 각각 버튼으로 실행합니다. 한 번에 최대 16 MiB를 전송할 수 있습니다. 서버에 더 최신 버전이 있으면 저장 요청을 거절합니다. 서버 메모를 불러오기 전에 현재 PC의 내용을 확인하세요.
+
+#### 기존 DB에 동기화 테이블 추가
+
+기존 MySQL 환경에서는 아래 SQL만 실행합니다. 새 DB는 [전체 스키마](backend/db/schema.sql)에 이 테이블이 포함되어 있습니다.
+
+```sql
+USE ai_notes_db;
+
+CREATE TABLE IF NOT EXISTS widget_memo_sync (
+    user_id BIGINT NOT NULL,
+    version BIGINT NOT NULL DEFAULT 1,
+    snapshot LONGBLOB NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id),
+    CONSTRAINT fk_widget_memo_sync_user
+        FOREIGN KEY (user_id) REFERENCES users (id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
+`user_id`는 계정별 데이터, `snapshot`은 메모 묶음, `version`은 저장 충돌 확인에 사용합니다.
+
 ## 프런트엔드
 
 소스는 [frontend/src](frontend/src)에 있습니다.

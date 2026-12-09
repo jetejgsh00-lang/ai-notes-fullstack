@@ -1,3 +1,4 @@
+// Gemini 키의 등록 상태를 조회하고 등록·삭제를 요청한다.
 import api from "./axios";
 
 //ai키 연결

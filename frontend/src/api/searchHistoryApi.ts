@@ -1,3 +1,4 @@
+// 최근 검색어를 조회·기록·삭제한다.
 import api from "./axios";
 
 export interface SearchHistory {

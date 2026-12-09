@@ -76,6 +76,7 @@ const SplitBlockDragContext = createContext<{
   current: SplitBlockDrag | null;
 } | null>(null);
 
+// 노트 편집과 분할 보기의 상태를 관리한다.
 export default function NoteDetail() {
   const { noteId } = useParams();
   const navigate = useNavigate();
@@ -365,7 +366,7 @@ function NoteDetailPane({
   const currentNote = current && "note" in current ? current.note : null;
   const childNotes = currentNote
     ? notes.filter((child) => child.parentNoteId === currentNote.id)
-    : []; //각 현제 페이지 아이디 비교 후 하위페이지를 불러옴
+    : []; // 현재 노트를 부모로 가진 하위 페이지만 남긴다.
   const ancestors: Note[] = [];
   const visited = new Set<number>();
 
