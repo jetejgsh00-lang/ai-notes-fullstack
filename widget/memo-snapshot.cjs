@@ -14,6 +14,10 @@ async function list(directory) {
   }
 }
 
+async function hasLegacyMemo(directory) {
+  return !(await list(directory)).some((entry) => entry.name === ".main-deleted");
+}
+
 // 동기화에는 현재 계정의 메모와 캡처, 배치 파일만 담는다.
 async function createWidgetSnapshot(directory, getMemoPaths) {
   let totalBytes = 0;
@@ -44,7 +48,7 @@ async function createWidgetSnapshot(directory, getMemoPaths) {
 
   const entries = await list(path.join(directory, "memos"));
   const ids = [
-    "main",
+    ...((await hasLegacyMemo(directory)) ? ["main"] : []),
     ...entries
       .filter((entry) => entry.isDirectory() && memoIdPattern.test(entry.name))
       .map((entry) => entry.name)
@@ -67,7 +71,10 @@ async function createWidgetSnapshot(directory, getMemoPaths) {
         "utf8",
       )) ?? "";
     const layoutData = await read(path.join(imagesPath, "layout.json"), "utf8");
-    const layout = layoutData ? JSON.parse(layoutData) : [];
+    const imageIds = new Set(images.map(({ id }) => id));
+    const layout = layoutData
+      ? JSON.parse(layoutData).filter(({ imageId }) => imageIds.has(imageId))
+      : [];
     memos.push({ id, title, text, images, layout });
   }
 
@@ -139,10 +146,6 @@ function validateWidgetSnapshot(bytes) {
     }
   }
 
-  if (!seenIds.has("main")) {
-    throw new Error("기본 메모가 빠져 있습니다.");
-  }
-
   return snapshot;
 }
 async function stageWidgetSnapshot(bytes, accountDirectory) {
@@ -153,6 +156,9 @@ async function stageWidgetSnapshot(bytes, accountDirectory) {
   const staging = await fs.mkdtemp(path.join(parent, "restore-"));
 
   try {
+    if (!memos.some(({ id }) => id === "main")) {
+      await fs.writeFile(path.join(staging, ".main-deleted"), "");
+    }
     for (const memo of memos) {
       const isMain = memo.id === "main";
       const directory = isMain
@@ -241,6 +247,7 @@ async function restoreWidgetSnapshot(bytes, accountDirectory) {
 
 module.exports = {
   createWidgetSnapshot,
+  hasLegacyMemo,
   validateWidgetSnapshot,
   stageWidgetSnapshot,
   restoreWidgetSnapshot,

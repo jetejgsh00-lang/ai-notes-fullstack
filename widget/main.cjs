@@ -21,6 +21,7 @@ const { randomUUID } = require("node:crypto");
 const { startMemoBridge } = require("./memo-bridge.cjs");
 const {
   createWidgetSnapshot,
+  hasLegacyMemo,
   restoreWidgetSnapshot,
 } = require("./memo-snapshot.cjs");
 const { bytes, text } = require("node:stream/consumers");
@@ -192,8 +193,9 @@ app.whenReady().then(async () => {
       )
       .map((entry) => entry.name);
 
+    if (await hasLegacyMemo(getMemoStorageDirectory())) ids.unshift("main");
     return Promise.all(
-      ["main", ...ids].map(async (id) => {
+      ids.map(async (id) => {
         const { textPath } = getMemoPaths(id);
         try {
           const title = await fs.readFile(
@@ -242,18 +244,46 @@ app.whenReady().then(async () => {
     );
   });
 
+  async function trashLegacyMemo() {
+    const directory = getMemoStorageDirectory();
+    const marker = path.join(directory, ".main-deleted");
+    const staging = await fs.mkdtemp(path.join(directory, "deleted-memo-"));
+    const moved = [];
+
+    // 기존 첫 메모의 파일만 모아 휴지통으로 보낸다.
+    try {
+      for (const name of ["memo.txt", "memo-title.txt", "memo-images"]) {
+        try {
+          await fs.rename(path.join(directory, name), path.join(staging, name));
+          moved.push(name);
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
+      }
+      await fs.writeFile(marker, "");
+      await shell.trashItem(staging);
+    } catch (error) {
+      for (const name of moved) {
+        await fs.rename(path.join(staging, name), path.join(directory, name));
+      }
+      await fs.rm(marker, { force: true });
+      await fs.rmdir(staging);
+      throw error;
+    }
+  }
+
   ipcMain.handle("memo:tab-delete", async (event, memoId) => {
     if (
       !canAccessMemo(event, memoId) ||
-      typeof memoId !== "string" ||
-      memoId === "main"
+      typeof memoId !== "string"
     ) {
       throw new Error("삭제할 수 없는 메모입니다.");
     }
 
     const { textPath } = getMemoPaths(memoId);
     // 메모 폴더를 Windows 휴지통으로 보낸다.
-    await shell.trashItem(path.dirname(textPath));
+    if (memoId === "main") await trashLegacyMemo();
+    else await shell.trashItem(path.dirname(textPath));
     const detached = detachedWindows.get(memoId);
     if (detached && !detached.isDestroyed()) {
       if (
@@ -292,6 +322,15 @@ app.whenReady().then(async () => {
     //캡쳐마다 고유 아이디를 돌려줌
     return filename;
   });
+  ipcMain.handle("memo:image-delete", async (event, memoId, imageId) => {
+    if (!canAccessMemo(event, memoId) ||
+        typeof imageId !== "string" || !/^[0-9a-f-]{36}\.png$/i.test(imageId)) {
+      throw new Error("삭제할 수 없는 캡처입니다.");
+    }
+    const { imagesPath } = getMemoPaths(memoId);
+    await shell.trashItem(path.join(imagesPath, imageId));
+  });
+
   //위젯을 다시부르면 저장된 캡쳐를 불러옴
   ipcMain.handle("memo:image-load", async (event, memoId) => {
     const { imagesPath } = getMemoPaths(memoId);
@@ -532,7 +571,7 @@ app.whenReady().then(async () => {
     if (
       !source ||
       typeof memoId !== "string" ||
-      !/^[0-9a-f-]{36}$/i.test(memoId) ||
+      (memoId !== "main" && !/^[0-9a-f-]{36}$/i.test(memoId)) ||
       typeof outside !== "boolean" ||
       !canAccessMemo(event, memoId)
     )
@@ -641,7 +680,6 @@ app.whenReady().then(async () => {
     if (
       !sourceWindow ||
       typeof memoId !== "string" ||
-      memoId === "main" ||
       !canAccessMemo(event, memoId)
     ) {
       throw new Error("올바르지 않은 탭 분리 요청입니다.");

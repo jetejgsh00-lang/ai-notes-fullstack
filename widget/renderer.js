@@ -75,13 +75,13 @@ memoListMenu.addEventListener("keydown", (event) => {
 });
 
 const memoTitles = new Map();
-let memoIds = ["main"]; //탭 개수
+let memoIds = [];
 
 //분리 창이 전달받은 메모 ID로 시작
 const detachedMemoId = new URLSearchParams(window.location.search).get(
   "memoId",
 );
-let activeMemoId = detachedMemoId ?? "main";
+let activeMemoId = detachedMemoId;
 //분리창위치값받기
 const detachedIds = new Set();
 
@@ -121,6 +121,8 @@ async function loadMemo() {
     try {
       imageLayout = await window.memoApi.loadImageLayout(memoId);
       const images = await window.memoApi.loadImages(memoId);
+      const imageIds = new Set(images.map(({ id }) => id));
+      imageLayout = imageLayout.filter(({ imageId }) => imageIds.has(imageId));
       for (const { id, bytes } of images)
         showImage(new Blob([bytes], { type: "image/png" }), id);
     } catch {
@@ -237,12 +239,14 @@ function renderMemoLayout() {
         // 화면의 문단을 합쳐 기존 메모 형식으로 저장한다.
         const inputs = memoImages.querySelectorAll(".memo-paragraph");
         memo.value = Array.from(inputs, (input) => input.value).join("\n\n");
-        saveMemo(memo.value);
+        void saveMemo(memo.value).catch(() => {});
         refreshCreatePageButton();
       });
-      paragraph.addEventListener("keydown", (event) =>
-        splitMemoParagraph(event, paragraph, group.afterParagraph),
-      );
+      paragraph.addEventListener("keydown", (event) => {
+        if (!deleteBlankParagraph(event, paragraph, group.afterParagraph)) {
+          splitMemoParagraph(event, paragraph, group.afterParagraph);
+        }
+      });
       paragraph.addEventListener("paste", (event) => {
         void handleImagePaste(event, group.afterParagraph);
       });
@@ -273,34 +277,63 @@ function splitMemoParagraph(event, paragraph, number) {
     return;
   event.preventDefault();
 
-  const memoId = activeMemoId;
   const index = number - 1;
-  const paragraphs = Array.from(
-    memoImages.querySelectorAll(".memo-paragraph"),
-    (input) => input.value,
-  );
+  const paragraphs = readMemoParagraphs();
   paragraphs.splice(
     index,
     1,
     paragraph.value.slice(0, paragraph.selectionStart),
     paragraph.value.slice(paragraph.selectionEnd),
   );
+  applyParagraphChange(paragraphs, number, 1);
+  focusMemoParagraph(index + 1);
+}
+
+function deleteBlankParagraph(event, paragraph, number) {
+  if (!isDeleteKey(event) || memo.readOnly || movingCapture || paragraph.value.trim()) {
+    return false;
+  }
+
+  const paragraphs = readMemoParagraphs();
+  if (paragraphs.length === 1) return deleteEmptyMemo(event);
+
+  event.preventDefault();
+  const index = number - 1;
+  paragraphs.splice(index, 1);
+  applyParagraphChange(paragraphs, number, -1);
+  const previous = event.key === "Backspace" && index > 0;
+  focusMemoParagraph(previous ? index - 1 : Math.min(index, paragraphs.length - 1), previous);
+  return true;
+}
+
+function readMemoParagraphs() {
+  return Array.from(memoImages.querySelectorAll(".memo-paragraph"), (input) => input.value);
+}
+
+function focusMemoParagraph(index, atEnd = false) {
+  const paragraph = memoImages.querySelectorAll(".memo-paragraph")[index];
+  if (!paragraph) return;
+  paragraph.focus();
+  const caret = atEnd ? paragraph.value.length : 0;
+  paragraph.setSelectionRange(caret, caret);
+}
+
+function applyParagraphChange(paragraphs, number, offset) {
+  const memoId = activeMemoId;
   memo.value = paragraphs.join("\n\n");
 
-  // 문단이 하나 늘어나면 뒤쪽 캡처 위치도 한 칸 이동한다.
+  // 문단 수가 바뀌면 뒤에 있는 캡처 위치도 함께 옮긴다.
   const previousLayout = imageLayout;
-  imageLayout = imageLayout.map((item) =>
+  const layout = previousLayout.map((item) =>
     item.afterParagraph >= number
-      ? { ...item, afterParagraph: item.afterParagraph + 1 }
+      ? { ...item, afterParagraph: item.afterParagraph + offset }
       : item,
   );
-  const layout = imageLayout;
+  imageLayout = layout;
+
   const saved = saveMemo(memo.value);
   if (layout.some((item, i) => item !== previousLayout[i])) {
-    const layoutSaved = saved.then(() =>
-      window.memoApi.saveImageLayout(memoId, layout),
-    );
-    saveQueue = layoutSaved.catch(() => {
+    saveQueue = saved.then(() => window.memoApi.saveImageLayout(memoId, layout)).catch(() => {
       if (memoId === activeMemoId) {
         document.getElementById("memo-status").textContent =
           "캡처 위치를 저장하지 못했어요.";
@@ -309,11 +342,9 @@ function splitMemoParagraph(event, paragraph, number) {
   } else {
     void saved.catch(() => {});
   }
+
   renderMemoLayout();
   refreshCreatePageButton();
-  const next = memoImages.querySelectorAll(".memo-paragraph")[index + 1];
-  next?.focus();
-  next?.setSelectionRange(0, 0);
 }
 
 async function moveCapture(imageId, afterParagraph) {
@@ -345,11 +376,65 @@ async function moveCapture(imageId, afterParagraph) {
   }
 }
 
+function isDeleteKey(event) {
+  return !event.isComposing && !event.repeat &&
+    !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&
+    (event.key === "Backspace" || event.key === "Delete");
+}
+
+function deleteEmptyMemo(event) {
+  // 빈 문단 하나가 아니라 현재 메모 전체가 비어 있어야 한다.
+  if (!isDeleteKey(event) || memo.readOnly || !activeMemoId ||
+      memo.value.trim() || capturePreviews.size) return false;
+  event.preventDefault();
+  const title = document.getElementById("memo-window-title").textContent;
+  void deleteMemoTab(activeMemoId, title, true);
+  return true;
+}
+
+memo.addEventListener("keydown", deleteEmptyMemo);
+
+async function deleteCapture(imageId) {
+  if (memo.readOnly || movingCapture) return;
+
+  const memoId = activeMemoId;
+  const nextLayout = imageLayout.filter((item) => item.imageId !== imageId);
+  movingCapture = true;
+  try {
+    const saved = saveQueue.then(async () => {
+      await window.memoApi.deleteImage(memoId, imageId);
+      if (activeMemoId === memoId) {
+        capturePreviews.delete(imageId);
+        imageLayout = nextLayout;
+        renderMemoLayout();
+        refreshCreatePageButton();
+        memoImages.querySelector(".memo-paragraph")?.focus();
+      }
+      await window.memoApi.saveImageLayout(memoId, nextLayout);
+    });
+    saveQueue = saved.catch(() => {});
+    await saved;
+  } catch {
+    document.getElementById("memo-status").textContent =
+      capturePreviews.has(imageId) ? "캡처를 삭제하지 못했어요." : "캡처 배치를 저장하지 못했어요.";
+  } finally {
+    movingCapture = false;
+  }
+}
+
 function showImage(image, imageId) {
   //이미지 붙여넣기했을때 상태를불러옴
   const previewUrl = URL.createObjectURL(image);
   const preview = document.createElement("img");
   preview.dataset.imageId = imageId;
+  preview.tabIndex = 0;
+  preview.title = "선택 후 Delete 또는 Backspace로 삭제";
+  preview.addEventListener("click", () => preview.focus());
+  preview.addEventListener("keydown", (event) => {
+    if (!isDeleteKey(event) || memo.readOnly) return;
+    event.preventDefault();
+    void deleteCapture(imageId);
+  });
   //캡처를 끌어서 문단위, 아래에 놓고 바뀐위치저장
   preview.draggable = true;
   preview.addEventListener("dragstart", (event) => {
@@ -498,9 +583,9 @@ closeButton.addEventListener("click", (event) => {
 });
 //탭추가// 탭을 바꾸고, +로 새 탭을 만드는 부분
 function renderTabs() {
-  const title =
-    memoTitles.get(activeMemoId) ||
-    `메모 ${Math.max(0, memoIds.indexOf(activeMemoId)) + 1}`;
+  const title = activeMemoId
+    ? memoTitles.get(activeMemoId) || `메모 ${memoIds.indexOf(activeMemoId) + 1}`
+    : "포스트잇";
   const windowTitle = document.getElementById("memo-window-title");
   windowTitle.textContent = title;
   windowTitle.title = title;
@@ -530,7 +615,7 @@ function renderTabs() {
     }
 
     button.addEventListener("pointerdown", (event) => {
-      if (id === "main" || event.button !== 0 || memo.readOnly) return;
+      if (event.button !== 0 || memo.readOnly) return;
 
       dragged = false;
       dragStart = { x: event.clientX, y: event.clientY };
@@ -636,7 +721,7 @@ function renderTabs() {
         detachedIds.add(id);
         memo.readOnly = false;
         if (activeMemoId === id) {
-          await openMemo("main");
+          await selectRemainingMemo(id);
         } else {
           renderTabs();
         }
@@ -679,19 +764,17 @@ function renderTabs() {
       tab.append(rename);
     }
 
-    if (id !== "main") {
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "memo-tab-delete";
-      remove.textContent = "×";
-      remove.title = button.textContent + " 삭제";
-      remove.setAttribute("aria-label", remove.title);
-      remove.addEventListener(
-        "click",
-        () => void deleteMemoTab(id, button.textContent),
-      );
-      tab.append(remove);
-    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "memo-tab-delete";
+    remove.textContent = "×";
+    remove.title = button.textContent + " 삭제";
+    remove.setAttribute("aria-label", remove.title);
+    remove.addEventListener(
+      "click",
+      () => void deleteMemoTab(id, button.textContent),
+    );
+    tab.append(remove);
 
     tabList.append(tab);
 
@@ -756,7 +839,7 @@ renameDialog.addEventListener("cancel", (event) => {
   if (renameSave.disabled) event.preventDefault();
 });
 
-async function deleteMemoTab(id, label) {
+async function deleteMemoTab(id, label, fromKeyboard = false) {
   if (
     memo.readOnly ||
     addTabButton.disabled ||
@@ -771,7 +854,9 @@ async function deleteMemoTab(id, label) {
   try {
     await saveQueue;
     await window.memoApi.deleteTab(id);
+    pendingDrafts.delete(id);
     await removeLocalTab(id);
+    if (fromKeyboard) memoImages.querySelector(".memo-paragraph")?.focus();
   } catch {
     status.textContent = "메모를 삭제하지 못했어요.";
   } finally {
@@ -784,11 +869,40 @@ async function removeLocalTab(id) {
   const index = memoIds.indexOf(id);
   memoIds = memoIds.filter((memoId) => memoId !== id);
   memoTitles.delete(id);
-  if (activeMemoId === id && memoIds.length > 0) {
-    activeMemoId = memoIds[Math.max(0, index - 1)];
-    await loadMemo();
+  if (activeMemoId === id) {
+    await selectRemainingMemo(id, index);
+  } else {
+    renderTabs();
   }
+}
+
+// 마지막 메모를 삭제하거나 분리하면 기본 창에 새 빈 메모를 준비한다.
+async function selectRemainingMemo(previousId, index = 0) {
+  memo.readOnly = true;
+  const visibleIds = memoIds.filter((id) => id !== previousId && !detachedIds.has(id));
+  let nextId = visibleIds[Math.max(0, Math.min(index - 1, visibleIds.length - 1))];
+  if (!nextId && !detachedMemoId) {
+    try {
+      nextId = await window.memoApi.createTab();
+      memoIds.push(nextId);
+    } catch {
+      document.getElementById("memo-status").textContent =
+        "새 메모를 만들지 못했어요. + 버튼으로 다시 시도해 주세요.";
+    }
+  }
+  activeMemoId = nextId ?? null;
   renderTabs();
+  if (activeMemoId) {
+    await loadMemo();
+  } else {
+    memo.value = "";
+    memo.readOnly = false;
+    capturePreviews.clear();
+    imageLayout = [];
+    memoImages.replaceChildren();
+    updateSaveState("");
+    refreshCreatePageButton();
+  }
 }
 
 async function openMemo(id) {
@@ -830,9 +944,7 @@ addTabButton.addEventListener("click", async () => {
   }
 });
 
-const loaded = loadMemo();
-//탭목록 불러오기
-window.memoApi.loadTabs().then((tabs) => {
+const loaded = window.memoApi.loadTabs().then(async (tabs) => {
   const visibleTabs = detachedMemoId
     ? tabs.filter(({ id }) => id === detachedMemoId)
     : tabs;
@@ -842,13 +954,21 @@ window.memoApi.loadTabs().then((tabs) => {
     memoTitles.set(id, title);
   }
 
-  renderTabs();
+  activeMemoId = memoIds[0] ?? null;
+  if (activeMemoId) {
+    renderTabs();
+    await loadMemo();
+  } else {
+    await selectRemainingMemo(null);
+  }
   addTabButton.disabled = false;
+}).catch(() => {
+  document.getElementById("memo-status").textContent = "메모 목록을 불러오지 못했어요.";
 });
 
 window.memoApi.onAppend(async (text) => {
   await loaded;
-  if (memo.readOnly) throw new Error("메모를 아직 불러오지 못했어요.");
+  if (memo.readOnly || !activeMemoId) throw new Error("메모를 아직 불러오지 못했어요.");
   memo.value = memo.value.trim() ? memo.value.trimEnd() + "\n\n" + text : text;
   renderMemoLayout();
   refreshCreatePageButton();
