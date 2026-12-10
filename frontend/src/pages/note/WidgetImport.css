@@ -106,6 +106,8 @@
 }
 .widget-import button.widget-import-primary:hover:enabled { background: #503785; }
 .widget-import button.widget-import-primary:disabled { opacity: .55; cursor: default; }
+.widget-import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.widget-import-actions > button { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.35rem; }
 .widget-import-error { color: light-dark(#9a2c35, #ffadb3); overflow-wrap: anywhere; }
 .widget-import-saved { color: light-dark(#176349, #86e0bd); }
 @media (max-width: 760px) {

@@ -29,14 +29,15 @@ createPageButton.addEventListener("click", async () => {
   if (memo.readOnly || openingAiPage) return;
   const status = document.getElementById("memo-status");
   const memoId = activeMemoId;
-  const text = memo.value.trim();
+  const text = memo.value;
+  const layout = pinnedMemoImageLayout(text.replace(/\r\n/g, "\n").split(/\n[ \t]*\n/).length);
   status.textContent = "";
   openingAiPage = true;
   refreshCreatePageButton();
 
   try {
     await saveQueue;
-    await window.memoApi.openAiPage(text, memoId);
+    await window.memoApi.openAiPage(text, memoId, layout);
   } catch {
     status.textContent = "AI 페이지 만들기 화면을 열지 못했어요.";
   } finally {
@@ -453,6 +454,35 @@ function saveEditorInput(event) {
 memoImages.addEventListener("input", saveEditorInput);
 memoImages.addEventListener("compositionend", saveEditorInput);
 
+// 목록 기호는 일반 텍스트로 저장해 기존 메모와 백업 형식을 유지한다.
+function continueMemoList(event, selection) {
+  const { start, collapsed } = selection;
+  if (!collapsed) return false;
+  const paragraphs = readMemoParagraphs();
+  const text = paragraphs[start.index];
+  const prefix = text.match(/^(•|\d{1,9}\.)[ \u00a0]/)?.[0];
+  const type = event.inputType;
+  if (type === "insertText" && event.data === " " && start.offset === text.length &&
+      (text === "*" || /^\d{1,9}\.$/.test(text))) {
+    event.preventDefault();
+    paragraphs[start.index] = (text === "*" ? "•" : text) + "\u00a0";
+    applyParagraphChange(paragraphs, 0, 0, "structure", start);
+    focusMemoParagraph(start.index, paragraphs[start.index].length);
+    return true;
+  }
+  if ((type !== "insertParagraph" && type !== "insertLineBreak") || !prefix || start.offset < prefix.length) return false;
+  event.preventDefault();
+  if (!text.slice(prefix.length).trim()) {
+    paragraphs[start.index] = "";
+    applyParagraphChange(paragraphs, 0, 0, "structure", start);
+    focusMemoParagraph(start.index);
+  } else {
+    const marker = prefix.startsWith("•") ? "•" : Number.parseInt(prefix, 10) + 1 + ".";
+    replaceMemoSelection(selection, ["", marker + "\u00a0"]);
+  }
+  return true;
+}
+
 memoImages.addEventListener("beforeinput", (event) => {
   if (memo.readOnly || movingCapture) {
     event.preventDefault();
@@ -469,6 +499,7 @@ memoImages.addEventListener("beforeinput", (event) => {
   }
   const selection = memoSelection();
   if (!selection || event.isComposing) return;
+  if (continueMemoList(event, selection)) return;
   editorInputCaret = selection.start;
   const { start, end, collapsed } = selection;
   const type = event.inputType;

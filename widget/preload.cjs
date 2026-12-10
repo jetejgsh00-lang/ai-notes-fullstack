@@ -56,8 +56,8 @@ contextBridge.exposeInMainWorld("memoApi", {
     ipcRenderer.invoke("memo:image-layout-load", memoId),
   saveImageLayout: (memoId, layout) =>
     ipcRenderer.invoke("memo:image-layout-save", memoId, layout), //layout: 이미지 배치위치 배열
-  openAiPage: (text, memoId) =>
-    ipcRenderer.invoke("memo:open-ai-page", text, memoId), //ai페이지를 Electron에 넘김
+  openAiPage: (text, memoId, layout) =>
+    ipcRenderer.invoke("memo:open-ai-page", text, memoId, layout), //ai페이지를 Electron에 넘김
   onAppend: (callback) => {
     ipcRenderer.on("memo:append", async (_event, id, text) => {
       let saved = false;

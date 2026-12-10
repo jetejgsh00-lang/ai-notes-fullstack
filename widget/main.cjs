@@ -417,7 +417,7 @@ app.whenReady().then(async () => {
   //메모,캡쳐를 준비, 웹을 여는 기능
   let aiPageDraft = null;
 
-  ipcMain.handle("memo:open-ai-page", async (event, text, memoId) => {
+  ipcMain.handle("memo:open-ai-page", async (event, text, memoId, layout) => {
     const { imagesPath } = getMemoPaths(memoId);
     if (!canAccessMemo(event, memoId) || typeof text !== "string") {
       throw new Error("올바르지 않은 페이지 만들기 요청입니다.");
@@ -431,17 +431,28 @@ app.whenReady().then(async () => {
       )
       .map((entry) => entry.name);
 
-    const memoText = text.trim();
-    if (!memoText && imageNames.length === 0) {
+    if (!text.trim() && imageNames.length === 0) {
       throw new Error("페이지로 만들 메모나 캡처가 없습니다.");
     }
 
-    //본문과 캡처 파일을 임시로 보관
+    // 현재 편집 화면의 캡처 순서와 문단 위치를 초안에 담는다.
+    const positions = new Map();
+    const storedNames = new Set(imageNames);
+    if (Array.isArray(layout)) {
+      for (const item of layout) {
+        if (storedNames.has(item?.imageId) && Number.isSafeInteger(item.afterParagraph) && item.afterParagraph >= 0) {
+          positions.set(item.imageId, item.afterParagraph);
+        }
+      }
+    }
+    const orderedImages = [...positions.keys(), ...imageNames.filter((name) => !positions.has(name))];
+    // 본문과 캡처 파일을 임시로 보관한다.
     const draftId = randomUUID();
     aiPageDraft = {
       id: draftId,
-      text: memoText,
-      imageNames,
+      text,
+      imageNames: orderedImages,
+      imageAfterParagraphs: orderedImages.map((name) => positions.get(name) ?? null),
       imagesPath,
       expiresAt: Date.now() + 5 * 60 * 1000,
     };
@@ -463,7 +474,7 @@ app.whenReady().then(async () => {
         return `data:image/png;base64,${bytes.toString("base64")}`; //브라우저 표시주소
       }),
     );
-    return { text: draft.text, images };
+    return { text: draft.text, images, imageAfterParagraphs: draft.imageAfterParagraphs };
   }
   //창 분리기능//// 메모 ID마다 분리된 창을 하나씩 관리한다.
   const detachedWindows = new Map();

@@ -18,6 +18,7 @@ import "./WidgetImport.css";
 type WidgetDraft = {
   text: string;
   images: string[];
+  imageAfterParagraphs?: (number | null)[];
 };
 
 type PendingPage = {
@@ -27,7 +28,26 @@ type PendingPage = {
   captures: Extract<NoteBlock, { type: "IMAGE" }>[];
 };
 
-// 위젯의 메모와 캡처를 AI로 정리해 선택한 자료 아래에 저장한다.
+// 원본 문단과 캡처 순서를 그대로 편집 가능한 노트 블록으로 옮긴다.
+function originalParagraphs(text: string): NoteBlock[] {
+  return text ? text.replace(/\r\n/g, "\n").split(/\n[ \t]*\n/).map((paragraph, index) => ({
+    id: `widget-text-${index}`, type: "TEXT", text: paragraph,
+  })) : [];
+}
+
+function withOriginalCaptures(paragraphs: NoteBlock[], captures: PendingPage["captures"], draft: WidgetDraft) {
+  const groups: NoteBlock[][] = Array.from({ length: paragraphs.length + 1 }, () => []);
+  captures.forEach((capture, index) => {
+    const position = draft.imageAfterParagraphs?.[index];
+    const after = typeof position === "number" && Number.isSafeInteger(position) && position >= 0
+      ? Math.min(position, paragraphs.length) : paragraphs.length;
+    groups[after].push(capture);
+  });
+  return ensureTrailingTextBlock(groups.flatMap((group, index) =>
+    index === 0 ? group : [paragraphs[index - 1], ...group]));
+}
+
+// 위젯 메모를 AI로 정리하거나 원본 그대로 선택한 자료에 저장한다.
 export default function WidgetImport() {
   const [draft, setDraft] = useState<WidgetDraft | null>(null);
   const [draftId] = useState(() => {
@@ -43,6 +63,7 @@ export default function WidgetImport() {
   const [pendingPage, setPendingPage] = useState<PendingPage | null>(null);
   //AI 정리
   const [summary, setSummary] = useState(""); //요약
+  const [keepOriginal, setKeepOriginal] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState("");
   //정리 후 저장할곳을 정함
@@ -51,14 +72,23 @@ export default function WidgetImport() {
   const [parentNoteId, setParentNoteId] = useState<number | null>(null);
   const [notesError, setNotesError] = useState("");
 
-  const summaryPreview = useMemo(() => summary ? JSON.stringify(summaryBlocks(summary)) : "", [summary]);
+  const hasResult = keepOriginal || Boolean(summary);
+  const summaryPreview = useMemo(() => {
+    if (keepOriginal && draft) {
+      const captures = draft.images.map((src, index): PendingPage["captures"][number] => ({
+        id: `widget-preview-${index}`, type: "IMAGE", src, alt: `원본 캡처 ${index + 1}`,
+      }));
+      return JSON.stringify(withOriginalCaptures(originalParagraphs(draft.text), captures, draft));
+    }
+    return summary ? JSON.stringify(summaryBlocks(summary)) : "";
+  }, [draft, keepOriginal, summary]);
   const query = search.trim().toLowerCase();
   const matchingNotes = notes.filter((note) =>
     note.title.toLowerCase().includes(query),
   );
   useEffect(() => {
-    //AI 정리가 끝나면 자료 목록을 불러오고, 검색어로 제목을 걸러
-    if (!summary) return;
+    // 결과가 준비되면 저장할 상위 페이지 목록을 불러온다.
+    if (!hasResult) return;
     let active = true;
 
     fetchNotes()
@@ -75,7 +105,7 @@ export default function WidgetImport() {
     return () => {
       active = false;
     };
-  }, [summary]);
+  }, [hasResult]);
 
   async function handleSummarize() {
     if (!draft || summarizing || savingPage || pendingPage) return;
@@ -86,7 +116,9 @@ export default function WidgetImport() {
     try {
       const result = await summarizeWidgetDraft(draft.text, draft.images);
       setSummary(result);
+      setKeepOriginal(false);
       setSavedPageId("");
+      setSaveError("");
     } catch (error) {
       const status = isAxiosError(error) ? error.response?.status : undefined;
       const messages: Record<number, string> = {
@@ -96,6 +128,7 @@ export default function WidgetImport() {
         409: "환경설정에서 Gemini API 키를 등록해 주세요.",
         413: "첨부 용량이 너무 커요. 더 작은 캡처로 다시 시도해 주세요.",
         502: "Gemini가 정리 결과를 반환하지 못했어요. Eclipse 콘솔에서 요약 요청 로그를 확인해 주세요.",
+        503: "Gemini가 일시적으로 응답하지 않아요. 잠시 뒤 다시 시도해 주세요."
       };
       setSummaryError(status
         ? (messages[status] ?? "서버가 정리 요청을 처리하지 못했어요.") + " (HTTP " + status + ")"
@@ -105,7 +138,7 @@ export default function WidgetImport() {
     }
   }
   async function handleSavePage() {
-    if (!draft || !summary.trim() || parentNoteId === null || savingPage || summarizing || savedPageId) return;
+    if (!draft || !hasResult || parentNoteId === null || savingPage || summarizing || savedPageId) return;
 
     setSavingPage(true);
     setSaveError("");
@@ -113,10 +146,12 @@ export default function WidgetImport() {
 
     try {
       if (!page) {
-        const blocks = summaryBlocks(summary);
+        const blocks = keepOriginal ? originalParagraphs(draft.text) : summaryBlocks(summary);
         const heading = blocks.find((block) => block.type === "HEADING");
-        const title = heading?.text.trim().slice(0, 200) || "포스트잇 AI 정리";
-        const id = await createNote(title, JSON.stringify(blocks), parentNoteId);
+        const title = keepOriginal
+          ? draft.text.split(/\r?\n/).find((line) => line.trim())?.trim().slice(0, 200) || "포스트잇 메모"
+          : heading?.text.trim().slice(0, 200) || "포스트잇 AI 정리";
+        const id = await createNote(title, JSON.stringify(ensureTrailingTextBlock(blocks)), parentNoteId);
         page = { id, title, blocks, captures: [] };
         if (draft.images.length) setPendingPage(page);
       }
@@ -145,10 +180,9 @@ export default function WidgetImport() {
         const summaryContent = lastBlock?.type === "TEXT" && !lastBlock.text
           ? page.blocks.slice(0, -1)
           : page.blocks;
-        const content = ensureTrailingTextBlock([
-          ...summaryContent,
-          ...page.captures,
-        ]);
+        const content = keepOriginal
+          ? withOriginalCaptures(page.blocks, page.captures, draft)
+          : ensureTrailingTextBlock([...summaryContent, ...page.captures]);
         await updateNote(page.id, page.title, JSON.stringify(content));
       }
 
@@ -200,7 +234,7 @@ export default function WidgetImport() {
       {!draft && !error && <p role="status">메모를 불러오는 중…</p>}
 
       {draft && (
-        <div className="widget-import-grid" data-has-summary={Boolean(summary)}>
+        <div className="widget-import-grid" data-has-summary={hasResult}>
           <section className="widget-import-card widget-import-source" aria-labelledby="widget-source-heading">
             <h2 id="widget-source-heading"><ActionIcon icon="stickyNote" /> 원본 메모</h2>
             {draft.text && <p className="widget-import-note note-reading-surface">{draft.text}</p>}
@@ -213,22 +247,34 @@ export default function WidgetImport() {
                 ))}
               </ul>
             )}
-            <button
-              className="widget-import-primary"
-              type="button"
-              disabled={summarizing || savingPage || Boolean(pendingPage)}
-              onClick={() => void handleSummarize()}
-            >
-              <ActionIcon icon="sparkles" />
-              {summarizing ? "정리 중…" : summary ? "다시 정리" : "AI로 정리"}
-            </button>
+            <div className="widget-import-actions">
+              <button
+                className="widget-import-primary"
+                type="button"
+                disabled={summarizing || savingPage || Boolean(pendingPage)}
+                onClick={() => void handleSummarize()}
+              >
+                <ActionIcon icon="sparkles" />
+                {summarizing ? "정리 중…" : summary ? "다시 정리" : "AI로 정리"}
+              </button>
+              <button type="button" disabled={summarizing || savingPage || Boolean(pendingPage)}
+                onClick={() => {
+                  setKeepOriginal(true);
+                  setSummary("");
+                  setSummaryError("");
+                  setSaveError("");
+                  setSavedPageId("");
+                }}>
+                <ActionIcon icon="notes" /> 원본 그대로 가져오기
+              </button>
+            </div>
             {summaryError && <p className="widget-import-error" role="alert">{summaryError}</p>}
           </section>
 
-          {summary && (
+          {hasResult && (
             <div className="widget-import-result">
               <section className="widget-import-card" aria-labelledby="widget-summary-heading">
-                <h2 id="widget-summary-heading"><ActionIcon icon="sparkles" /> AI 정리 결과</h2>
+                <h2 id="widget-summary-heading"><ActionIcon icon={keepOriginal ? "notes" : "sparkles"} /> {keepOriginal ? "원본 미리보기" : "AI 정리 결과"}</h2>
                 <div className="widget-import-summary">
                   <ReadOnlyNoteBody content={summaryPreview} noteId={0} fitPreview />
                 </div>
