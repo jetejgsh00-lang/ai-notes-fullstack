@@ -1,4 +1,6 @@
 package org.cloud.notes.controller;
+
+import org.cloud.notes.dto.AiContextScope;
 import java.util.Map;
 
 import org.cloud.notes.service.AiService;
@@ -303,7 +305,8 @@ public class NoteController {
         String previousAnswer = request == null ? null : request.previousAnswer();
         String summary = aiService.summarizeNote(
                 currentUserId(principal), noteId, prompt, previousAnswer,
-                request == null ? null : request.selectedText()
+                request == null ? null : request.selectedText(), request == null ? null : request.task(),
+                request == null ? null : request.scope()
         );
 		return new AiSummaryResponse(summary);
 	}
@@ -328,7 +331,7 @@ public class NoteController {
     public AiService.AiPageProposal proposeAiPage(
             @PathVariable("id") Long noteId, @Valid @RequestBody AiPagePrompt request,
             Principal principal) {
-        return aiService.proposePage(currentUserId(principal), noteId, request.prompt(), request.selectedText());
+        return aiService.proposePage(currentUserId(principal), noteId, request.prompt(), request.selectedText(), request.scope());
     }
 
     @PostMapping(value = "/{id}/ai-page", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -351,7 +354,7 @@ public class NoteController {
     }
 
     public record AiPagePrompt(@NotBlank @Size(max = 1000) String prompt,
-            @Size(max = 12000) String selectedText) {}
+            @Size(max = 12000) String selectedText, @Valid AiContextScope scope) {}
 
     public record AiPageSave(@NotBlank @Size(max = 200) String title,
             @NotBlank @Size(max = 120000) String content) {}
@@ -370,7 +373,9 @@ public class NoteController {
     public record AiSummaryRequest(
             @Size(max = 1000) String prompt,
             @Size(max = 12000) String previousAnswer,
-            @Size(max = 12000) String selectedText
+            @Size(max = 12000) String selectedText,
+            @Size(max = 12) String task,
+            @Valid AiContextScope scope
     ) {}
 
     public record AiSummaryResponse(String summary) {}

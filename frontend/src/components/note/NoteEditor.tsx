@@ -629,9 +629,8 @@ export default function NoteEditor({
     };
   }, []);
 
-  function showTextSelection(event: ReactPointerEvent<HTMLDivElement>, block: FormattableTextBlock) {
-    if (event.button !== 0) return;
-    const { start, end, text } = readNoteInput(event.currentTarget);
+  function showTextSelection(input: HTMLDivElement, block: FormattableTextBlock) {
+    const { start, end, text } = readNoteInput(input);
     if (!text.slice(start, end).trim()) return;
 
     setTextSelection({ blockId: block.id, start, end, format: textFormatAt(block, start) });
@@ -641,7 +640,7 @@ export default function NoteEditor({
     if (!textSelection) return;
     const { blockId, start, end } = textSelection;
     const block = blocks.find((item) => item.id === blockId);
-    if (block?.type !== "TEXT" && block?.type !== "CODE") return;
+    if (block?.type !== "TEXT" && block?.type !== "CODE" && block?.type !== "HEADING") return;
 
     rememberSelectionScroll();
     const format = { ...textSelection.format, ...change };
@@ -952,6 +951,26 @@ export default function NoteEditor({
           });
         }
       }}
+      onDoubleClick={(event) => {
+        const root = event.currentTarget;
+        const input = event.target instanceof Element ? event.target.closest<HTMLDivElement>(".note-rich-input") : null;
+        const id = input?.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
+        const block = blocks.find((item) => item.id === id);
+        if (!input || !block || (block.type !== "TEXT" && block.type !== "CODE" && block.type !== "HEADING")) return;
+        // 브라우저가 더블클릭한 단어 범위를 만든 뒤 서식 메뉴와 AI에 전달한다.
+        requestAnimationFrame(() => {
+          if (!root.contains(input)) return;
+          const { start, end, text } = readNoteInput(input);
+          const selected = text.slice(start, end);
+          if (!selected.trim()) return;
+          selectNoteInput(input, start + selected.length - selected.trimStart().length, start + selected.trimEnd().length);
+          const range = readNoteSelectionRange(root);
+          if (range) {
+            onTextRangeChange?.(range);
+            showTextSelection(input, block);
+          }
+        });
+      }}
       onClickCapture={(event) => {
         if (!selectedBlockIds.length || !(event.target instanceof Element))
           return;
@@ -1208,6 +1227,21 @@ export default function NoteEditor({
 
                 {block.type === "TABLE" ? (
                   <NoteTableEditor block={block} onChange={onBlockChange} />
+                ) : block.type === "HEADING" && block.formats?.length ? (
+                  <RichNoteInput
+                    block={block}
+                    text={block.text}
+                    className="note-block-heading"
+                    aria-label={noteHeadingLevels[block.level - 1].label}
+                    style={{ fontSize: noteHeadingLevels[block.level - 1].size }}
+                    onTextInput={(input) => onBlockChange(editFormattedText(block, readNoteInput(input).text))}
+                    onKeyDown={(event) => {
+                      if (deleteEmptyBlock(event, block, block.text)) return;
+                      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                      event.preventDefault();
+                      advanceFromBlock(block);
+                    }}
+                  />
                 ) : block.type === "HEADING" ? (
                   <input
                     className="note-block-heading"
@@ -1273,7 +1307,7 @@ export default function NoteEditor({
                         aria-label={block.compact ? "작은 코드 블록" : "코드 블록"}
                         focusOnMount
                         onPointerDown={() => setTextSelection(null)}
-                        onPointerUp={(event) => showTextSelection(event, block)}
+                        onPointerUp={(event) => showTextSelection(event.currentTarget, block)}
                         onBlur={(event) => {
                           if (event.relatedTarget && !selectionMenu.current?.contains(event.relatedTarget)) {
                             setEditingCodeId(null);
@@ -1372,7 +1406,7 @@ export default function NoteEditor({
                     aria-label="본문"
                     text={menu?.text ?? block.text}
                     onPointerDown={() => setTextSelection(null)}
-                    onPointerUp={(event) => { if (!menu) showTextSelection(event, block); }}
+                    onPointerUp={(event) => { if (!menu) showTextSelection(event.currentTarget, block); }}
                     onBlur={(event) => {
                       if (
                         menu &&

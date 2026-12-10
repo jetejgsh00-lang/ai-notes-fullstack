@@ -75,6 +75,11 @@ export async function updateNote(
     },
   );
 }
+export type AiContextScope =
+  | { mode: "NOTE" | "SELECTION" | "SELECTION_CONTEXT" | "PREVIOUS" }
+  | { mode: "SECTION"; headingId: string }
+  | { mode: "BLOCKS"; blockIds: string[] };
+
 //ai 노트요약
 export async function summarizeNote(
   noteId: string,
@@ -82,10 +87,12 @@ export async function summarizeNote(
   previousAnswer?: string, //이어서 질문
   selectedText?: string,
   signal?: AbortSignal,
+  task?: "edit" | "quiz",
+  scope?: AiContextScope,
 ): Promise<string> {
   const { data } = await api.post<{ summary: string }>(
     `/notes/${noteId}/ai-summary`,
-    { prompt, previousAnswer, selectedText },
+    { prompt, previousAnswer, selectedText, task, scope },
     { headers: await noteCsrfHeaders(), signal },
   );
   return data.summary;
@@ -139,10 +146,11 @@ export async function proposeAiPage(
   prompt: string,
   selectedText: string,
   signal: AbortSignal,
+  scope?: AiContextScope,
 ): Promise<AiPageProposal> {
   const { data } = await api.post<AiPageProposal>(
     `/notes/${noteId}/ai-page-draft`,
-    { prompt, selectedText },
+    { prompt, selectedText, scope },
     { headers: await noteCsrfHeaders(), signal },
   );
   return data;

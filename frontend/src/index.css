@@ -3175,6 +3175,16 @@ textarea.note-code-body {
   }
 }
 
+.ai-note-scope {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ai-note-scope select { min-inline-size: 0; }
+.ai-note-scope p { grid-column: 1 / -1; margin: 0; }
+
 .ai-note-selection {
   display: flex;
   flex-wrap: wrap;

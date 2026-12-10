@@ -53,7 +53,7 @@ export type NoteBlock = { id: string; rowId?: string } & (
       format?: NoteTextFormat;
       formats?: NoteTextRange[];
     }
-  | { type: "HEADING"; text: string; level: NoteHeadingLevel }
+  | { type: "HEADING"; text: string; level: NoteHeadingLevel; format?: NoteTextFormat; formats?: NoteTextRange[] }
   | {
       type: "TABLE";
       cells: string[][];

@@ -1,17 +1,23 @@
 package org.cloud.notes.service;
 
+import org.cloud.notes.dto.AiContextScope;
+
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
-import java.util.Iterator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 
 import org.cloud.notes.dto.AiParentCandidateDto;
 import org.cloud.notes.dto.AiPageDraftDto;
@@ -20,6 +26,7 @@ import tools.jackson.databind.node.ArrayNode;
 import org.cloud.notes.dto.ChatRoomDto;
 import org.cloud.notes.dto.ChatMessageDto;
 import org.cloud.notes.dto.NoteDto;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -44,7 +51,23 @@ import tools.jackson.databind.ObjectMapper;
 public class AiServiceImpl implements AiService{
     private static final Logger log = LoggerFactory.getLogger(AiServiceImpl.class);
 
-	private final NoteService noteService;
+    private static final String SPEC = loadSpec();
+    private static final String GEMINI_UNAVAILABLE = "Gemini가 일시적으로 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.";
+
+    private static String loadSpec() {
+        try (var input = AiServiceImpl.class.getResourceAsStream("/ai/spec.md")) {
+            return new String(Objects.requireNonNull(input).readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        } catch (IOException e) {
+            throw new IllegalStateException("AI spec could not be read", e);
+        }
+    }
+
+    // 작업에 해당하는 섹션만 Gemini에 보낸다.
+    private static String rules(String task) {
+        return SPEC.split("## " + task + "\n", 2)[1].split("\n## ", 2)[0].strip();
+    }
+
+    private final NoteService noteService;
 	private final NoteMapper noteMapper;
 	private final ImageStorageService imageStorageService;
 	private final ObjectMapper objectMapper;
@@ -56,13 +79,16 @@ public class AiServiceImpl implements AiService{
 	private final TransactionTemplate transactionTemplate;
 
 	// Gemini 요청에 사용할 HTTP 클라이언트다.
+    @Value("${ai.gemini.text-model:gemini-3.5-flash-lite}")
+    private String geminiTextModel = "gemini-3.5-flash-lite";
+
 	private final RestClient geminiClient = RestClient.builder()
 			.baseUrl("https://generativelanguage.googleapis.com")
 			.build();
 
 
 	@Override
-	public String summarizeNote(Long userId, Long noteId, String prompt, String previousAnswer, String selectedText) {
+	public String summarizeNote(Long userId, Long noteId, String prompt, String previousAnswer, String selectedText, String task, AiContextScope scope) {
 		NoteDto note = noteService.selectNoteById(noteId, userId);
 		//selectNoteById(noteId, userId)에 자료 번호와 회원 번호를 함께 넘겨서 본인 자료만 조회
 		if (note == null) {
@@ -71,9 +97,13 @@ public class AiServiceImpl implements AiService{
 
 		// 선택 범위가 있으면 해당 내용만 AI에 보낸다.
         boolean hasSelection = selectedText != null && !selectedText.isBlank();
-        String summaryInput = hasSelection ? selectedText.strip() : extractSummaryText(note.getContent());
+        String mode = "quiz".equals(task) || "edit".equals(task) ? task : "summary";
+        boolean followUp = previousAnswer != null && !previousAnswer.isBlank();
+        String summaryInput = resolveGeminiContext(note.getContent(), prompt, selectedText, followUp, !"quiz".equals(mode), scope);
+        hasSelection = hasSelection && (scope == null || scope.mode() == AiContextScope.Mode.SELECTION
+                || scope.mode() == AiContextScope.Mode.SELECTION_CONTEXT);
 
-		if (summaryInput.isBlank()) {
+		if (summaryInput.isBlank() && !followUp) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "요약할 텍스트가 없습니다.");
 		}
 
@@ -82,7 +112,11 @@ public class AiServiceImpl implements AiService{
 		// Gemini에 노트 내용을 보내고 응답을 받는다.
 		JsonNode response;
 		try {
-			response = requestGeminiSummary(apiKey, note.getTitle(), summaryInput, prompt, previousAnswer, hasSelection);
+			String command = prompt == null || prompt.isBlank()
+                    ? ("summary".equals(mode) ? "Summarize the supplied text." : "")
+                    : prompt.strip();
+            response = requestGeminiSummary(apiKey, note.getTitle(), summaryInput,
+                    rules(mode) + (command.isEmpty() ? "" : "\n[Request] " + command), previousAnswer, hasSelection);
 		} catch (RestClientResponseException e) {
             log.warn("Gemini summary request rejected with HTTP {}", e.getStatusCode().value());
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Gemini 요약 요청에 실패했습니다.");
@@ -113,10 +147,7 @@ public class AiServiceImpl implements AiService{
 
 		List<Map<String, Object>> parts = new ArrayList<>();
 		parts.add(Map.of("text",
-				"메모와 캡처의 내용을 마크다운으로 정리해 주세요. "
-				+ "원문의 주된 언어를 유지하고, 제목과 핵심 내용을 구분해 주세요. "
-				+ "읽기 어려운 부분은 추측하지 마세요."
-				+"\n\n[메모]\n" + text
+				rules("widget") + "\n[Memo]\n" + text
 				));
 
 		for (MultipartFile image : images) {
@@ -201,25 +232,19 @@ public class AiServiceImpl implements AiService{
 	}
 
     @Override
-    public AiPageProposal proposePage(Long userId, Long noteId, String prompt, String selectedText) {
+    public AiPageProposal proposePage(Long userId, Long noteId, String prompt, String selectedText, AiContextScope scope) {
         NoteDto note = noteService.selectNoteById(noteId, userId);
         if (note == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "자료를 찾을 수 없습니다.");
         }
 
         // 입력한 저장 경로만 추출하고, 생략된 경로는 화면에서 선택하도록 비워 둔다.
-        String instruction = """
-                사용자의 요청에 맞춰 새 학습 페이지 초안을 작성하세요.
-                JSON 객체만 출력하세요. 필드는 title(문자열), content(마크다운 문자열),
-                parentPath(최상위부터 순서대로 나열한 상위 페이지 이름 배열)입니다.
-                제목은 사용자가 지정한 제목 또는 본문의 주요 주제를 사용하세요.
-                parentPath에는 요청에 명시된 저장 경로만 넣고 '내 자료'는 생략하세요.
-                새 페이지 제목은 parentPath에 넣지 마세요. 저장 경로가 없으면 빈 배열을 쓰세요.
-                이미지 파일 이름, 마크다운 이미지 태그, 이미지 자리표시자는 본문에 넣지 마세요.
-                노트 본문은 참고 자료로만 사용하세요.
-                """ + "\n[사용자 요청]\n" + prompt;
+        String instruction = rules("page") + "\n[Request] " + prompt.strip();
         boolean hasSelection = selectedText != null && !selectedText.isBlank();
-        String text = hasSelection ? selectedText.strip() : extractSummaryText(note.getContent());
+        String text = resolveGeminiContext(note.getContent(),
+                SOURCE_REQUEST.matcher(prompt.toLowerCase(Locale.ROOT)).find() ? prompt : "", selectedText, false, true, scope);
+        hasSelection = hasSelection && (scope == null || scope.mode() == AiContextScope.Mode.SELECTION
+                || scope.mode() == AiContextScope.Mode.SELECTION_CONTEXT);
 
         String apiKey = aiKeyService.requireGeminiKey(userId);
         AiPageDraftDto draft;
@@ -382,36 +407,24 @@ public class AiServiceImpl implements AiService{
 	    }
 
 	    List<NoteDto> notes = noteService.selectNotesByUserId(userId);
-	    // 부모가 없는 최상위 자료부터 검색한다.
-	    Set<Long> parentIds = Collections.singleton(null);
-	    List<NoteDto> matches = List.of();
-
-	    for (String title : parentPath) {
-	        Set<Long> currentParentIds = parentIds;
-
-	        matches = notes.stream()
-	                .filter(note -> currentParentIds.contains(note.getParentNoteId()))
-	                .filter(note -> Objects.equals(note.getTitle(), title))
-	                .toList();
-
-	        if (matches.isEmpty()) {
-	            return List.of();
-	        }
-
-	        // 이름이 같은 후보도 다음 경로 단계까지 모두 따라간다.
-	        parentIds = matches.stream()
-	                .map(NoteDto::getId)
-	                .collect(Collectors.toSet());
-	    }
-
-	    return matches.stream()
-	            .map(note -> new AiParentCandidateDto(
-	                    note.getId(),
-	                    note.getTitle(),
-	                    List.copyOf(parentPath),
-	                    note.getUpdatedAt()
-	            ))
-	            .toList();
+        var byId = notes.stream().collect(Collectors.toMap(NoteDto::getId, note -> note));
+        List<AiParentCandidateDto> candidates = new ArrayList<>();
+        // 사용자가 말한 경로가 페이지 전체 경로의 끝과 일치하는 후보를 모은다.
+        for (NoteDto note : notes) {
+            if (!Objects.equals(note.getTitle(), parentPath.getLast())) continue;
+            List<String> path = new ArrayList<>();
+            Set<Long> seen = new HashSet<>();
+            for (NoteDto parent = note; parent != null && seen.add(parent.getId());
+                    parent = parent.getParentNoteId() == null ? null : byId.get(parent.getParentNoteId())) {
+                path.add(parent.getTitle());
+            }
+            Collections.reverse(path);
+            if (path.size() >= parentPath.size() &&
+                    path.subList(path.size() - parentPath.size(), path.size()).equals(parentPath)) {
+                candidates.add(new AiParentCandidateDto(note.getId(), note.getTitle(), path, note.getUpdatedAt()));
+            }
+        }
+        return candidates;
 	}
 
 
@@ -419,16 +432,13 @@ public class AiServiceImpl implements AiService{
 	//요청
 	private JsonNode requestGeminiSummary(
             String apiKey, String noteTitle, String summaryInput, String prompt, String previousAnswer, boolean hasSelection) {
-        String instruction = prompt == null || prompt.isBlank()
-                ? "아래 노트의 핵심 내용을 한국어로 요약해 주세요."
-                : prompt.strip();
         // 제목을 본문과 함께 요약 맥락으로 전달한다.
         String title = noteTitle == null || noteTitle.isBlank() ? "제목 없음" : noteTitle.strip();
-        String contextLabel = hasSelection ? "[선택한 본문]" : "[노트 본문]";
-        String message = instruction + "\n\n[노트 제목]\n" + title + "\n\n"
-                + contextLabel + "\n" + summaryInput;
+        String contextLabel = hasSelection ? "[Selection]" : "[Source]";
+        String message = prompt + "\n[Title] " + title;
+        if (!summaryInput.isBlank()) message += "\n" + contextLabel + "\n" + summaryInput;
         if (previousAnswer != null && !previousAnswer.isBlank()) {
-            message += "\n\n[직전 AI 답변]\n" + previousAnswer.strip();
+            message += "\n\n[Previous answer]\n" + previousAnswer.strip();
         }
 
         return requestGemini(apiKey, List.of(Map.of("text", message)));
@@ -440,53 +450,248 @@ public class AiServiceImpl implements AiService{
 		var requestBody = Map.of(
 				"contents", List.of(Map.of("parts", parts))//보낼 텍스트와 이미지
 				);
-		return geminiClient.post()//로그인한 회원의 API 키를 헤더에 담아 Gemini에 요청
-				.uri("/v1beta/models/gemini-3.1-flash-lite:generateContent")
+		long start = System.nanoTime();
+        JsonNode response = retryGeminiUnavailable(() -> geminiClient.post()
+                .uri("/v1beta/models/{model}:generateContent", geminiTextModel)
 				.header("x-goog-api-key", apiKey)
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(requestBody)
 				.retrieve()
-				.body(JsonNode.class);//돌아온 응답을 Java에서 읽을 수 있는 JsonNode로 변환
+				.body(JsonNode.class));
+        // 요청 원문 없이 모델 토큰 수와 응답 시간을 남긴다.
+        if (response != null) {
+            int chars = parts.stream().map(part -> part.get("text")).filter(String.class::isInstance)
+                    .mapToInt(value -> ((String) value).length()).sum();
+            log.info("Gemini model={} inputChars={} inputTokens={} elapsedMs={}", geminiTextModel, chars,
+                    response.path("usageMetadata").path("promptTokenCount").asInt(-1),
+                    (System.nanoTime() - start) / 1_000_000);
+        }
+        return response;
 	}
 
-	private String extractSummaryText(String content) {
-		//저장된 노트의 블록 JSON에서 Gemini에 보낼 글을 뽑는 함수
-		if (content == null || content.isBlank()) {
-			return "";
-		}
+    private JsonNode retryGeminiUnavailable(Supplier<JsonNode> request) {
+        // Gemini의 일시적 503만 최대 두 차례 짧게 재시도한다.
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return request.get();
+            } catch (RestClientResponseException error) {
+                if (error.getStatusCode().value() != 503) throw error;
+                if (attempt == 2) {
+                    log.warn("Gemini model={} unavailable after {} attempts", geminiTextModel, attempt + 1);
+                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, GEMINI_UNAVAILABLE);
+                }
+                long delay = (350L << attempt) + ThreadLocalRandom.current().nextLong(100);
+                log.warn("Gemini model={} returned 503; retry {} in {} ms", geminiTextModel, attempt + 1, delay);
+                try {
+                    Thread.sleep(delay);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, GEMINI_UNAVAILABLE, interrupted);
+                }
+            }
+        }
+    }
 
-		JsonNode blocks;
-		try {
-			blocks = objectMapper.readTree(content);
-			//objectMapper.readTree(content)는 문자열을 JSON으로 읽음
-		} catch (JacksonException e) {
-			return content.strip();
-		}
+    private String resolveGeminiContext(String content, String prompt, String selectedText,
+            boolean followUp, boolean preserveStructure, AiContextScope scope) {
+        if (scope == null) return selectGeminiContext(content, prompt, selectedText, followUp, preserveStructure);
+        if (scope.mode() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "보낼 범위를 골라 주세요.");
+        return switch (scope.mode()) {
+            case NOTE -> selectGeminiContext(content, "", null, false, preserveStructure);
+            case SELECTION, SELECTION_CONTEXT -> {
+                if (selectedText == null || selectedText.isBlank()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "본문을 선택해 주세요.");
+                }
+                yield scope.mode() == AiContextScope.Mode.SELECTION ? selectedText.strip()
+                        : selectGeminiContext(content, "context", selectedText, false, preserveStructure);
+            }
+            case PREVIOUS -> {
+                if (!followUp) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "직전 답변이 없습니다.");
+                yield "";
+            }
+            case SECTION -> selectSection(content, scope.headingId(), preserveStructure);
+            case BLOCKS -> selectBlocks(content, scope.blockIds(), preserveStructure);
+        };
+    }
 
-		if (blocks == null || !blocks.isArray()) {
-			return content.strip();
-		}
+    // 관련 본문은 요청에 들어 있는 블록 ID와 현재 저장된 노트만 대조한다.
+    private String selectBlocks(String content, List<String> ids, boolean preserveStructure) {
+        if (content != null && ids != null && !ids.isEmpty()) {
+            try {
+                JsonNode blocks = objectMapper.readTree(content);
+                if (blocks != null && blocks.isArray()) {
+                    Set<String> remaining = new HashSet<>(ids);
+                    StringBuilder result = new StringBuilder();
+                    for (int i = 0; i < blocks.size() && !remaining.isEmpty(); i++) {
+                        if (remaining.remove(blocks.get(i).path("id").asText())) {
+                            result.append(formatNoteBlocks(blocks, i, i + 1, preserveStructure)).append("\n");
+                        }
+                    }
+                    if (remaining.isEmpty() && !result.toString().isBlank()) return result.toString().strip();
+                }
+            } catch (JacksonException ignored) {
+                // 아래에서 오래된 범위에 공통 오류를 반환한다.
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "저장된 범위가 바뀌었어요. 범위를 다시 선택해 주세요.");
+    }
 
+    private String selectSection(String content, String headingId, boolean preserveStructure) {
+        if (content != null && headingId != null && !headingId.isBlank()) {
+            try {
+                JsonNode blocks = objectMapper.readTree(content);
+                if (blocks != null && blocks.isArray()) {
+                    for (int i = 0; i < blocks.size(); i++) {
+                        JsonNode block = blocks.get(i);
+                        if ("HEADING".equals(block.path("type").asText()) && headingId.equals(block.path("id").asText())) {
+                            return formatSection(blocks, i, preserveStructure);
+                        }
+                    }
+                }
+            } catch (JacksonException ignored) {
+                // 저장된 본문이 바뀌었으면 요청 범위를 다시 선택하게 한다.
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "저장된 소제목을 찾을 수 없어요. 범위를 다시 선택해 주세요.");
+    }
+
+    private String formatSection(JsonNode blocks, int start, boolean preserveStructure) {
+        int level = blocks.get(start).path("level").asInt(1);
+        int end = start + 1;
+        while (end < blocks.size() && (!"HEADING".equals(blocks.get(end).path("type").asText()) ||
+                blocks.get(end).path("level").asInt(1) > level)) end++;
+        return formatNoteBlocks(blocks, start, end, preserveStructure);
+    }
+
+    private static final Pattern CONTEXT_REQUEST = Pattern.compile(
+            "문맥|맥락|앞뒤|전후|context|surrounding");
+    private static final Pattern FULL_NOTE = Pattern.compile(
+            "전체|전부|원본 형태|whole note|entire note|full note");
+    private static final Pattern REWRITE_ANSWER = Pattern.compile(
+            "짧게|간결하게|쉽게|쉽게 풀어|간단하게|다시 써|shorter|simpler|rewrite|rephrase|concise");
+    private static final Pattern SOURCE_REQUEST = Pattern.compile(
+            "원본|원문|본문|소제목|노트에서|표에서|코드에서|선택|source|original|section|selection");
+
+    // 선택 범위, 명시한 단원, 이어 묻기 여부를 기준으로 필요한 본문만 고른다.
+    private String selectGeminiContext(String content, String prompt, String selectedText,
+            boolean followUp, boolean preserveStructure) {
+        String query = prompt == null ? "" : prompt.toLowerCase(Locale.ROOT);
+        String selected = selectedText == null ? "" : selectedText.strip();
+        boolean answerOnly = followUp && REWRITE_ANSWER.matcher(query).find() &&
+                !SOURCE_REQUEST.matcher(query).find() && !FULL_NOTE.matcher(query).find();
+        if (!selected.isEmpty() && !CONTEXT_REQUEST.matcher(query).find()) return answerOnly ? "" : selected;
+        if (content == null || content.isBlank()) return selected;
+
+        JsonNode blocks;
+        try {
+            blocks = objectMapper.readTree(content);
+        } catch (JacksonException e) {
+            return answerOnly ? "" : selected.isEmpty() ? content.strip() : selected;
+        }
+        if (blocks == null || !blocks.isArray()) return answerOnly ? "" : selected.isEmpty() ? content.strip() : selected;
+        if (!selected.isEmpty() && !answerOnly) {
+            int found = -1;
+            for (int i = 0; i < blocks.size(); i++) {
+                if (!blocks.get(i).path("text").asText("").contains(selected)) continue;
+                if (found >= 0) return selected; // 같은 문구가 여러 곳에 있으면 선택만 전송한다.
+                found = i;
+            }
+            return found < 0 ? selected : selected + "\n[Surrounding context]\n" +
+                    formatNoteBlocks(blocks, Math.max(0, found - 1), Math.min(blocks.size(), found + 2), true);
+        }
+        if (!FULL_NOTE.matcher(query).find()) {
+            int heading = matchingHeading(blocks, query);
+            if (heading >= 0) {
+                return formatSection(blocks, heading, preserveStructure);
+            }
+            if (answerOnly) return "";
+            if (followUp) {
+                Set<String> keywords = Pattern.compile("[\\p{L}\\p{N}]{2,}").matcher(query).results()
+                        .map(match -> match.group()).filter(word -> !Set.of("원본", "원문", "본문", "내용", "질문",
+                                "알려줘", "설명해", "에서", "무엇", "관련", "부분", "the", "what", "source").contains(word))
+                        .collect(Collectors.toSet());
+                StringBuilder relevant = new StringBuilder();
+                for (int i = 0, matched = 0; i < blocks.size() && matched < 4; i++) {
+                    JsonNode item = blocks.get(i);
+                    String value = ("TABLE".equals(item.path("type").asText())
+                            ? item.path("cells").toString() : item.path("text").asText("")).toLowerCase(Locale.ROOT);
+                    if (keywords.stream().anyMatch(value::contains)) {
+                        String block = formatNoteBlocks(blocks, i, i + 1, preserveStructure);
+                        if (block.isBlank()) continue;
+                        relevant.append(block).append("\n");
+                        matched++;
+                    }
+                }
+                if (!relevant.isEmpty()) return relevant.toString().strip();
+            }
+        }
+        return formatNoteBlocks(blocks, 0, blocks.size(), preserveStructure);
+    }
+
+    private int matchingHeading(JsonNode blocks, String query) {
+        int best = -1;
+        int length = 0;
+        for (int i = 0; i < blocks.size(); i++) {
+            JsonNode block = blocks.get(i);
+            if (!"HEADING".equals(block.path("type").asText())) continue;
+            String title = block.path("text").asText("").strip().toLowerCase(Locale.ROOT);
+            if (title.length() < 2 || !query.contains(title)) continue;
+            if (title.matches("[a-z0-9 _-]+") &&
+                    !Pattern.compile("(?<![a-z0-9])" + Pattern.quote(title) + "(?![a-z0-9])").matcher(query).find()) continue;
+            if (title.length() > length) {
+                best = i;
+                length = title.length();
+            } else if (title.length() == length) {
+                best = -1;
+            }
+        }
+        return best;
+    }
+
+    private String formatNoteBlocks(JsonNode blocks, int start, int end, boolean preserveStructure) {
 		StringBuilder text = new StringBuilder();
 		//본문·제목·코드와 표의 셀 내용을 글로 뽑는것
-		for (JsonNode block : blocks) {
+		for (int i = start; i < end; i++) {
+            JsonNode block = blocks.get(i);
 
 			switch (block.path("type").asText()) {
 
-				case "TEXT", "HEADING", "CODE" -> { // 텍스트가 있는 블록에서 본문을 추출한다.
-					String value = block.path("text").asText("").strip();
-					if (!value.isEmpty()) {
-						text.append(value).append('\n');
-					}
-				}
-				case "TABLE" -> {//표정리
+				case "TEXT", "HEADING", "CODE" -> {
+                    String kind = block.path("type").asText();
+                    String value = block.path("text").asText("");
+                    if (value.isBlank()) continue;
+                    if (!preserveStructure) {
+                        text.append(value.strip()).append("\n");
+                        continue;
+                    }
+                    if ("HEADING".equals(kind)) {
+                        text.append("#".repeat(Math.clamp(block.path("level").asInt(1), 1, 5))).append(" ");
+                    } else if ("CODE".equals(kind)) {
+                        String tick = Character.toString(96);
+                        int length = Pattern.compile(tick + "+").matcher(value).results()
+                                .mapToInt(match -> match.group().length() + 1).max().orElse(3);
+                        String fence = tick.repeat(Math.max(3, length));
+                        text.append(fence).append(block.path("language").asText("")).append("\n")
+                                .append(value).append("\n").append(fence).append("\n");
+                        continue;
+                    } else if (block.path("listNumber").isIntegralNumber()) {
+                        text.append(block.path("listNumber").asInt()).append(". ");
+                    }
+                    text.append(boldMarkdown(block, value).strip().replaceFirst("^• ", "- ")).append("\n");
+                }
+				case "TABLE" -> {
+                    boolean first = true;
 					for (JsonNode row : block.path("cells")) {
 						StringBuilder line = new StringBuilder();
 						for (JsonNode cell : row) {
 							if(!line.isEmpty()) line.append(" | ");
-							line.append(cell.asText(""));
+							line.append(cell.asText("").strip().replaceAll("\\R", " ").replace("|", "\\|"));
 						}
 						text.append(line).append('\n');
+                        if (preserveStructure && first && row.size() > 1) {
+                            text.append(String.join(" | ", Collections.nCopies(row.size(), "---"))).append('\n');
+                        }
+                        first = false;
 					}
 				}
 				default -> { }
@@ -495,4 +700,18 @@ public class AiServiceImpl implements AiService{
 
 		return text.toString().strip();
 	}
+    // 굵게 지정한 범위만 Markdown 강조로 전달한다.
+    private String boldMarkdown(JsonNode block, String text) {
+        JsonNode ranges = block.path("formats");
+        if (!ranges.isArray()) return block.path("format").path("bold").asBoolean(false) ? "**" + text + "**" : text;
+        StringBuilder result = new StringBuilder();
+        int position = 0;
+        for (JsonNode range : ranges) {
+            int start = range.path("start").asInt(-1), end = range.path("end").asInt(-1);
+            if (!range.path("bold").asBoolean(false) || start < position || end <= start || end > text.length()) continue;
+            result.append(text, position, start).append("**").append(text, start, end).append("**");
+            position = end;
+        }
+        return result.append(text.substring(position)).toString();
+    }
 }

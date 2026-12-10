@@ -1,7 +1,7 @@
 import type { NoteBlock, NoteTextFormat, NoteTextRange } from "../types/NoteBlock";
 import type { NoteSelectionRange } from "./noteInputSelection";
 
-export type FormattableTextBlock = Extract<NoteBlock, { type: "TEXT" | "CODE" }>;
+export type FormattableTextBlock = Extract<NoteBlock, { type: "TEXT" | "CODE" | "HEADING" }>;
 
 function ranges(block: FormattableTextBlock): NoteTextRange[] {
   if (Array.isArray(block.formats)) {
@@ -26,7 +26,7 @@ export function sliceTextBlock<T extends FormattableTextBlock>(block: T, start: 
 }
 
 function isFormattableBlock(block: NoteBlock | undefined): block is FormattableTextBlock {
-  return block?.type === "TEXT" || block?.type === "CODE";
+  return block?.type === "TEXT" || block?.type === "CODE" || block?.type === "HEADING";
 }
 
 export function splitSelectedNoteBlocks(blocks: NoteBlock[], selection: NoteSelectionRange) {

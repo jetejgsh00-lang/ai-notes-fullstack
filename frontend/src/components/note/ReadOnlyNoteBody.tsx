@@ -41,7 +41,7 @@ export default function ReadOnlyNoteBody({
             const Heading = heading.tag;
             return (
               <Heading key={block.id} className="note-block-heading" style={{ fontSize: heading.size }}>
-                {block.text}
+                <FormattedNoteText block={block} />
               </Heading>
             );
           }

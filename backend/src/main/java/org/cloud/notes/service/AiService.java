@@ -1,5 +1,7 @@
 package org.cloud.notes.service;
 
+import org.cloud.notes.dto.AiContextScope;
+
 import java.util.List;
 
 import org.cloud.notes.dto.AiPageDraftDto;
@@ -8,7 +10,7 @@ import org.cloud.notes.dto.AiParentCandidateDto;
 import org.springframework.web.multipart.MultipartFile;
 
 public interface AiService {
-    AiPageProposal proposePage(Long userId, Long noteId, String prompt, String selectedText);
+    AiPageProposal proposePage(Long userId, Long noteId, String prompt, String selectedText, AiContextScope scope);
     Long saveProposedPage(Long userId, Long parentId, String title, String content, MultipartFile image);
 
     record AiPageProposal(AiPageDraftDto draft, List<AiParentCandidateDto> candidates,
@@ -17,7 +19,7 @@ public interface AiService {
     record AiPageImage(String mimeType, String data) {}
 
 	//노트 요약 서비스
-	String summarizeNote(Long userId, Long noteId, String prompt, String previousAnswer, String selectedText);
+	String summarizeNote(Long userId, Long noteId, String prompt, String previousAnswer, String selectedText, String task, AiContextScope scope);
 	//저장된 번호없이, 포스트잇에서 ai에게 내용을 보냄
 	String summarizeWidgetDraft(Long userid, String text, List<MultipartFile> images);
 }

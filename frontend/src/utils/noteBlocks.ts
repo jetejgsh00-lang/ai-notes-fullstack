@@ -1,5 +1,5 @@
 import { noteHeadingLevels } from "../types/NoteBlock";
-import type { NoteBlock } from "../types/NoteBlock";
+import type { NoteBlock, NoteTextRange } from "../types/NoteBlock";
 
 export function readSiteUrl(value: string): string | undefined {
   const text = value.trim();
@@ -266,9 +266,25 @@ export function noteHasBodyContent(content: string, noteId: number): boolean {
   });
 }
 
+// 미리보기와 실제 저장 모두 같은 본문/굵은 범위를 사용한다.
+function readMarkdownEmphasis(value: string) {
+  let text = "";
+  let cursor = 0;
+  const formats: NoteTextRange[] = [];
+  for (const match of value.matchAll(/(?<!\\)\*\*([^*\n]+)\*\*/g)) {
+    text += value.slice(cursor, match.index);
+    const start = text.length;
+    text += match[1];
+    formats.push({ start, end: text.length, bold: true });
+    cursor = match.index + match[0].length;
+  }
+  text += value.slice(cursor);
+  return formats.length ? { text, formats } : { text };
+}
+
 export function summaryBlocks(summary: string): NoteBlock[] {
   const blocks: NoteBlock[] = [];
-  let code: { language: string; lines: string[] } | null = null;
+  let code: { fenceLength: number; language: string; lines: string[] } | null = null;
 
   // CR(\r)은 있어도 되고 LF(\n)는 반드시 있는 줄바꿈에서 나눈다.
   const lines = summary.split(/\r?\n/);
@@ -278,7 +294,7 @@ export function summaryBlocks(summary: string): NoteBlock[] {
 
     if (code) {
       // 줄 전체가 백틱 3개 이상이면 코드 블록을 닫는다.
-      if (/^`{3,}$/.test(text)) {
+      if (/^\x60+$/.test(text) && text.length >= code.fenceLength) {
         blocks.push({
           id: crypto.randomUUID(),
           type: "CODE",
@@ -292,9 +308,9 @@ export function summaryBlocks(summary: string): NoteBlock[] {
       continue;
     }
     // 줄 시작의 백틱 3개 이상으로 코드를 열고, 바로 뒤의 언어 이름을 그룹 1에 담는다.
-    const fence = text.match(/^`{3,}([\w+-]*)$/);
+    const fence = text.match(/^(\x60{3,})([\w+-]*)$/);
     if (fence) {
-      code = { language: fence[1], lines: [] };
+      code = { fenceLength: fence[1].length, language: fence[2], lines: [] };
       continue;
     }
     if (!text) continue;
@@ -310,8 +326,8 @@ export function summaryBlocks(summary: string): NoteBlock[] {
         row
           .trim()
           .replace(/^\||\|$/g, "")
-          .split("|")
-          .map((cell) => cell.trim());
+          .split(/(?<!\\)\|/)
+          .map((cell) => cell.trim().replaceAll("\\|", "|"));
 
       const cells = [readCells(text)];
       index++; //마크다운 표 구분선 건너뛰기
@@ -344,17 +360,17 @@ export function summaryBlocks(summary: string): NoteBlock[] {
         noteHeadingLevels[
           Math.min(heading[1].length, noteHeadingLevels.length) - 1
         ].level;
-      blocks.push({ id, type: "HEADING", level, text: heading[2] });
+      blocks.push({ id, type: "HEADING", level, ...readMarkdownEmphasis(heading[2]) });
     } else if (numberedItem) {
       blocks.push({
         id,
         type: "TEXT",
         listNumber: Number(numberedItem[1]),
-        text: numberedItem[2],
+        ...readMarkdownEmphasis(numberedItem[2]),
       });
     } else {
       // 줄 시작의 -, *, +와 뒤따르는 공백을 글머리표로 바꾼다.
-      blocks.push({ id, type: "TEXT", text: text.replace(/^[-*+]\s+/, "• ") });
+      blocks.push({ id, type: "TEXT", ...readMarkdownEmphasis(text.replace(/^[-*+]\s+/, "• ")) });
     }
   }
 

@@ -7,11 +7,17 @@ import { isAxiosError } from "axios";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { fetchNotes, proposeAiPage, saveAiPage, summarizeNote, type AiPageCandidate, type AiPageImage, type AiPageProposal } from "../../api/noteApi";
+import { fetchNotes, proposeAiPage, saveAiPage, summarizeNote, type AiContextScope, type AiPageCandidate, type AiPageImage, type AiPageProposal } from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import { fetchGeminiKeyStatus } from "../../api/aiKeyApi";
 import { readEnterToSend } from "../../utils/aiPreferences";
-import { summaryBlocks } from "../../utils/noteBlocks";
+import { readNoteBlocks, summaryBlocks } from "../../utils/noteBlocks";
+
+const geminiUnavailableMessage = "Gemini가 일시적으로 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.";
+
+function aiErrorMessage(cause: unknown, fallback: string) {
+  return isAxiosError(cause) && cause.response?.status === 503 ? geminiUnavailableMessage : fallback;
+}
 
 // 페이지를 넣는 요청은 일반 요약 대신 편집 흐름으로 보낸다.
 function isPageRequest(text: string) {
@@ -154,6 +160,81 @@ export default function AiNotePanel({
   const [mode, setMode] = useState<AiNoteMode>("question");
   const [drafts, setDrafts] = useState<Record<"question" | "edit", string>>({ question: "", edit: "" });
   const prompt = mode === "quiz" ? "" : drafts[mode];
+  const [scopeChoice, setScopeChoice] = useState("auto");
+  const sourceBlocks = useMemo(() => readNoteBlocks(editTarget.content, noteId), [editTarget.content, noteId]);
+  const sections = useMemo(() => {
+    const path: { level: number; title: string }[] = [];
+    return sourceBlocks.flatMap((block) => {
+      if (block.type !== "HEADING" || !block.text.trim()) return [];
+      while (path.length && path.at(-1)!.level >= block.level) path.pop();
+      path.push({ level: block.level, title: block.text.trim() });
+      return [{ id: block.id, title: block.text.trim(), path: path.map((item) => item.title).join(" / ") }];
+    });
+  }, [sourceBlocks]);
+  const sourceLength = useMemo(() => sourceBlocks.reduce((length, block) => {
+    if ("text" in block) return length + block.text.length;
+    if (block.type === "TABLE") return length + block.cells.flat().join("").length;
+    return length;
+  }, 0), [sourceBlocks]);
+
+  // 자동 추천도 화면에 표시한 범위를 명시적으로 보내 서버 추측과 달라지지 않게 한다.
+  function chooseScope(requestText: string, allowPrevious: boolean): { scope?: AiContextScope; label: string; error?: string } {
+    if (scopeChoice === "note") return { scope: { mode: "NOTE" }, label: "전체 노트" };
+    if (scopeChoice === "previous" && allowPrevious && summary) {
+      return { scope: { mode: "PREVIOUS" }, label: "직전 답변" };
+    }
+    if (scopeChoice === "selection" && selectedText.trim() && mode !== "quiz") {
+      return { scope: { mode: "SELECTION" }, label: "선택 영역" };
+    }
+    const manualSection = sections.find(({ id }) => scopeChoice === `section:${id}`);
+    if (manualSection) return { scope: { mode: "SECTION", headingId: manualSection.id }, label: manualSection.path };
+
+    const query = requestText.toLowerCase();
+    if (selectedText.trim() && mode !== "quiz") {
+      return /문맥|맥락|앞뒤|전후|context|surrounding/.test(query)
+        ? { scope: { mode: "SELECTION_CONTEXT" }, label: "선택 영역과 주변 문단" }
+        : { scope: { mode: "SELECTION" }, label: "선택 영역" };
+    }
+    const whole = /전체|전부|원본 형태|whole note|entire note|full note/.test(query);
+    if (!whole && query.trim()) {
+      const matches = sections.filter(({ title }) => {
+        const term = title.toLowerCase();
+        if (term.length < 2) return false;
+        if (!/^[a-z0-9 _-]+$/.test(term)) return query.includes(term);
+        return new RegExp(`(?<![a-z0-9])${term}(?![a-z0-9])`).test(query);
+      }).sort((a, b) => b.title.length - a.title.length);
+      const [match, second] = matches;
+      if (match && second?.title.length === match.title.length) {
+        return { label: "범위 선택 필요", error: "일치하는 소제목이 여러 개예요. 목록에서 경로를 골라 주세요." };
+      }
+      if (match) return { scope: { mode: "SECTION", headingId: match.id }, label: match.path };
+      if (allowPrevious && summary && /짧게|간결하게|쉽게|간단하게|다시 써|shorter|simpler|rewrite|rephrase|concise/.test(query) &&
+          !/원본|원문|본문|소제목|노트에서|선택|source|original|section|selection/.test(query)) {
+        return { scope: { mode: "PREVIOUS" }, label: "직전 답변" };
+      }
+      if (allowPrevious && summary) {
+        const ignored = new Set(["원본", "원문", "본문", "내용", "질문", "알려줘", "설명해", "에서", "무엇", "관련", "부분", "the", "what", "source"]);
+        const words = (query.match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter((word) => !ignored.has(word));
+        const matches = sourceBlocks.filter((block) => {
+          const value = ("text" in block ? block.text : block.type === "TABLE" ? block.cells.flat().join(" ") : "").toLowerCase();
+          return words.some((word) => value.includes(word));
+        }).slice(0, 4);
+        if (matches.length) return { scope: { mode: "BLOCKS", blockIds: matches.map(({ id }) => id) }, label: `관련 본문 ${matches.length}개 블록` };
+      }
+      if (sourceLength > 12000) {
+        return { label: "범위 선택 필요", error: "긴 노트에서 관련 범위를 찾지 못했어요. 소제목이나 전체 노트를 골라 주세요." };
+      }
+    }
+    return { scope: { mode: "NOTE" }, label: "전체 노트" };
+  }
+
+  const previousAvailable = mode === "question" && Boolean(summary) && !isPageSaveRequest(prompt);
+  const scope = chooseScope(prompt, previousAvailable);
+  const selectedScope = scope.scope?.mode === "SELECTION" || scope.scope?.mode === "SELECTION_CONTEXT";
+  const effectiveChoice = scopeChoice === "previous" && !previousAvailable ||
+    scopeChoice === "selection" && (!selectedText.trim() || mode === "quiz") ||
+    scopeChoice.startsWith("section:") && !sections.some(({ id }) => scopeChoice === `section:${id}`)
+    ? "auto" : scopeChoice;
   const historyKey = `ai-notes-prompts-${memberId}-${noteId}`;
   const [recentRequests, setRecentRequests] = useState(() => readPromptHistory(historyKey));
 
@@ -179,6 +260,7 @@ export default function AiNotePanel({
 
   function changeMode(nextMode: AiNoteMode) {
     setMode(nextMode);
+    setScopeChoice("auto");
     setError("");
     if (nextMode !== "question" && summaryHost) onCloseSummary();
   }
@@ -267,9 +349,26 @@ export default function AiNotePanel({
   }
 
 
+  // 응답이 실제로 화면에 반영되기까지 걸린 시간을 브라우저 성능 도구에 남긴다.
+  function measureFirstAnswer(task: string, started: number, signal: AbortSignal) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (signal.aborted) return;
+      const name = "AI Notes " + task + " first answer";
+      performance.clearMeasures(name);
+      performance.measure(name, { start: started });
+    }));
+  }
+
   async function handlePageDraft() {
     if (keyStatus !== "registered" || blocked || activeRequest.current || creatingPage || !prompt.trim()) return;
-    if (selectedText.length > 12000) {
+    if (scope.scope?.mode === "PREVIOUS") {
+      setError("페이지 초안을 만들려면 노트 범위를 골라 주세요.");
+      return;
+    }
+    const requestScope = chooseScope(prompt, false);
+    if (!requestScope.scope) { setError(requestScope.error ?? "범위를 골라 주세요."); return; }
+    const selection = requestScope.scope.mode.startsWith("SELECTION") ? selectedText : "";
+    if (selection.length > 12000) {
       setError("선택한 내용이 너무 길어요. 범위를 줄여 주세요.");
       return;
     }
@@ -280,9 +379,12 @@ export default function AiNotePanel({
     rememberPrompt(prompt, "question");
 
     try {
-      const next = await proposeAiPage(noteId, prompt.trim(), selectedText, request.signal);
+      const started = performance.now();
+      const next = await proposeAiPage(noteId, prompt.trim(), selection, request.signal, requestScope.scope);
       if (request.signal.aborted) return;
-      setPageDraft(next);
+      const title = getRequestedAiPageTitle(prompt);
+      setPageDraft(title ? { ...next, draft: { ...next.draft, title } } : next);
+      measureFirstAnswer("page", started, request.signal);
       setSavedDraftPage("");
       setManualPages(null);
       setDestinationQuery("");
@@ -291,7 +393,8 @@ export default function AiNotePanel({
     } catch (cause) {
       if (request.signal.aborted) return;
       if (isAxiosError(cause) && cause.response?.status === 409) setKeyStatus("missing");
-      else setError("페이지 초안을 만들지 못했어요. 다시 요청해 주세요.");
+      else if (isAxiosError(cause) && cause.response?.status === 422) setError("저장된 범위가 바뀌었어요. 노트를 저장하고 범위를 다시 골라 주세요.");
+      else setError(aiErrorMessage(cause, "페이지 초안을 만들지 못했어요. 다시 요청해 주세요."));
     } finally {
       finishRequest(request);
     }
@@ -339,7 +442,12 @@ export default function AiNotePanel({
       return;
     }
     if (continueFromAnswer && (!summary || !prompt.trim())) return;
-    if (selectedText.length > 12000) {
+    if (!scope.scope) { setError(scope.error ?? "범위를 골라 주세요."); return; }
+    if ((continueFromAnswer || scope.scope.mode === "PREVIOUS") && summary.length > 12000) {
+      setError("직전 답변이 너무 길어요. 필요한 부분을 새 질문에 붙여넣어 주세요.");
+      return;
+    }
+    if (selectedScope && selectedText.length > 12000) {
       setError("선택한 내용이 너무 길어요. 범위를 줄여 주세요.");
       return;
     }
@@ -350,16 +458,20 @@ export default function AiNotePanel({
 
     rememberPrompt(prompt, "question");
     try {
+      const started = performance.now();
       const nextSummary = await summarizeNote(
         noteId,
-        prompt.trim() || (selectedText ? "선택한 부분의 핵심만 한국어로 정리해 주세요." : ""),
-        continueFromAnswer ? summary : undefined,
-        selectedText || undefined,
+        prompt.trim(),
+        continueFromAnswer || scope.scope.mode === "PREVIOUS" ? summary : undefined,
+        selectedScope ? selectedText : undefined,
         request.signal,
+        undefined,
+        scope.scope,
       );
       if (request.signal.aborted) return;
 
       setSummary(nextSummary);
+      measureFirstAnswer("summary", started, request.signal);
       setSummaryTitle(getRequestedAiPageTitle(prompt));
       setPrompt(""); //이어서 질문
       setPreviewScrollEnabled(false);
@@ -369,8 +481,10 @@ export default function AiNotePanel({
       if (request.signal.aborted) return;
       if (isAxiosError(cause) && cause.response?.status === 409) {
         setKeyStatus("missing");
+      } else if (isAxiosError(cause) && cause.response?.status === 422) {
+        setError("저장된 범위가 바뀌었어요. 노트를 저장하고 범위를 다시 골라 주세요.");
       } else {
-        setError("노트를 요약하지 못했습니다.");
+        setError(aiErrorMessage(cause, "노트를 요약하지 못했습니다."));
       }
     } finally {
       finishRequest(request);
@@ -394,16 +508,13 @@ export default function AiNotePanel({
       forcePage = true;
     }
     const instruction = [
-      "요청을 편집 작업 하나로 제안하세요. JSON 객체만 반환하세요.",
-      '{"action":"insert|replace|page","title":"하위 페이지 제목","content":"삽입할 마크다운 본문"}',
-      "insert=블록 추가, replace=선택 교체, page=하위 페이지 생성.",
-      '모호하면 {"action":"clarify","question":"질문","options":["선택1","선택2"]}를 반환하세요.',
-      forcePage ? "action은 page로 제안하세요." : "",
-      "page의 title은 사용자가 지정한 제목 그대로, 없으면 내용에 맞는 짧은 제목을 쓰세요.",
-      selectedText ? "선택 영역이 있습니다." : "선택 영역이 없습니다. replace를 사용하지 마세요.",
+      forcePage ? "Use action=page." : "",
       requestText,
-    ].join("\n");
-    if (instruction.length > 1000 || selectedText.length > 12000) {
+    ].filter(Boolean).join("\n");
+    const requestScope = chooseScope(requestText, false);
+    if (!requestScope.scope) { setError(requestScope.error ?? "범위를 골라 주세요."); return; }
+    const selection = requestScope.scope.mode.startsWith("SELECTION") ? selectedText : undefined;
+    if (instruction.length > 1000 || (selection?.length ?? 0) > 12000) {
       setError("요청이나 선택 내용이 너무 길어요. 범위를 줄인 뒤 다시 요청해 주세요.");
       return;
     }
@@ -416,7 +527,7 @@ export default function AiNotePanel({
     setProposal(null);
 
     try {
-      const answer = await summarizeNote(noteId, instruction, undefined, selectedText || undefined, request.signal);
+      const answer = await summarizeNote(noteId, instruction, undefined, selection, request.signal, "edit", requestScope.scope);
       if (request.signal.aborted) return;
       const result = readAiNoteEdit(answer);
       // 선택지를 누르면 원래 요청과 선택한 답을 함께 다시 보낸다.
@@ -432,8 +543,8 @@ export default function AiNotePanel({
         return;
       }
       setProposal({ edit, target, preview: JSON.stringify(summaryBlocks(edit.content)) });
-    } catch {
-      if (!request.signal.aborted) setError("편집 제안을 만들지 못했어요. 어떤 블록을 어디에 넣을지 적어 주세요.");
+    } catch (cause) {
+      if (!request.signal.aborted) setError(aiErrorMessage(cause, "편집 제안을 만들지 못했어요. 어떤 블록을 어디에 넣을지 적어 주세요."));
     } finally {
       finishRequest(request);
     }
@@ -469,13 +580,12 @@ export default function AiNotePanel({
     try {
       const response = await summarizeNote(
         noteId,
-        `현재 노트로 객관식 문제 3개를 만들어 주세요.
-보기는 문제마다 4개입니다. 마크다운 없이 아래 형식의 JSON 배열만 반환해 주세요.
-[{"question":"문제","choices":["보기1","보기2","보기3","보기4"],"answerIndex":0,"explanation":"해설"}]
-answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
+        "",
         undefined,
         undefined,
         request.signal,
+        "quiz",
+        scope.scope,
       );
       if (request.signal.aborted) return;
       const text = response.trim();
@@ -496,8 +606,8 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
       setQuizQuestions(data);
       setQuizAnswers({});
       setQuizGraded(false);
-    } catch {
-      if (!request.signal.aborted) setError("퀴즈를 만들지 못했어요.");
+    } catch (cause) {
+      if (!request.signal.aborted) setError(aiErrorMessage(cause, "퀴즈를 만들지 못했어요."));
     } finally {
       finishRequest(request);
     }
@@ -958,6 +1068,23 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
               else void handleSummarize();
             }}
           >
+            <div className="ai-note-scope">
+              <label htmlFor="ai-note-scope">보낼 범위</label>
+              <select id="ai-note-scope" value={effectiveChoice} disabled={summarizing || creatingPage}
+                aria-describedby={scope.error ? "ai-scope-warning" : undefined}
+                onChange={(event) => { setScopeChoice(event.currentTarget.value); setError(""); }}>
+                <option value="auto">자동 · {scopeChoice === "auto" || effectiveChoice === "auto" ? scope.label : "요청에 맞춰 선택"}</option>
+                <option value="note">전체 노트</option>
+                {mode !== "quiz" && selectedText.trim() && <option value="selection">선택 영역</option>}
+                {previousAvailable && <option value="previous">직전 답변</option>}
+                {sections.map((section, index) => (
+                  <option key={section.id} value={`section:${section.id}`}>
+                    {section.path}{sections.some((item, i) => i !== index && item.path === section.path) ? ` (${index + 1})` : ""}
+                  </option>
+                ))}
+              </select>
+              {scope.error && <p id="ai-scope-warning" role="status">{scope.error}</p>}
+            </div>
             {mode !== "quiz" && selectedText && (
               <div className="ai-note-selection">
                 <span role="status">선택한 내용 · {selectedText.length}자</span>
@@ -1017,7 +1144,7 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
               <button
                 type="submit"
                 className="ai-note-primary-action"
-                disabled={blocked || summarizing || creatingPage || (mode === "edit" && !prompt.trim())}
+                disabled={blocked || summarizing || creatingPage || !scope.scope || (mode === "edit" && !prompt.trim())}
               >
                 {summarizing
                   ? "AI 응답 생성 중…"
@@ -1027,10 +1154,10 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
                       ? quizQuestions.length ? "새 퀴즈 만들기" : "퀴즈 만들기"
                       : prompt.trim()
                         ? isPageSaveRequest(prompt) ? "페이지 초안 만들기" : "질문 보내기"
-                        : selectedText ? "선택한 부분 요약" : "노트 전체 요약"}
+                        : selectedScope ? "선택한 부분 요약" : scope.scope?.mode === "NOTE" ? "노트 전체 요약" : "요약하기"}
               </button>
               {mode === "question" && prompt.trim() && !isPageSaveRequest(prompt) && (
-                <button type="button" disabled={blocked || summarizing || creatingPage} onClick={() => void handlePageDraft()}>
+                <button type="button" disabled={blocked || summarizing || creatingPage || !scope.scope || scope.scope.mode === "PREVIOUS"} onClick={() => void handlePageDraft()}>
                   페이지 초안 만들기
                 </button>
               )}
@@ -1038,7 +1165,7 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
               {mode === "question" && summary && (
                 <button
                   type="button"
-                  disabled={blocked || summarizing || creatingPage || !prompt.trim()}
+                  disabled={blocked || summarizing || creatingPage || !scope.scope || !prompt.trim()}
                   onClick={() => void handleSummarize(true)}
                 >
                   이어서 질문
