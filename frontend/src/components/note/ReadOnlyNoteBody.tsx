@@ -22,7 +22,7 @@ export default function ReadOnlyNoteBody({
   getPageTitle?: (pageId: number) => string | undefined;
 }) {
   return (
-    <div>
+    <div className="note-reading-surface">
       {readNoteBlocks(content, String(noteId)).map((block) => {
         switch (block.type) {
           case "SITE_LINK":

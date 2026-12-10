@@ -3,6 +3,10 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 // 포스트잇 화면에서 쓸 수 있는 기능만 노출한다.
 contextBridge.exposeInMainWorld("memoApi", {
+  getTheme: () => ipcRenderer.invoke("memo:theme-get"),
+  onThemeChange: (callback) => {
+    ipcRenderer.on("memo:theme-change", (_event, theme) => callback(theme));
+  },
   // 계정을 전환하기 전에 열린 메모의 저장이 끝났는지 확인한다.
   onPrepareAccountSwitch: (callback) => {
     ipcRenderer.on("memo:prepare-account-switch", (_event, requestId) => {

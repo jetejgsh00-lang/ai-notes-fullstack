@@ -21,4 +21,97 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --reading-background: #363e49;
+  --reading-panel: #2b313a;
+  --reading-secondary: #414c5a;
+  --reading-code: #2a313b;
+  --reading-guide: #8094ab69;
+  --reading-border: #46505c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --reading-background: #363e49;
+    --reading-panel: #2b313a;
+    --reading-secondary: #414c5a;
+    --reading-code: #2a313b;
+    --reading-guide: #8094ab69;
+    --reading-border: #46505c;
+  }
+}
+
+/* 미색 종이와 왼쪽 여백선으로 노트 테마를 만든다. */
+:root[data-theme="paper"] {
+  color-scheme: light;
+  --bg: #fffbf1;
+  --text: #544b40;
+  --text-h: #302a22;
+  --border: #e2d5c2;
+  --code-bg: #f2eadc;
+  --surface-muted: #f7efdf;
+  --surface-hover: #eee1cb;
+  --ink-muted: #615448;
+  --primary: #405a72;
+  --primary-ink: #fffdf7;
+  --accent: #846044;
+  --accent-bg: #efdfc6;
+  --accent-border: #c3a27e;
+  --social-bg: #f2e9da;
+  --reading-guide: #ca7e7768;
+  --reading-panel: #fbf3e5;
+}
+
+:root[data-theme="paper"] .workspace-sidebar {
+  background: #f3e8d6;
+}
+
+:root[data-theme="paper"] .workspace-content {
+  background: #f8efdf;
+}
+
+:root[data-theme="paper"] :is(.note-detail-page, .settings-section, .post-list) {
+  background-color: var(--bg);
+}
+
+:root[data-theme="paper"] .login-screen--welcome {
+  background: var(--bg);
+}
+
+:root:is([data-theme="paper"], [data-theme="gray"]) .login-welcome-art {
+  mix-blend-mode: multiply;
+}
+
+/* 회색 테마의 색만 바꾸며 배치와 동작은 공통 스타일을 사용한다. */
+:root[data-theme="gray"] {
+  color-scheme: light;
+  --bg: #ebeff2;
+  --text: #414d58;
+  --text-h: #232e39;
+  --border: #c5ced6;
+  --code-bg: #e1e7ec;
+  --surface-muted: #e1e7ed;
+  --surface-hover: #d4dfe9;
+  --ink-muted: #52616f;
+  --primary: #3c5873;
+  --primary-ink: #fff;
+  --accent: #4a6988;
+  --accent-bg: #d9e3ed;
+  --accent-border: #a3b6c8;
+  --social-bg: #e0e7ed;
+  --reading-background: #f3f5f7;
+  --reading-panel: #e7edf2;
+  --reading-secondary: #dde5ed;
+  --reading-guide: #92a7ba83;
+  --reading-border: #cad4de;
+}
+
+:root[data-theme="gray"] .workspace-sidebar {
+  background: #e0e6eb;
+}
+
+:root[data-theme="gray"] .ai-note-badge {
+  --ai-mark-fill: #314963;
+  --ai-pencil-fill: #536e8a;
+  border-color: #a3b4c4;
+  background: #d9e2eb;
 }

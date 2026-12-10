@@ -15,4 +15,5 @@ public class ChatRoomDto {
     private String title;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private String source;
 }

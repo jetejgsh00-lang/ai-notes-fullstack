@@ -50,6 +50,7 @@ public class ImageStorageServiceImpl implements ImageStorageService {
                         "JPEG, PNG, GIF 이미지를 선택해 주세요.");
             }
 
+            removeImageOnRollback(userId, noteId, imageId);
             writeNoteImage(userId, noteId, imageId, input);
         } catch (IOException exception) {
             throw new UncheckedIOException("노트 이미지를 저장하지 못했습니다.", exception);
@@ -62,8 +63,19 @@ public class ImageStorageServiceImpl implements ImageStorageService {
     public String copyToNote(Long userId, Long sourceNoteId, UUID imageId, Long targetNoteId) {
         Resource source = load(userId, sourceNoteId, imageId);
         UUID targetImageId = UUID.randomUUID();
+        removeImageOnRollback(userId, targetNoteId, targetImageId);
+        try (var input = source.getInputStream()) {
+            writeNoteImage(userId, targetNoteId, targetImageId, input);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("대상 자료에 이미지를 복사하지 못했습니다.", exception);
+        }
+        return "/api/notes/" + targetNoteId + "/images/" + targetImageId;
+    }
+
+    // 페이지 저장이 취소되면 함께 쓴 이미지 파일도 정리한다.
+    private void removeImageOnRollback(Long userId, Long noteId, UUID imageId) {
         Path destination = uploadDirectory.resolve(userId.toString())
-                .resolve(targetNoteId.toString()).resolve(targetImageId.toString());
+                .resolve(noteId.toString()).resolve(imageId.toString());
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -77,12 +89,6 @@ public class ImageStorageServiceImpl implements ImageStorageService {
                 }
             });
         }
-        try (var input = source.getInputStream()) {
-            writeNoteImage(userId, targetNoteId, targetImageId, input);
-        } catch (IOException exception) {
-            throw new UncheckedIOException("대상 자료에 이미지를 복사하지 못했습니다.", exception);
-        }
-        return "/api/notes/" + targetNoteId + "/images/" + targetImageId;
     }
 
     private void writeNoteImage(Long userId, Long noteId, UUID imageId, InputStream input) throws IOException {

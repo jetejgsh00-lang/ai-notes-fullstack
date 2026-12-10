@@ -36,6 +36,7 @@ import {
   addFavoriteNote,
   removeFavoriteNote,
   moveNoteBlockBetweenNotes,
+  saveAiPage,
 } from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import type { NoteBlock } from "../../types/NoteBlock";
@@ -1377,6 +1378,7 @@ function NoteEditor({
       </div>
       <NoteBreadcrumb
         ancestors={ancestors}
+        note={note}
         title={saved.title}
         onOpenAncestor={onOpenAncestor}
       />
@@ -1642,7 +1644,23 @@ function NoteEditor({
           onOpenSummary={() => onOpenSummary(noteId)}
           onCloseSummary={onCloseSummary}
           blocked={dirty || saving || composing || movingBlock || creating}
-          onCreatePage={async (summary, summaryTitle) => {
+          onCreatePage={async (summary, summaryTitle, image) => {
+            if (image) {
+              // 서버에 저장된 페이지 블록을 열려 있는 부모 편집기에도 반영한다.
+              setBlockMoveLock(true);
+              try {
+                const pageId = await saveAiPage(noteId, summaryTitle, JSON.stringify(summaryBlocks(summary)), image);
+                const parent = await fetchNote(noteId).catch(() => null);
+                if (parent) applyMovedNote(parent);
+                else insertChildPageBlock(Number(pageId), summaryTitle);
+                const child = await fetchNote(pageId).catch(() => null);
+                if (child) onSummaryPageCreated(child);
+                return pageId;
+              } finally {
+                setBlockMoveLock(false);
+              }
+            }
+
             const pageId = await createNote(
               summaryTitle,
               JSON.stringify(summaryBlocks(summary)),

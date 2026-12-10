@@ -5,42 +5,88 @@
 <mapper namespace="org.cloud.notes.mapper.ChatRoomMapper">
 
 	<select id="selectChatRoom" resultType="ChatRoomDto">
-		SELECT id, user_id, title, note_id, created_at, updated_at 
-		FROM chat_rooms 
-		WHERE user_id = #{userId} 
+		SELECT id, user_id, title, note_id, created_at, updated_at
+		FROM chat_rooms
+		WHERE user_id = #{userId}
 		ORDER BY updated_at DESC, id DESC
-		
+
 	</select>
-	
+
 	<select id="selectChatRoomById" resultType="ChatRoomDto">
-		SELECT id, user_id, title, note_id, created_at, updated_at 
-		FROM chat_rooms 
+		SELECT id, user_id, title, note_id, created_at, updated_at
+		FROM chat_rooms
 		WHERE id = #{id} AND user_id = #{userId}
 	</select>
-	
-	
+
+
 <!--useGeneratedKeys: insert끝나고 DB가 생성한 번호가져오기 keyProperty: 가져온 번호를 ChatRoomDto의 필드값에 넣음 -->
 	<insert id="insertChatRoom" useGeneratedKeys="true" keyProperty="id">
-	INSERT INTO chat_rooms (user_id, note_id, title) 
-	VALUES (#{userId}, #{noteId}, #{title})
-	
+	INSERT INTO chat_rooms (user_id, note_id, title, source)
+	VALUES (#{userId}, #{noteId}, #{title}, #{source,jdbcType=VARCHAR})
+
 	</insert>
-	
+
 	<update id="updateChatRoom">
 		UPDATE chat_rooms
-		SET updated_at = CURRENT_TIMESTAMP 
+		SET updated_at = CURRENT_TIMESTAMP
 		WHERE id = #{id} AND user_id = #{userId}
-	
+
 	</update>
-	
+
 	<delete id="deleteChatRoom">
-		DELETE FROM chat_rooms 
+		DELETE FROM chat_rooms
 		WHERE id = #{id} AND user_id = #{userId}
-	
+
 	</delete>
-	
+
 	<!-- id에 따라 어떤 쿼리를 실행할지 정하기만하고 실행되면 값이 메서드에 넘어간다 (그래서 파라미터값은 필요없음) -->
 	<!-- XML 태그의 id는 Mapper 메서드 이름과 연결한다.
      #{...}는 메서드에서 전달한 값을 SQL에 바인딩한다.
      parameterType 속성은 생략할 수 있다. -->
+
+
+
+     <!-- AI 노트에서 생성한 대화 중 마지막 활동이 기준 시각 보다 오래된 항목을 삭제한다.-->
+     <delete id="deleteExpiredPromptHistory">
+     <![CDATA[
+        DELETE FROM chat_rooms
+	    WHERE source = 'NOTE_PROMPT'
+	      AND updated_at < #{cutoff}
+	      ]]>
+     </delete>
+
+
+    <!-- 회원과 자료가 일치하는 AI 요청만 최근 순서로 조회한다. -->
+    <resultMap id="aiPromptHistoryResult" type="org.cloud.notes.dto.AiPromptHistoryDto">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long" />
+            <arg column="prompt" javaType="java.lang.String" />
+            <arg column="answer" javaType="java.lang.String" />
+            <arg column="created_at" javaType="java.time.LocalDateTime" />
+        </constructor>
+    </resultMap>
+
+    <select id="selectPromptHistory" resultMap="aiPromptHistoryResult">
+        SELECT room.id, question.content AS prompt, answer.content AS answer, room.created_at
+        FROM chat_rooms room
+        JOIN chat_messages question ON question.id = (
+            SELECT message.id FROM chat_messages message
+            WHERE message.chat_room_id = room.id AND message.role = 'user'
+            ORDER BY message.id LIMIT 1
+        )
+        JOIN chat_messages answer ON answer.id = (
+            SELECT message.id FROM chat_messages message
+            WHERE message.chat_room_id = room.id AND message.role = 'assistant'
+            ORDER BY message.id LIMIT 1
+        )
+        WHERE room.user_id = #{userId}
+          AND room.note_id = #{noteId}
+          AND room.source = 'NOTE_PROMPT'
+        <if test="beforeId != null">
+          AND room.id &lt; #{beforeId}
+        </if>
+        ORDER BY room.id DESC
+        LIMIT #{limit}
+    </select>
+
 </mapper>

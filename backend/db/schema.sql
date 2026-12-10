@@ -132,6 +132,7 @@ CREATE TABLE `chat_rooms` (
   `user_id` bigint NOT NULL,
   `note_id` bigint DEFAULT NULL,
   `title` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '새 대화',
+  `source` varchar(30) DEFAULT NULL COMMENT '대화방을 만든 기능',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),

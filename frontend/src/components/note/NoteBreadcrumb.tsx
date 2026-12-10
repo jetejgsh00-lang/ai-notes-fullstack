@@ -1,15 +1,18 @@
 import { useRef } from "react";
 import type { MouseEvent } from "react";
 import { Link } from "react-router-dom";
+import NotePageIcon from "./NotePageIcon";
 import type { Note } from "../../types/Note";
 
 export default function NoteBreadcrumb({
   ancestors,
   title,
+  note,
   onOpenAncestor,
 }: {
   ancestors: Note[];
   title: string;
+  note: Pick<Note, "id" | "userId">;
   onOpenAncestor?: (id: number) => void;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
@@ -56,7 +59,8 @@ export default function NoteBreadcrumb({
                     to={`/mypage/${parent.id}`}
                     onClick={(event) => handleAncestorClick(event, parent.id)}
                   >
-                    {parent.title}
+                    <NotePageIcon noteId={parent.id} userId={parent.userId} />
+                    <span className="note-breadcrumb-title">{parent.title}</span>
                   </Link>
                 </li>
               ))}
@@ -72,14 +76,18 @@ export default function NoteBreadcrumb({
               title={parent.title}
               onClick={(event) => handleAncestorClick(event, parent.id)}
             >
-              {parent.title}
+              <NotePageIcon noteId={parent.id} userId={parent.userId} />
+              <span className="note-breadcrumb-title">{parent.title}</span>
             </Link>
           </span>
         ))
       )}
       <span className="note-breadcrumb-segment">
         <span aria-hidden="true">/</span>
-        <span aria-current="page" title={title}>{title}</span>
+        <span aria-current="page" title={title}>
+          <NotePageIcon noteId={note.id} userId={note.userId} />
+          <span className="note-breadcrumb-title">{title}</span>
+        </span>
       </span>
     </nav>
   );

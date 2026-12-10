@@ -283,3 +283,31 @@
   /* SVG 왼쪽으로 나오는 A 획을 메뉴 아이콘 시작점에 맞춘다. */
   margin-inline-start: 0.28rem;
 }
+
+/* 모든 테마에서 메뉴도 페이지와 함께 스크롤한다. */
+.workspace-sidebar {
+  position: relative;
+  inset-block-start: auto;
+  align-self: stretch;
+  block-size: auto;
+  overflow: visible;
+}
+
+.workspace-layout[data-menu-open="false"] > .workspace-sidebar {
+  max-block-size: 0;
+  padding-block: 0;
+}
+
+@media (max-width: 640px) {
+  .workspace-layout[data-menu-open="true"] > .workspace-sidebar {
+    inline-size: 100%;
+    padding-block-start: 3.75rem;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--border);
+    box-shadow: none;
+  }
+
+  .workspace-layout[data-menu-open="true"] > .workspace-content {
+    grid-row: 2;
+  }
+}

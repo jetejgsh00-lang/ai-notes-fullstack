@@ -360,9 +360,112 @@ button:disabled {
   margin-bottom: 0.15rem;
 }
 .login-welcome-card {
-  width: min(100%, 50rem);
+  width: min(100%, 42rem);
   gap: 1rem;
   padding: clamp(1.3rem, 5vw, 2.75rem);
+}
+
+
+/* 환영 카드 양쪽 모서리에 삽화를 배치한다. */
+#root:has(> .login-screen--welcome) {
+  width: 100%;
+  border-inline: 0;
+}
+
+:where(.login-screen--welcome) {
+  position: relative;
+  isolation: isolate;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--bg);
+}
+
+.login-welcome-art {
+  --welcome-illustration: url("./assets/welcome-study-confetti.png");
+  --welcome-left-sparks:
+    radial-gradient(circle at 58% 11%, #f9b73f 0 2px, transparent 3px),
+    radial-gradient(circle at 39% 17%, #ff957d 0 2px, transparent 3px),
+    radial-gradient(circle at 75% 30%, #51bfeb 0 2px, transparent 3px),
+    radial-gradient(circle at 19% 36%, #b095e6 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 86% 49%, #ffb943 0 2px, transparent 3px),
+    radial-gradient(circle at 65% 67%, #51bfeb 0 1.5px, transparent 2.5px);
+  --welcome-right-sparks:
+    radial-gradient(circle at 13% 17%, #f9b73f 0 2px, transparent 3px),
+    radial-gradient(circle at 80% 27%, #ae95e7 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 64% 37%, #ff947f 0 2px, transparent 3px),
+    radial-gradient(circle at 39% 71%, #51bfeb 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 74% 90%, #f9b73f 0 2px, transparent 3px);
+  position: fixed;
+  inset: 0 0 auto;
+  height: min(41rem, calc(100dvh - 3.65rem));
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* 그림과 작은 색종이 가루를 카드 양옆에 이어 배치한다. */
+.login-welcome-art::before,
+.login-welcome-art::after {
+  content: "";
+  position: absolute;
+}
+
+.login-welcome-art::before {
+  inset: auto auto 0 0;
+  width: min(34vw, calc((min(100vw, 77rem) - 42rem) / 2 + 1.75rem));
+  aspect-ratio: 0.61;
+  background: var(--welcome-left-sparks),
+    var(--welcome-illustration) 2.7% bottom / 310% auto no-repeat;
+}
+
+.login-welcome-art::after {
+  inset: 0 0 auto auto;
+  width: clamp(9rem, 20vw, 17rem);
+  aspect-ratio: 0.59;
+  background: var(--welcome-right-sparks),
+    var(--welcome-illustration) 96% top / 425% auto no-repeat;
+}
+
+.login-screen--welcome > .login-welcome-card {
+  box-sizing: border-box;
+}
+
+@media (max-width: 72rem) {
+  :where(.login-screen--welcome) {
+    grid-template-rows: 1fr auto;
+    padding-block-start: 9rem;
+    padding-block-end: 0;
+  }
+
+  .login-screen--welcome > .login-welcome-card {
+    grid-row: 1;
+  }
+
+  .login-welcome-art {
+    position: static;
+    grid-row: 2;
+    width: min(100%, 16rem);
+    height: auto;
+    aspect-ratio: 0.61;
+    margin-inline: calc(-1 * clamp(1rem, 4vw, 2.5rem)) 0;
+    justify-self: start;
+    background: var(--welcome-left-sparks),
+      var(--welcome-illustration) 2.7% bottom / 310% auto no-repeat;
+  }
+
+  .login-welcome-art::before { display: none; }
+  .login-welcome-art::after { width: 5rem; }
+}
+
+/* 모든 테마에서 같은 위치에 삽화를 두고 배경에 맞춰 색만 조정한다. */
+:root[data-theme="dark"] .login-welcome-art {
+  filter: invert(1) hue-rotate(180deg) saturate(0.72) brightness(0.84);
+  mix-blend-mode: screen;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .login-welcome-art {
+    filter: invert(1) hue-rotate(180deg) saturate(0.72) brightness(0.84);
+    mix-blend-mode: screen;
+  }
 }
 
 .login-welcome-card h1 {
@@ -371,9 +474,74 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+
+.login-welcome-card .login-welcome-heading {
+  text-align: start;
+  font-size: clamp(1.7rem, 3.8vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.login-welcome-heading strong {
+  color: light-dark(#176790, #8dd5ff);
+  font-weight: inherit;
+}
+
+.login-welcome-card .login-welcome-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  margin: 0;
+}
+
+.login-welcome-card .login-welcome-actions > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-block-size: 2rem;
+  padding: 0.35rem 0.95rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.login-welcome-actions svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.login-welcome-card .login-welcome-actions > .login-start-link {
+  box-sizing: border-box;
+  width: 100%;
+  min-block-size: 2.5rem;
+  border-color: transparent;
+  background: light-dark(#17678f, #8dd5ff);
+  color: light-dark(#fff, #14283d);
+}
+
+.login-welcome-card .login-welcome-actions > .login-start-link:hover {
+  background: light-dark(#115778, #ade0ff);
+  color: light-dark(#fff, #14283d);
+}
+
+.login-welcome-card .login-welcome-actions > :is(button, a):not(.login-start-link) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.login-welcome-card .login-welcome-actions > :is(button:enabled, a):not(.login-start-link):hover {
+  background: var(--surface-hover);
+}
+
 .login-welcome {
   display: grid;
-  gap: 1.25rem;
+  gap: 0.85rem;
+  text-align: start;
 }
 
 .login-intro {
@@ -384,25 +552,21 @@ button:disabled {
 
 .login-feature-list {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin: 0 0 0.35rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .login-feature-list li {
-  grid-column: span 2;
+  box-sizing: border-box;
   text-align: start;
   min-width: 0;
-  padding: 1rem;
+  padding: 0.8rem 0.95rem;
   border: 1px solid var(--border);
   border-radius: 0.7rem;
   background: var(--surface-muted);
-}
-
-.login-feature-list li:nth-child(4):nth-last-child(2) {
-  grid-column: 2 / span 2;
 }
 
 .login-feature-icon {
@@ -441,16 +605,6 @@ button:disabled {
   text-decoration: none;
 }
 
-@media (max-width: 680px) {
-  .login-feature-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .login-feature-list li,
-  .login-feature-list li:nth-child(4):nth-last-child(2) {
-    grid-column: auto;
-  }
-}
 .login-brand {
   color: var(--ink-muted);
   font-weight: 650;
@@ -581,22 +735,44 @@ button:disabled {
   flex: 1 1 14rem;
 }
 
-.help-page ul {
+/* 도움말 섹션 제목과 세부 항목의 위계를 구분한다. */
+.help-page .settings-section > h2 {
+  margin-block-end: 0.95rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: var(--surface-muted);
+  color: var(--text-h);
+  font-size: 1.18rem;
+  line-height: 1.35;
+}
+
+.help-page .settings-section > ul {
   display: grid;
-  gap: 0.75rem;
   margin: 0;
-  padding: 0;
+  padding-inline: 0.25rem;
   list-style: none;
 }
 
-.help-page li {
+.help-page .settings-section > ul > li {
   display: grid;
-  gap: 0.15rem;
+  gap: 0.25rem;
+  padding-block: 0.65rem;
 }
 
-.help-page li span {
+.help-page .settings-section > ul > li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.help-page .settings-section > ul > li > strong {
+  color: var(--text-h);
+  font-size: 0.98rem;
+}
+
+.help-page .settings-section > ul > li > span {
   color: var(--ink-muted);
   font-size: 0.9rem;
+  line-height: 1.6;
 }
 
 .gemini-key-guide {
@@ -651,6 +827,12 @@ button:disabled {
   min-height: auto;
   padding: 0;
   place-items: stretch;
+}
+
+/* Use the same theme surface for both workspace lists. */
+.workspace-content :is(.post-list, .note-list-page) {
+  background-color: var(--bg);
+  color: var(--text-h);
 }
 
 .workspace-content .post-list {
@@ -2464,19 +2646,37 @@ textarea.note-code-body {
 }
 
 .ai-note-badge {
+  --ai-mark-fill: light-dark(#244865, #f1f5fb);
+  --ai-pencil-fill: light-dark(#287ca6, #9ac8ff);
   display: grid;
   place-items: center;
   inline-size: 2.8rem;
   block-size: 2.8rem;
+  border: 1px solid light-dark(#d0dce7, #6f7f94);
   border-radius: 0.65rem;
-  background: light-dark(#090e3d, #4568bb);
+  background: light-dark(#f8fbff, #465365);
 }
 
 .ai-note-badge .workspace-brand {
   inline-size: 2.25rem;
   block-size: 1.1rem;
   margin: 0;
-  color: white;
+  color: var(--ai-mark-fill);
+}
+
+.ai-note-badge .workspace-brand-moving-mark {
+  fill: var(--ai-pencil-fill);
+}
+
+/* 종이 노트에서는 줄이 있는 아이콘으로 형태도 구분한다. */
+:root[data-theme="paper"] .ai-note-badge {
+  --ai-mark-fill: #513c2c;
+  --ai-pencil-fill: #96562e;
+  border-color: #c9ad88;
+  background:
+    linear-gradient(to right, transparent 5px, #d6958d80 5px 6px, transparent 6px),
+    repeating-linear-gradient(to bottom, transparent 0 7px, #9fb8cf50 7px 8px),
+    #fff2d9;
 }
 
 .login-action-row {
@@ -2644,6 +2844,7 @@ textarea.note-code-body {
 }
 
 .note-category-group {
+  background-color: var(--bg);
   border: 1px solid var(--border);
   border-radius: 0.65rem;
   overflow: hidden;
@@ -3560,4 +3761,432 @@ textarea.note-code-body {
   inline-size: 1rem;
   block-size: 1rem;
   align-self: center;
+}
+
+/* 로그아웃 선택과 자료 경로 */
+.widget-logout-dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  padding: 1.4rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: light-dark(#fff, #242731);
+  color: var(--text-h);
+  box-shadow: 0 18px 56px #0004;
+}
+
+.widget-logout-dialog::backdrop {
+  background: #14182166;
+}
+
+.widget-logout-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.widget-logout-icon {
+  display: grid;
+  flex: 0 0 2.4rem;
+  height: 2.4rem;
+  place-items: center;
+  border-radius: 10px;
+  background: light-dark(#fff2c2, #4a3d26);
+  color: light-dark(#755307, #ffdc78);
+}
+
+.widget-logout-heading h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.widget-logout-heading p {
+  margin: 0.45rem 0 0;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.widget-logout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.3rem;
+}
+
+.widget-logout-actions button:last-child {
+  background: light-dark(#263c63, #abc8ff);
+  border-color: transparent;
+  color: light-dark(#fff, #162947);
+}
+
+.note-breadcrumb :is(a, [aria-current="page"]):has(.note-breadcrumb-title) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+}
+
+.note-breadcrumb-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-breadcrumb :is(.note-page-block-icon, .note-page-emoji) {
+  flex-shrink: 0;
+  font-size: 0.9em;
+}
+
+/* AI 초안의 본문과 저장 위치를 한 영역에서 확인한다. */
+.ai-page-draft {
+  display: grid;
+  min-width: 0;
+  gap: 0.85rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: light-dark(#f7f9fd, #242b3b);
+  color: var(--text-h);
+}
+.ai-page-draft header > span,
+.ai-page-draft fieldset p {
+  color: var(--text);
+  font-size: 0.8rem;
+}
+.ai-page-draft h3,
+.ai-page-draft p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ai-page-draft h3 { margin-top: 0.2rem; }
+.ai-page-draft summary { cursor: pointer; }
+.ai-page-draft-preview {
+  max-height: 15rem;
+  margin-top: 0.45rem;
+  padding: 0.6rem;
+  overflow: auto;
+  border-radius: 8px;
+  background: light-dark(#fff, #1c2330);
+}
+.ai-page-draft fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ai-page-draft legend { margin-bottom: 0.35rem; font-weight: 650; }
+.ai-page-draft :is(select, input) { width: 100%; min-width: 0; }
+.ai-page-draft fieldset :is(label, a) { font-size: 0.85rem; }
+.ai-page-draft fieldset button { justify-self: start; }
+
+/* 생성 삽화를 패널 너비 안에서 확인한다. */
+.ai-page-draft-image { margin: 0; }
+.ai-page-draft-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 22rem;
+  height: auto;
+  margin-inline: auto;
+  border-radius: 8px;
+  object-fit: contain;
+}
+.ai-page-draft-image figcaption {
+  margin-top: 0.35rem;
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+
+/* 문서 본문의 여백과 테두리는 공통으로 사용하고 색은 테마에서 고른다. */
+@media screen {
+  :is([data-note-editor], .note-reading-surface) {
+    color: var(--text-h);
+    background-color: var(--reading-background, var(--bg));
+    border-radius: 0.65rem;
+    padding-block: 0.85rem;
+    box-shadow: inset 0 0 0 1px var(--reading-border, var(--border));
+  }
+
+  .note-title-row {
+    margin-block-end: 1.5rem;
+  }
+
+  /* 테마 표시선과 블록 이동 손잡이에 각각 여백을 둔다. */
+  [data-note-editor] {
+    padding-inline: 3.25rem 0.85rem;
+    background-image: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--reading-guide, #bdccdc80) 18%, transparent) 0 0.85rem,
+      var(--reading-guide, #bdccdc80) 0.85rem 0.92rem,
+      transparent 0.92rem
+    );
+  }
+
+  .note-reading-surface {
+    padding-inline: 0.85rem;
+  }
+
+  [data-note-editor] .note-slash-menu {
+    color: var(--text-h);
+  }
+}
+
+/* 저장 기록의 행과 실제 질문·답변을 구분한다. */
+.ai-saved-history {
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background: var(--surface-muted);
+}
+
+.ai-saved-history > summary {
+  padding: 0.58rem 0.7rem;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.ai-saved-history > summary svg {
+  width: 1em;
+  height: 1em;
+  margin-inline: 0.3rem 0.4rem;
+  vertical-align: -0.14em;
+  color: var(--primary);
+}
+
+.ai-saved-history-content {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.55rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.ai-saved-history-content p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.ai-saved-history-content ul {
+  display: grid;
+  gap: 0.42rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ai-saved-history-content li > details {
+  min-width: 0;
+  border-radius: 0.55rem;
+  background: var(--bg);
+}
+
+.ai-saved-history-content li summary {
+  padding: 0.45rem 0.55rem;
+  cursor: pointer;
+}
+
+.ai-saved-history-content li summary span {
+  display: inline-block;
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.ai-saved-history-content time {
+  display: block;
+  margin-inline-start: 1rem;
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+}
+
+.ai-saved-history-exchange {
+  display: grid;
+  gap: 0.32rem;
+  margin: 0;
+  padding: 0.55rem;
+}
+
+.ai-saved-history-exchange dt {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.ai-saved-history-exchange dd {
+  margin: 0 0 0.35rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.45rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 사이드바와 독립된 어두운 작업 화면 팔레트. */
+@media screen {
+  :root[data-theme="dark"] .workspace-content {
+      --bg: #262b33;
+      --surface-muted: #303741;
+      --surface-hover: #3b4551;
+      --border: #46505c;
+      --text: #c6ced8;
+      --text-h: #f1f3f6;
+      --ink-muted: #bec8d4;
+      --code-bg: #282e36;
+      --primary: #bccde5;
+      --primary-ink: #20252d;
+      background-color: var(--bg);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .workspace-content {
+      --bg: #262b33;
+      --surface-muted: #303741;
+      --surface-hover: #3b4551;
+      --border: #46505c;
+      --text: #c6ced8;
+      --text-h: #f1f3f6;
+      --ink-muted: #bec8d4;
+      --code-bg: #282e36;
+      --primary: #bccde5;
+      --primary-ink: #20252d;
+      background-color: var(--bg);
+    }
+  }
+
+  #ai-note-panel-content {
+    background-color: var(--reading-panel, var(--bg));
+  }
+
+  [data-note-editor] input.note-block-heading:focus-visible {
+    background-color: var(--reading-secondary, var(--surface-muted));
+  }
+
+  :is([data-note-editor], .note-reading-surface) :is(.note-sized-table th, .note-table-editor th) {
+    background-color: var(--reading-secondary, var(--surface-muted));
+  }
+
+  :is([data-note-editor], .note-reading-surface) .note-code-body {
+    background-color: var(--reading-code, var(--code-bg));
+  }
+}
+
+/* 환경설정 선택지 왼쪽에 색 견본과 기능 아이콘을 표시한다. */
+.settings-choice-label {
+  min-inline-size: 8rem;
+  font-weight: 600;
+}
+
+.settings-choice-picker {
+  position: relative;
+  min-inline-size: 11rem;
+}
+
+.settings-choice-picker > summary,
+.settings-choice-options > button {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  width: 100%;
+  text-align: start;
+}
+
+.settings-choice-picker > summary {
+  min-block-size: 2.25rem;
+  padding-inline: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  list-style: none;
+  cursor: pointer;
+}
+
+.settings-choice-picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-choice-picker > summary::after {
+  content: "";
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  margin-inline-start: auto;
+  border-inline-end: 1px solid currentColor;
+  border-block-end: 1px solid currentColor;
+  transform: translateY(-0.1rem) rotate(45deg);
+}
+
+.settings-choice-picker[open] > summary::after {
+  transform: translateY(0.1rem) rotate(225deg);
+}
+
+.settings-choice-picker > summary[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.settings-choice-picker > summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.settings-choice-options {
+  position: absolute;
+  z-index: 3;
+  inset: calc(100% + 0.25rem) 0 auto;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.28rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.settings-choice-options > button {
+  padding: 0.42rem 0.4rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-h);
+  font-weight: 500;
+}
+
+.settings-choice-options > button[aria-pressed="true"] {
+  background: var(--accent-bg);
+  font-weight: 650;
+}
+
+.settings-choice-options > button:is(:hover, :focus-visible):enabled {
+  background: var(--surface-hover);
+}
+
+.settings-choice-indicator {
+  display: inline-grid;
+  flex: 0 0 1rem;
+  place-items: center;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.settings-choice-indicator svg {
+  inline-size: 100%;
+  block-size: 100%;
+  color: var(--primary);
+}
+
+.settings-theme-swatch {
+  flex: 0 0 auto;
+  inline-size: 0.95rem;
+  block-size: 0.95rem;
+  border: 1px solid light-dark(#8b97a4, #acb6c3);
+  border-radius: 0.22rem;
+}
+
+/* 자료와 게시판의 작업 영역에 본문 읽기 배경을 이어서 적용한다. */
+@media screen {
+  :root .workspace-layout > .workspace-content[data-reading-surface],
+  :root .workspace-content[data-reading-surface]
+    :is(.post-list, .note-list-page, .note-category-group, .note-detail-page, .note-workspace-header) {
+    background-color: var(--reading-background, var(--bg));
+  }
 }

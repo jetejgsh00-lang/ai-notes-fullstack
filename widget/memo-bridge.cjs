@@ -17,6 +17,7 @@ function startMemoBridge(
   lockMemoAccount,
   exportMemoSnapshot,
   importMemoSnapshot,
+  setMemoTheme,
 ) {
   //환경설정에서 켜져있는지 확인가능
   const server = http.createServer(async (request, response) => {
@@ -65,6 +66,7 @@ function startMemoBridge(
     if (
       request.url !== "/memo" &&
       request.url !== "/memo/visibility" &&
+      request.url !== "/memo/theme" &&
       request.url !== "/memo/account-link" &&
       request.url !== "/memo/account-lock" &&
       request.url !== "/memo/snapshot/export" &&
@@ -164,6 +166,17 @@ function startMemoBridge(
           await redeemWidgetAccountLink(body.code);
         }
 
+        response.writeHead(204).end();
+        return;
+      }
+
+      // 웹에서 선택한 테마만 받아 메모 창에 전달한다.
+      if (request.url === "/memo/theme") {
+        if (!["light", "dark", "paper", "gray"].includes(body?.theme)) {
+          response.writeHead(400).end();
+          return;
+        }
+        await setMemoTheme(body.theme);
         response.writeHead(204).end();
         return;
       }

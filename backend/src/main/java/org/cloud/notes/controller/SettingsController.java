@@ -22,42 +22,42 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/api/settings")
 // 로그인 회원의 환경설정을 조회하고 저장한다.
 public class SettingsController {
-	
+
 	private final SettingsService settingsService;
 	private final UserMapper userMapper;
-	
+
 	@GetMapping
 	public UserSettingsDto getSettings(Principal principal) {
 		return settingsService.getSettings(currentUserId(principal));
 	}
-	
+
 	@PutMapping
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void saveSettings(@RequestBody SettingsRequest request, Principal principal) {
 		String theme = request.theme();
-		
-		if(!"light".equals(theme) && !"dark".equals(theme)) {
+
+		if(!"light".equals(theme) && !"dark".equals(theme) && !"paper".equals(theme) && !"gray".equals(theme)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "지원하지않는 테마입니다.");
 		}
-		
+
 		settingsService.saveSettings(currentUserId(principal), theme, request.shortcuts());
 		//currentUserId누구의 설정인지
-		//theme (밝은지 어두운지 검사한값)
+		//theme (지원하는 화면 테마인지 검사한 값)
 		//request.shortcuts() 단축키설정 null이면 기본으로
 	}
-	
+
 	private record SettingsRequest(String theme, String shortcuts) {}
-	
-	
+
+
 	private Long currentUserId(Principal principal) {
-		
+
 		UserDto user = userMapper.selectByLoginId(principal.getName());
-		
+
 		if(user == null) {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
 		}
-		
+
 		return user.getId();
-		
+
 	}
 }

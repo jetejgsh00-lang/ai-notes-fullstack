@@ -120,6 +120,7 @@ function PostWriteForm() {
           <label htmlFor="post-content">본문</label>
           <textarea
             id="post-content"
+            className="note-reading-surface"
             value={content}
             onChange={(event) => setContent(event.target.value)}
             rows={10}

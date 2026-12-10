@@ -896,7 +896,7 @@ export default function NoteEditor({
 
   return (
     <div
-      style={{ paddingLeft: 28, position: "relative" }}
+      style={{ position: "relative" }}
       ref={editor}
       data-note-editor
       tabIndex={-1}

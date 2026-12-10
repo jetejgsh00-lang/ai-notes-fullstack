@@ -356,7 +356,7 @@ function PostDetailContent({ postId }: { postId: string }) {
         {replyTo === comment.id && myId !== null && (
           <form className="post-reply-form" onSubmit={(event) => void handleCreateComment(event, comment.postId, comment.id)}>
             <label htmlFor="reply-content">답글 내용</label>
-            <textarea id="reply-content" value={replyContent}
+            <textarea className="note-reading-surface" id="reply-content" value={replyContent}
               autoFocus
               onChange={(event) => setReplyContent(event.target.value)}
               maxLength={1000} disabled={postingComment} required />
@@ -447,7 +447,7 @@ function PostDetailContent({ postId }: { postId: string }) {
               />
             </div>
           ) : (
-            <p style={{ whiteSpace: "pre-wrap" }}> {current.post.content}</p>
+            <p className="note-reading-surface" style={{ whiteSpace: "pre-wrap" }}> {current.post.content}</p>
           )}
 
           {myId === current.post.userId && draft && (
@@ -484,6 +484,7 @@ function PostDetailContent({ postId }: { postId: string }) {
                   <label htmlFor="edit-content">본문</label>
                   <textarea
                     id="edit-content"
+                    className="note-reading-surface"
                     value={draft.content}
                     onChange={(event) =>
                       setDraft({ ...draft, content: event.target.value })
@@ -520,6 +521,7 @@ function PostDetailContent({ postId }: { postId: string }) {
                 <label htmlFor="comment-content">댓글 내용</label>
                 <textarea
                   id="comment-content"
+                  className="note-reading-surface"
                   value={commentContent}
                   onChange={(event) => setCommentContent(event.target.value)}
                   maxLength={1000}
@@ -644,7 +646,7 @@ function CommentText({ comment, isReply = false, canManage, onUpdated, onDeleted
         <form className="post-reply-form" onSubmit={(event) => void save(event)}>
           <label>
             {isReply ? "대댓글 수정" : "댓글 수정"}
-            <textarea value={editContent} onChange={(event) => setEditContent(event.target.value)}
+            <textarea className="note-reading-surface" value={editContent} onChange={(event) => setEditContent(event.target.value)}
               disabled={working} maxLength={1000} required />
           </label>
           <div>
@@ -657,7 +659,7 @@ function CommentText({ comment, isReply = false, canManage, onUpdated, onDeleted
         </form>
       ) : (
         <>
-          <p className="post-comment-text">{comment.content}</p>
+          <p className="post-comment-text note-reading-surface">{comment.content}</p>
           <time dateTime={comment.createdAt}>{comment.createdAt.slice(0, 10)}</time>
 
         </>

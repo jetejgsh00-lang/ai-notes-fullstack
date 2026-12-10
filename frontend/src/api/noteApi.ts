@@ -90,6 +90,90 @@ export async function summarizeNote(
   );
   return data.summary;
 }
+
+export interface AiPromptHistoryItem {
+  id: number;
+  prompt: string;
+  answer: string;
+  createdAt: string;
+}
+
+export interface AiPromptHistoryPage {
+  items: AiPromptHistoryItem[];
+  nextBeforeId: number | null;
+}
+
+// 기록은 현재 자료에 연결된 로그인 회원의 질문과 답변만 읽는다.
+export async function fetchAiPromptHistory(
+  noteId: string, beforeId: number | null, signal: AbortSignal,
+): Promise<AiPromptHistoryPage> {
+  const { data } = await api.get<AiPromptHistoryPage>(
+    `/notes/${noteId}/ai-prompt-history`,
+    { params: { beforeId }, signal },
+  );
+  return data;
+}
+
+export interface AiPageCandidate {
+  id: number;
+  title: string;
+  path: string[];
+  updatedAt: string;
+}
+
+export interface AiPageImage {
+  mimeType: "image/png" | "image/jpeg";
+  data: string;
+}
+
+export interface AiPageProposal {
+  draft: { title: string; content: string; parentPath: string[] };
+  candidates: AiPageCandidate[];
+  image?: AiPageImage | null;
+  imageError?: string | null;
+}
+
+// AI가 만든 초안과 저장 경로 후보를 받는다.
+export async function proposeAiPage(
+  noteId: string,
+  prompt: string,
+  selectedText: string,
+  signal: AbortSignal,
+): Promise<AiPageProposal> {
+  const { data } = await api.post<AiPageProposal>(
+    `/notes/${noteId}/ai-page-draft`,
+    { prompt, selectedText },
+    { headers: await noteCsrfHeaders(), signal },
+  );
+  return data;
+}
+
+export async function saveAiPage(
+  parentId: string,
+  title: string,
+  content: string,
+  image?: AiPageImage,
+): Promise<string> {
+  let body: { title: string; content: string } | FormData = { title, content };
+  if (image) {
+    // 미리보기와 같은 이미지 바이트를 본문과 함께 전송한다.
+    const binary = atob(image.data);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const form = new FormData();
+    form.append("draft", new Blob([JSON.stringify(body)], { type: "application/json" }));
+    form.append("image", new Blob([bytes], { type: image.mimeType }),
+      image.mimeType === "image/png" ? "illustration.png" : "illustration.jpg");
+    body = form;
+  }
+
+  const { data } = await api.post<{ pageId: number }>(
+    `/notes/${parentId}/ai-page`,
+    body,
+    { headers: await noteCsrfHeaders() },
+  );
+  return String(data.pageId);
+}
+
 //메모, 캡처를 백엔드로 보냄
 export async function summarizeWidgetDraft(
   text: string,

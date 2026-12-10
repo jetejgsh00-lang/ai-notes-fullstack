@@ -55,6 +55,17 @@ app.whenReady().then(async () => {
     : app.setAsDefaultProtocolClient("ai-notes-widget");
   if (!registered) console.warn("포스트잇 실행 링크를 등록하지 못했어요.");
 
+  // 위젯을 단독으로 다시 열 때도 마지막으로 받은 테마를 적용한다.
+  const memoThemePath = path.join(app.getPath("userData"), "memo-theme.txt");
+  const memoThemeBackgrounds = { light: "#ffffff", dark: "#343840", paper: "#fff7e7", gray: "#e8edf1" };
+  let memoTheme = "light";
+  try {
+    const storedTheme = (await fs.readFile(memoThemePath, "utf8")).trim();
+    if (Object.hasOwn(memoThemeBackgrounds, storedTheme)) memoTheme = storedTheme;
+  } catch (error) {
+    if (error.code !== "ENOENT") console.warn("저장된 포스트잇 테마를 읽지 못했어요.");
+  }
+
   //계정 폴더 경로 만들기
   function getAccountMemoDirectory(userId) {
     //계정이 바뀌면 메모를 읽고 쓰는 폴더도 바뀜
@@ -467,7 +478,7 @@ app.whenReady().then(async () => {
       skipTaskbar: true,
       frame: false,
       maximizable: false,
-      backgroundColor: "#fff5bc",
+      backgroundColor: memoThemeBackgrounds[memoTheme],
       title: "AI Notes 포스트잇",
       alwaysOnTop: true, //다른창위에 생성
       webPreferences: {
@@ -595,7 +606,7 @@ app.whenReady().then(async () => {
       frame: false,
       focusable: false,
       alwaysOnTop: true,
-      backgroundColor: "#fff5bc",
+      backgroundColor: memoThemeBackgrounds[memoTheme],
       webPreferences: {
         sandbox: true,
         contextIsolation: true,
@@ -660,8 +671,9 @@ app.whenReady().then(async () => {
             typeof title === "string" ? title.slice(0, 60) : "포스트잇 메모",
           text: value,
         });
+        // 미리보기가 나타나기 전에 현재 위젯 테마를 적용한다.
         await preview.webContents.executeJavaScript(
-          `{ const memo = ${content}; document.querySelector("h1").textContent = memo.title; document.querySelector("pre").textContent = memo.text; }`,
+          `{ document.documentElement.dataset.memoTheme = ${JSON.stringify(memoTheme)}; const memo = ${content}; document.querySelector("h1").textContent = memo.title; document.querySelector("pre").textContent = memo.text; }`,
         );
         if (tabDragWindows.get(senderId) !== drag) return;
         drag.ready = true;
@@ -767,6 +779,37 @@ app.whenReady().then(async () => {
     ) {
       return memoWindow;
     }
+  }
+
+  ipcMain.handle("memo:theme-get", (event) => {
+    if (getMemoWindow(event)) return memoTheme;
+  });
+
+  let themeQueue = Promise.resolve();
+  function setMemoTheme(theme) {
+    // 연속 변경을 저장 순서대로 반영하고 분리 창에도 같은 테마를 보낸다.
+    const updated = themeQueue.then(async () => {
+      if (!Object.hasOwn(memoThemeBackgrounds, theme) || theme === memoTheme) return;
+      await fs.mkdir(path.dirname(memoThemePath), { recursive: true });
+      await fs.writeFile(memoThemePath, theme, "utf8");
+      memoTheme = theme;
+      for (const memoWindow of new Set([sticky, ...detachedWindows.values()])) {
+        if (memoWindow.isDestroyed()) continue;
+        memoWindow.setBackgroundColor(memoThemeBackgrounds[theme]);
+        if (!memoWindow.webContents.isLoading()) memoWindow.webContents.send("memo:theme-change", theme);
+      }
+      for (const { preview } of tabDragWindows.values()) {
+        if (preview.isDestroyed()) continue;
+        preview.setBackgroundColor(memoThemeBackgrounds[theme]);
+        if (!preview.webContents.isLoading()) {
+          await preview.webContents.executeJavaScript(
+            `document.documentElement.dataset.memoTheme = ${JSON.stringify(theme)};`,
+          ).catch(() => {});
+        }
+      }
+    });
+    themeQueue = updated.catch(() => {});
+    return updated;
   }
 
   ipcMain.on("memo:move", (event, dx, dy) => {
@@ -1107,6 +1150,7 @@ app.whenReady().then(async () => {
     exportMemoSnapshot,
     // 서버 메모 복원도 같은 계정인지 확인하고 저장을 기다린다.
     importMemoSnapshot,
+    setMemoTheme,
   );
   sticky.on("closed", () => {
     bridge.close();

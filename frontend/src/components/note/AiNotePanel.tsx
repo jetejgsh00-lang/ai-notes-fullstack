@@ -1,12 +1,14 @@
 import { getAiPageTitle, getRequestedAiPageTitle, readAiNoteEdit, type AiNoteClarification, type AiNoteEdit, type AiNoteEditTarget } from "../../utils/aiNoteEdit";
 import ReadOnlyNoteBody from "./ReadOnlyNoteBody";
+import AiSavedPromptHistory from "./AiSavedPromptHistory";
 import AnimatedNoteLogo from "../AnimatedNoteLogo";
 import IconButton from "../IconButton";
 import { isAxiosError } from "axios";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { summarizeNote } from "../../api/noteApi";
+import { fetchNotes, proposeAiPage, saveAiPage, summarizeNote, type AiPageCandidate, type AiPageImage, type AiPageProposal } from "../../api/noteApi";
+import type { Note } from "../../types/Note";
 import { fetchGeminiKeyStatus } from "../../api/aiKeyApi";
 import { readEnterToSend } from "../../utils/aiPreferences";
 import { summaryBlocks } from "../../utils/noteBlocks";
@@ -14,6 +16,29 @@ import { summaryBlocks } from "../../utils/noteBlocks";
 // 페이지를 넣는 요청은 일반 요약 대신 편집 흐름으로 보낸다.
 function isPageRequest(text: string) {
   return /페이지/.test(text) && /삽입|넣|추가|연결|만들|생성|링크/.test(text);
+}
+
+
+function isPageSaveRequest(text: string) {
+  return /저장|만들|생성|넣어/.test(text) && (/페이지/.test(text) || /아래|하위|경로|\/|→/.test(text));
+}
+
+// 수동 선택에서는 같은 제목도 전체 경로와 수정일로 구분한다.
+function pageOptions(notes: Note[]): AiPageCandidate[] {
+  const byId = new Map(notes.map((note) => [note.id, note]));
+  return notes.map((note) => {
+    const path = [note.title];
+    const visited = new Set([note.id]);
+    let parentId = note.parentNoteId;
+    while (parentId !== null && !visited.has(parentId)) {
+      const parent = byId.get(parentId);
+      if (!parent) break;
+      visited.add(parentId);
+      path.unshift(parent.title);
+      parentId = parent.parentNoteId;
+    }
+    return { id: note.id, title: note.title, path, updatedAt: note.updatedAt };
+  });
 }
 
 const aiNoteModes = [
@@ -106,7 +131,7 @@ export default function AiNotePanel({
   onOpenSummary: () => void;
   onCloseSummary: () => void;
   blocked: boolean;
-  onCreatePage: (summary: string, title: string) => Promise<string>;
+  onCreatePage: (summary: string, title: string, image?: AiPageImage) => Promise<string>;
   onReplaceBody: (summary: string) => boolean;
 }) {
   //prompt 사용자의 질문,summary AI답변
@@ -157,6 +182,20 @@ export default function AiNotePanel({
     setError("");
     if (nextMode !== "question" && summaryHost) onCloseSummary();
   }
+
+  const [pageDraft, setPageDraft] = useState<AiPageProposal | null>(null);
+  const [destination, setDestination] = useState("");
+  const [manualPages, setManualPages] = useState<AiPageCandidate[] | null>(null);
+  const [destinationQuery, setDestinationQuery] = useState("");
+  const [loadingPages, setLoadingPages] = useState(false);
+  const [savedDraftPage, setSavedDraftPage] = useState("");
+  const draftBlocks = useMemo(
+    () => pageDraft ? JSON.stringify(summaryBlocks(pageDraft.draft.content)) : "",
+    [pageDraft],
+  );
+  const visibleDestinations = (manualPages ?? pageDraft?.candidates ?? []).filter((item) =>
+    String(item.id) === destination || item.path.join(" / ").toLowerCase().includes(destinationQuery.trim().toLowerCase()),
+  );
   const [summarizing, setSummarizing] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
   const [creatingPage, setCreatingPage] = useState(false);
@@ -227,9 +266,78 @@ export default function AiNotePanel({
     setSummarizing(false);
   }
 
+
+  async function handlePageDraft() {
+    if (keyStatus !== "registered" || blocked || activeRequest.current || creatingPage || !prompt.trim()) return;
+    if (selectedText.length > 12000) {
+      setError("선택한 내용이 너무 길어요. 범위를 줄여 주세요.");
+      return;
+    }
+    const request = new AbortController();
+    activeRequest.current = request;
+    setSummarizing(true);
+    setError("");
+    rememberPrompt(prompt, "question");
+
+    try {
+      const next = await proposeAiPage(noteId, prompt.trim(), selectedText, request.signal);
+      if (request.signal.aborted) return;
+      setPageDraft(next);
+      setSavedDraftPage("");
+      setManualPages(null);
+      setDestinationQuery("");
+      setDestination(next.candidates.length === 1 ? String(next.candidates[0].id) : "");
+      setPrompt("");
+    } catch (cause) {
+      if (request.signal.aborted) return;
+      if (isAxiosError(cause) && cause.response?.status === 409) setKeyStatus("missing");
+      else setError("페이지 초안을 만들지 못했어요. 다시 요청해 주세요.");
+    } finally {
+      finishRequest(request);
+    }
+  }
+
+  async function handleLoadDestinations() {
+    if (loadingPages || creatingPage) return;
+    setLoadingPages(true);
+    setError("");
+    try {
+      setManualPages(pageOptions(await fetchNotes()));
+    } catch {
+      setError("저장할 자료 목록을 불러오지 못했어요.");
+    } finally {
+      setLoadingPages(false);
+    }
+  }
+
+  // 현재 노트는 열려 있는 편집기에 반영하고, 다른 부모는 서버에서 함께 저장한다.
+  async function handleSaveDraft() {
+    if (!pageDraft || !destination || blocked || activeRequest.current || creatingPage || savedDraftPage) return;
+    setCreatingPage(true);
+    setError("");
+    try {
+      const { title, content } = pageDraft.draft;
+      const image = pageDraft.image ?? undefined;
+      const id = destination === noteId
+        ? await onCreatePage(content, title, image)
+        : await saveAiPage(destination, title, draftBlocks, image);
+      setSavedDraftPage(id);
+    } catch (cause) {
+      setError(isAxiosError(cause) && cause.response?.status === 404
+        ? "선택한 상위 페이지를 찾을 수 없어요. 다시 선택해 주세요."
+        : "하위 페이지를 저장하지 못했어요.");
+    } finally {
+      setCreatingPage(false);
+    }
+  }
+
   async function handleSummarize(continueFromAnswer = false) {
     if (keyStatus !== "registered" || blocked || activeRequest.current || creatingPage)
       return;
+    if (!continueFromAnswer && isPageSaveRequest(prompt)) {
+      await handlePageDraft();
+      return;
+    }
     if (continueFromAnswer && (!summary || !prompt.trim())) return;
     if (selectedText.length > 12000) {
       setError("선택한 내용이 너무 길어요. 범위를 줄여 주세요.");
@@ -462,7 +570,7 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
         onClick={togglePanel}
       >
         <span className="ai-note-badge" aria-hidden="true">
-          <AnimatedNoteLogo />
+          <AnimatedNoteLogo variant="pencil" />
         </span>
       </button>
 
@@ -490,6 +598,7 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
             </button>
           ))}
         </div>
+        {open && <AiSavedPromptHistory key={noteId} noteId={noteId} />}
         {mode === "question" && summary && (
           <details className="ai-note-preview" open>
             <summary>AI 답변 미리보기</summary>
@@ -568,6 +677,92 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
           </section>
         )}
         {pageId && <p role="status">요약을 하위 페이지로 저장했어요.</p>}
+
+        {mode === "question" && pageDraft && (
+          <section className="ai-page-draft" aria-label="페이지 초안과 저장 위치">
+            <header>
+              <span>페이지 초안</span>
+              <h3>{pageDraft.draft.title}</h3>
+            </header>
+            <details>
+              <summary>본문 미리보기</summary>
+              <div className="ai-page-draft-preview">
+                <ReadOnlyNoteBody content={draftBlocks} noteId={Number(noteId)} />
+              </div>
+            </details>
+
+            {pageDraft.image && (
+              <figure className="ai-page-draft-image">
+                <img
+                  src={`data:${pageDraft.image.mimeType};base64,${pageDraft.image.data}`}
+                  alt={`${pageDraft.draft.title} 삽화`}
+                />
+                <figcaption>AI가 생성한 삽화</figcaption>
+              </figure>
+            )}
+            {pageDraft.imageError && <p role="status">{pageDraft.imageError}</p>}
+            {savedDraftPage ? (
+              <p role="status">하위 페이지를 저장했어요. <Link to={`/mypage/${savedDraftPage}`}>저장한 페이지 열기</Link></p>
+            ) : (
+              <>
+                <fieldset disabled={creatingPage}>
+                  <legend>저장할 상위 페이지</legend>
+                  {pageDraft.draft.parentPath.length > 0 && (
+                    <p>요청한 경로 · 내 자료 / {pageDraft.draft.parentPath.join(" / ")}</p>
+                  )}
+                  {pageDraft.candidates.length > 1 && !manualPages && (
+                    <p>같은 경로의 페이지가 여러 개 있어요. 수정일을 보고 선택해 주세요.</p>
+                  )}
+                  {!pageDraft.candidates.length && !manualPages && (
+                    <p>저장할 상위 페이지를 골라 주세요.</p>
+                  )}
+
+                  {manualPages && (
+                    <>
+                      <label htmlFor="ai-page-parent-search">상위 페이지 검색</label>
+                      <input
+                        id="ai-page-parent-search"
+                        type="search"
+                        value={destinationQuery}
+                        onChange={(event) => setDestinationQuery(event.currentTarget.value)}
+                        placeholder="페이지 제목 또는 경로"
+                      />
+                      {!visibleDestinations.length && <p role="status">일치하는 페이지가 없어요.</p>}
+                    </>
+                  )}
+                  <select
+                    aria-label="저장할 상위 페이지"
+                    value={destination}
+                    onChange={(event) => setDestination(event.currentTarget.value)}
+                  >
+                    <option value="">상위 페이지 선택</option>
+                    {visibleDestinations.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        내 자료 / {item.path.join(" / ")} · {item.updatedAt?.replace("T", " ").slice(0, 16)} · #{item.id}
+                      </option>
+                    ))}
+                  </select>
+                  {destination && (
+                    <Link to={"/mypage/" + destination} target="_blank" rel="noopener">선택한 상위 페이지 확인</Link>
+                  )}
+                  {!manualPages && (
+                    <button type="button" disabled={loadingPages} onClick={() => void handleLoadDestinations()}>
+                      {loadingPages ? "불러오는 중…" : "내 자료에서 찾기"}
+                    </button>
+                  )}
+                </fieldset>
+                <div className="ai-note-prompt-actions">
+                  <button type="button" onClick={() => setPageDraft(null)} disabled={creatingPage}>취소</button>
+                  <button type="button" className="ai-note-primary-action"
+                    disabled={!destination || blocked || summarizing || creatingPage}
+                    onClick={() => void handleSaveDraft()}>
+                    {creatingPage ? "저장 중…" : pageDraft.imageError ? "텍스트만 저장" : "하위 페이지로 저장"}
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
         {open && keyStatus === "checking" && (
           <p role="status">AI 연결 상태를 확인하는 중이에요.</p>
         )}
@@ -797,6 +992,7 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
                 <label htmlFor="ai-note-prompt">{mode === "edit" ? "노트에 반영할 변경" : "질문 또는 요약 요청"}</label>
                 <textarea
                   id="ai-note-prompt"
+                  className="note-reading-surface"
                   value={prompt}
                   onChange={(event) => setPrompt(event.currentTarget.value)}
                   onKeyDown={(event) => {
@@ -830,9 +1026,14 @@ answerIndex는 첫 번째 보기부터 0, 1, 2, 3입니다.`,
                     : mode === "quiz"
                       ? quizQuestions.length ? "새 퀴즈 만들기" : "퀴즈 만들기"
                       : prompt.trim()
-                        ? "질문 보내기"
+                        ? isPageSaveRequest(prompt) ? "페이지 초안 만들기" : "질문 보내기"
                         : selectedText ? "선택한 부분 요약" : "노트 전체 요약"}
               </button>
+              {mode === "question" && prompt.trim() && !isPageSaveRequest(prompt) && (
+                <button type="button" disabled={blocked || summarizing || creatingPage} onClick={() => void handlePageDraft()}>
+                  페이지 초안 만들기
+                </button>
+              )}
               {summarizing && <button type="button" onClick={cancelRequest}>요청 취소</button>}
               {mode === "question" && summary && (
                 <button

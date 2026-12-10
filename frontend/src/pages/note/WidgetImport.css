@@ -39,10 +39,10 @@
   padding: clamp(.9rem, 2vw, 1.3rem);
   border: 1px solid var(--border);
   border-radius: .85rem;
-  background: light-dark(#fff, #242832);
+  background: var(--reading-panel, var(--bg));
 }
 .widget-import-source {
-  background: light-dark(#fffcf2, #2e2a24);
+  background: var(--surface-muted);
 }
 .widget-import-source h2 svg { color: light-dark(#785018, #ffe2a0); }
 .widget-import-note { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 1rem; }
@@ -60,7 +60,7 @@
   max-height: 18rem;
   object-fit: contain;
   border-radius: .5rem;
-  background: light-dark(#efe9d9, #202027);
+  background: var(--code-bg);
 }
 .widget-import-summary {
   overflow: auto;

@@ -3,7 +3,12 @@ import type { NoteBlock } from "../types/NoteBlock";
 
 export function readSiteUrl(value: string): string | undefined {
   const text = value.trim();
-  if (!/^https?:\/\//i.test(text) || /[\s\u0000-\u001f\u007f]/.test(text)) return;
+  if (!/^https?:\/\//i.test(text) || /\s/.test(text)) return;
+  // URL 파서가 일부 제어 문자를 제거하기 전에 입력 자체를 검사한다.
+  for (let index = 0; index < text.length; index++) {
+    const character = text.charCodeAt(index);
+    if (character <= 0x1f || character === 0x7f) return;
+  }
   const url = URL.canParse(text) ? new URL(text) : null;
   if (url?.hostname && !url.username && !url.password) return url.href;
 }

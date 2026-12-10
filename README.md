@@ -206,3 +206,11 @@ ALTER TABLE notes
   ADD CONSTRAINT fk_notes_category
     FOREIGN KEY (category_id) REFERENCES note_categories (id) ON DELETE SET NULL;
 ```
+
+## AI 노트 프롬프트 기록
+
+기존 DB에서 `chat_rooms.source` 컬럼이 없다면 아래 SQL을 한 번 실행합니다. 새 DB에는 전체 스키마에 포함되어 있습니다.
+
+```sql
+ALTER TABLE chat_rooms ADD COLUMN source VARCHAR(30) DEFAULT NULL COMMENT '대화방을 만든 기능';
+```

@@ -1,0 +1,95 @@
+/* 펼친 위젯과 접힌 노트 아이콘에 같은 테마 색을 사용한다. */
+:root {
+  color-scheme: light;
+  --memo-paper: #fff;
+  --memo-ink: #29323b;
+  --memo-muted: #58636e;
+  --memo-header: #f2f4f6;
+  --memo-surface: #fff;
+  --memo-input: #fafbfd;
+  --memo-border: #c9d0d8;
+  --memo-hover: #e5eaf0;
+  --memo-active: #d9e4f1;
+  --memo-line: #abb9c855;
+  --memo-margin: #d5a0a47a;
+  --memo-accent: #364f6a;
+  --memo-accent-hover: #284058;
+  --memo-on-accent: #fff;
+  --memo-error: #9b2932;
+  --memo-error-hover: #ffdde1;
+  --memo-corner: #dce2e9;
+}
+
+:root[data-memo-theme="dark"] {
+  color-scheme: dark;
+  --memo-paper: #343840;
+  --memo-ink: #f6f7f9;
+  --memo-muted: #d1d6de;
+  --memo-header: #292d34;
+  --memo-surface: #484d56;
+  --memo-input: #363a42;
+  --memo-border: #777f8c;
+  --memo-hover: #515865;
+  --memo-active: #5b6575;
+  --memo-line: #e4e9f238;
+  --memo-margin: #c6cbd270;
+  --memo-accent: #e5eaf2;
+  --memo-accent-hover: #fff;
+  --memo-on-accent: #272c34;
+  --memo-error: #ffbdc2;
+  --memo-error-hover: #693c45;
+  --memo-corner: #858c96;
+}
+
+:root[data-memo-theme="paper"] {
+  --memo-paper: #fff7e7;
+  --memo-ink: #433426;
+  --memo-muted: #6a5540;
+  --memo-header: #f2e6d0;
+  --memo-surface: #fffaf0;
+  --memo-input: #fffaf0;
+  --memo-border: #cdb99c;
+  --memo-hover: #eddfc7;
+  --memo-active: #e6d4b6;
+  --memo-line: #8eaac55c;
+  --memo-margin: #c8807f85;
+  --memo-accent: #6c4c32;
+  --memo-accent-hover: #543a25;
+  --memo-on-accent: #fffaf0;
+  --memo-error: #9b2932;
+  --memo-error-hover: #ffe3dd;
+  --memo-corner: #dcc398;
+}
+
+
+:root[data-memo-theme="gray"] {
+  color-scheme: light;
+  --memo-paper: #e8edf1;
+  --memo-ink: #263746;
+  --memo-muted: #4c6071;
+  --memo-header: #dbe3ea;
+  --memo-surface: #e5ebf0;
+  --memo-input: #f1f4f7;
+  --memo-border: #aabac9;
+  --memo-hover: #d1dee9;
+  --memo-active: #c5d6e5;
+  --memo-line: #8fa8bc66;
+  --memo-margin: #bc8d9b90;
+  --memo-accent: #3d5b76;
+  --memo-accent-hover: #2f4c67;
+  --memo-on-accent: #fff;
+  --memo-error: #962d37;
+  --memo-error-hover: #f9dce0;
+  --memo-corner: #b8c7d5;
+}
+
+/* 어두운 위젯의 본문은 주변보다 조금 밝은 회색으로 구분한다. */
+:root[data-memo-theme="dark"] :is(#memo-images, #memo, .memo-preview-text) {
+  --memo-muted: #c0cbd8;
+  --memo-accent: #b0c5e2;
+  --memo-hover: #485462;
+  --memo-active: #4d5c70;
+  --memo-line: #a0b0c32d;
+  background-color: #363e49;
+  color: #f1f3f6;
+}

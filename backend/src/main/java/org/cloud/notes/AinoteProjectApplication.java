@@ -4,8 +4,10 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
+@EnableScheduling//30일 삭제 스케줄 실행
 public class AinoteProjectApplication {
 
 	public static void main(String[] args) {
@@ -20,7 +22,7 @@ public class AinoteProjectApplication {
 					"rundll32",
 					"url.dll,FileProtocolHandler",
 					"http://localhost:5173"
-					
+
 					).start();
 		} catch (Exception e) {
 			// TODO: handle exception

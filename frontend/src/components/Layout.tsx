@@ -12,7 +12,7 @@ import {
 import type { Note } from "../types/Note";
 import type { NoteCategory } from "../types/NoteCategory";
 
-import { fetchSettings } from "../api/settingsApi";
+import { fetchSettings, syncWidgetTheme } from "../api/settingsApi";
 import { getCurrentMember, lockWidgetAccount, logout } from "../api/memberApi";
 import WidgetLogoutDialog from "./WidgetLogoutDialog";
 import {
@@ -114,7 +114,10 @@ export default function Layout() {
   const boardRoomId = pathname === "/posts"
     ? findBoardRoom(new URLSearchParams(search).get("room"))?.id
     : undefined;
-  const boardIsCurrent = !boardRoomId && (pathname === "/posts" || pathname.startsWith("/posts/"));
+  const isBoardPage = pathname === "/posts" || pathname.startsWith("/posts/");
+  const boardIsCurrent = !boardRoomId && isBoardPage;
+  const usesReadingSurface =
+    isBoardPage || pathname === "/mypage" || /^\/mypage\/\d+\/?$/.test(pathname);
   const [menuOpen, setMenuOpen] = useState(
     () => window.matchMedia("(min-width: 641px)").matches,
   );
@@ -212,6 +215,7 @@ export default function Layout() {
       .then(({ theme }) => {
         if (active && root.dataset.theme === previousTheme) {
           root.dataset.theme = theme;
+          void syncWidgetTheme(theme);
         }
       })
       .catch(() => {
@@ -466,7 +470,7 @@ export default function Layout() {
         />
       )}
 
-      <div className="workspace-content">
+      <div className="workspace-content" data-reading-surface={usesReadingSurface || undefined}>
         {searchOpen && (
           <NoteSearchDialog onClose={() => setSearchOpen(false)} />
         )}

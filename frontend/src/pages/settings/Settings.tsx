@@ -1,5 +1,5 @@
 import { isAxiosError } from "axios";
-import { fetchSettings, saveSettings } from "../../api/settingsApi";
+import { fetchSettings, saveSettings, syncWidgetTheme } from "../../api/settingsApi";
 import {
   fetchWidgetSnapshot,
   getCurrentMember,
@@ -10,6 +10,7 @@ import {
 } from "../../api/memberApi";
 import { ActionIcon } from "../../components/IconButton";
 import AnimatedNoteLogo from "../../components/AnimatedNoteLogo";
+import SettingsChoicePicker, { type SettingsChoice } from "../../components/SettingsChoicePicker";
 import type { UserSettings } from "../../types/UserSettings";
 import { useEffect, useState } from "react";
 import {
@@ -21,11 +22,28 @@ import type { FormEvent } from "react";
 import { useOutletContext } from "react-router-dom";
 import { readEnterToSend, saveEnterToSend } from "../../utils/aiPreferences";
 import {
-  parseStartScreen,
   readStartScreen,
   saveStartScreen,
   type StartScreen,
 } from "../../utils/startScreen";
+
+const themeOptions: readonly SettingsChoice<UserSettings["theme"]>[] = [
+  { value: "light", label: "밝은 화면", indicator: <span className="settings-theme-swatch" style={{ backgroundColor: "#ffffff" }} /> },
+  { value: "dark", label: "어두운 화면", indicator: <span className="settings-theme-swatch" style={{ backgroundColor: "#262b33" }} /> },
+  { value: "paper", label: "종이 노트", indicator: <span className="settings-theme-swatch" style={{ backgroundColor: "#d8bc8e" }} /> },
+  { value: "gray", label: "회색 화면", indicator: <span className="settings-theme-swatch" style={{ backgroundColor: "#ebeff2" }} /> },
+];
+
+const splitOptions: readonly SettingsChoice<"left" | "right">[] = [
+  { value: "left", label: "두 번째 자료를 왼쪽에 열기", indicator: <ActionIcon icon="splitLeft" /> },
+  { value: "right", label: "두 번째 자료를 오른쪽에 열기", indicator: <ActionIcon icon="splitRight" /> },
+];
+
+const startOptions: readonly SettingsChoice<StartScreen>[] = [
+  { value: "welcome", label: "환영 화면", indicator: <ActionIcon icon="home" /> },
+  { value: "notes", label: "내 자료", indicator: <ActionIcon icon="notes" /> },
+  { value: "recent", label: "최근에 열었던 노트", indicator: <ActionIcon icon="history" /> },
+];
 
 const stickyVisibilityUrl = "http://127.0.0.1:43927/memo/visibility";
 
@@ -263,6 +281,8 @@ export default function Settings() {
           saveStartScreen(memberId, draftStartScreen);
       }
       document.documentElement.dataset.theme = theme;
+      setSettings({ ...settings, theme });
+      void syncWidgetTheme(theme);
       setMessage("설정을 저장했습니다.");
     } catch {
       setError("설정을 저장하지 못했습니다.");
@@ -340,55 +360,43 @@ export default function Settings() {
         {settings ? (
           <>
             <div className="settings-field">
-              <label htmlFor="theme">화면 테마</label>
-              <select
+              <SettingsChoicePicker
                 id="theme"
+                label="화면 테마"
+                choices={themeOptions}
                 value={theme}
                 disabled={saving}
-                onChange={(event) => {
-                  setTheme(event.target.value === "dark" ? "dark" : "light");
+                onChange={(next) => {
+                  setTheme(next);
                   setMessage("");
                 }}
-              >
-                <option value="light">밝은 화면</option>
-                <option value="dark">어두운 화면</option>
-              </select>
+              />
             </div>
-
             <div className="settings-field">
-              <label htmlFor="split-side">분할 화면 위치</label>
-              <select
+              <SettingsChoicePicker
                 id="split-side"
+                label="분할 화면 위치"
+                choices={splitOptions}
                 value={splitSide}
                 disabled={saving}
-                onChange={(event) => {
-                  setSplitSide(
-                    event.currentTarget.value === "left" ? "left" : "right",
-                  );
+                onChange={(next) => {
+                  setSplitSide(next);
                   setMessage("");
                 }}
-              >
-                <option value="left">두 번째 자료를 왼쪽에 열기</option>
-                <option value="right">두 번째 자료를 오른쪽에 열기</option>
-              </select>
+              />
             </div>
             <div className="settings-field">
-              <label htmlFor="start-screen">로그인 후 시작 화면</label>
-              <select
+              <SettingsChoicePicker
                 id="start-screen"
+                label="로그인 후 시작 화면"
+                choices={startOptions}
                 value={startScreen}
                 disabled={saving || memberId == null}
-                onChange={(event) => {
-                  setDraftStartScreen(
-                    parseStartScreen(event.currentTarget.value),
-                  );
+                onChange={(next) => {
+                  setDraftStartScreen(next);
                   setMessage("");
                 }}
-              >
-                <option value="welcome">환영 화면</option>
-                <option value="notes">내 자료</option>
-                <option value="recent">최근에 열었던 노트</option>
-              </select>
+              />
             </div>
             <p className="settings-note">
               화면과 시작 설정은 저장을 누르면 적용돼요.
@@ -565,6 +573,7 @@ export default function Settings() {
                 if (enabled) {
                   setStickyError("");
                   await linkWidgetAccount();
+                  await syncWidgetTheme(settings?.theme ?? "light");
                 }
                 const response = await fetch(stickyVisibilityUrl, {
                   signal: AbortSignal.timeout(3000),

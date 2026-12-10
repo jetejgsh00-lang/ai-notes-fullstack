@@ -5,6 +5,7 @@ import org.cloud.notes.service.AiService;
 import org.cloud.notes.service.ImageStorageService;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.BufferedInputStream;
 import java.io.IOException;
@@ -19,6 +20,8 @@ import org.cloud.notes.dto.NoteCreateRequestDto;
 import org.cloud.notes.dto.NoteDto;
 import org.cloud.notes.dto.UserDto;
 import org.cloud.notes.mapper.UserMapper;
+import org.cloud.notes.mapper.ChatRoomMapper;
+import org.cloud.notes.dto.AiPromptHistoryDto;
 import org.cloud.notes.service.NoteService;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -53,6 +56,7 @@ public class NoteController {
 	//노트요약ai
 	private final AiService aiService;
 	private final UserMapper userMapper;
+    private final ChatRoomMapper chatRoomMapper;
 	private final ImageStorageService imageStorageService;
 
 	@GetMapping//노트 목록을 반환
@@ -266,6 +270,28 @@ public class NoteController {
         noteService.removeFavorite(id, currentUserId(principal));
         return ResponseEntity.noContent().build();
     }
+
+    // Gemini를 다시 호출하지 않고 현재 회원의 저장된 질문과 답변을 읽는다.
+    @GetMapping("/{id}/ai-prompt-history")
+    public ResponseEntity<AiPromptHistoryPage> promptHistory(
+            @PathVariable("id") Long noteId,
+            @RequestParam(name = "beforeId", required = false) Long beforeId,
+            Principal principal) {
+        Long userId = currentUserId(principal);
+        if (noteService.selectNoteById(noteId, userId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "자료를 찾을 수 없습니다.");
+        }
+        int pageSize = 12;
+        List<AiPromptHistoryDto> rows = chatRoomMapper.selectPromptHistory(userId, noteId, beforeId, pageSize + 1);
+        boolean hasMore = rows.size() > pageSize;
+        List<AiPromptHistoryDto> items = hasMore ? rows.subList(0, pageSize) : rows;
+        Long nextBeforeId = hasMore ? items.getLast().id() : null;
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new AiPromptHistoryPage(items, nextBeforeId));
+    }
+
+    public record AiPromptHistoryPage(List<AiPromptHistoryDto> items, Long nextBeforeId) {}
+
     //요약 ai api
     @PostMapping("/{id}/ai-summary")
     public AiSummaryResponse summarizeNote(
@@ -296,6 +322,39 @@ public class NoteController {
         return new AiSummaryResponse(summary);
 	}
 
+
+    // 제안과 실제 저장을 분리해 사용자가 대상 페이지를 확인할 수 있게 한다.
+    @PostMapping("/{id}/ai-page-draft")
+    public AiService.AiPageProposal proposeAiPage(
+            @PathVariable("id") Long noteId, @Valid @RequestBody AiPagePrompt request,
+            Principal principal) {
+        return aiService.proposePage(currentUserId(principal), noteId, request.prompt(), request.selectedText());
+    }
+
+    @PostMapping(value = "/{id}/ai-page", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, Long> saveAiPage(
+            @PathVariable("id") Long parentId, @Valid @RequestBody AiPageSave request,
+            Principal principal) {
+        return Map.of("pageId", aiService.saveProposedPage(
+                currentUserId(principal), parentId, request.title().strip(), request.content(), null));
+    }
+
+    // 생성 이미지가 있는 초안은 본문 JSON과 이미지 파일을 함께 받는다.
+    @PostMapping(value = "/{id}/ai-page", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, Long> saveAiPageWithImage(
+            @PathVariable("id") Long parentId, @Valid @RequestPart("draft") AiPageSave request,
+            @RequestPart("image") MultipartFile image, Principal principal) {
+        return Map.of("pageId", aiService.saveProposedPage(
+                currentUserId(principal), parentId, request.title().strip(), request.content(), image));
+    }
+
+    public record AiPagePrompt(@NotBlank @Size(max = 1000) String prompt,
+            @Size(max = 12000) String selectedText) {}
+
+    public record AiPageSave(@NotBlank @Size(max = 200) String title,
+            @NotBlank @Size(max = 120000) String content) {}
 
     public record CategoryNameRequest(String name) {}
 

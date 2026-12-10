@@ -15,6 +15,7 @@ import { lockWidgetAccount, type Member } from "../../api/memberApi";
 import WidgetLogoutDialog from "../../components/WidgetLogoutDialog";
 import { ActionIcon } from "../../components/IconButton";
 import { fetchNote } from "../../api/noteApi";
+import { fetchSettings, syncWidgetTheme } from "../../api/settingsApi";
 import { readRecentNote, readStartScreen } from "../../utils/startScreen";
 import "../../App.css";
 
@@ -47,6 +48,7 @@ function Login() {
   const [error, setError] = useState("");
   const [showLogoutChoice, setShowLogoutChoice] = useState(false);
 
+
   useEffect(() => {
     const controller = new AbortController();
 
@@ -66,6 +68,21 @@ function Login() {
 
     return () => controller.abort();
   }, []);
+
+
+  // 로그인 완료 화면에서도 회원의 저장된 테마를 복원한다.
+  useEffect(() => {
+    if (!member) return;
+    let active = true;
+    fetchSettings()
+      .then(({ theme }) => {
+        if (!active) return;
+        document.documentElement.dataset.theme = theme;
+        void syncWidgetTheme(theme);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [member]);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -148,7 +165,11 @@ function Login() {
   return (
     <>
       {transition}
-      <main className="login-screen" inert={Boolean(transition)}>
+      <main
+        className={member && !checkingSession ? "login-screen login-screen--welcome" : "login-screen"}
+        inert={Boolean(transition)}
+      >
+        {member && !checkingSession && <div className="login-welcome-art" aria-hidden="true" />}
         <section
           className={member ? "login-card login-welcome-card" : "login-card"}
           aria-labelledby="login-heading"
@@ -157,15 +178,28 @@ function Login() {
           <div className="login-brand">
             <AnimatedNoteLogo variant="pencil" relaxed={Boolean(member)} />
           </div>
-          <h1 id="login-heading">
-            {member ? `환영합니다, ${member.nickname}님!` : "로그인"}
+          <h1 id="login-heading" className={member ? "login-welcome-heading" : undefined}>
+            {member ? <>환영합니다, <strong>{member.nickname}</strong>님!</> : "로그인"}
           </h1>
+          {!checkingSession && member && (
+            <nav className="login-links login-action-row login-welcome-actions" aria-label="환영 화면 메뉴">
+              <Link className="login-start-link" to="/mypage"><ActionIcon icon="notes" />내 자료 열기</Link>
+              <BoardTransitionLink><ActionIcon icon="board" />게시글 목록</BoardTransitionLink>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setShowLogoutChoice(true)}
+              >
+                <ActionIcon icon="signOut" />{submitting ? "로그아웃 중…" : "로그아웃"}
+              </button>
+            </nav>
+          )}
           {checkingSession ? (
             <p role="status">로그인 상태를 확인하는 중입니다.</p>
           ) : member ? (
             <div className="login-welcome">
               <p className="login-intro">
-                AI Notes는 공부한 내용과 자료를 한곳에 정리하는 노트 서비스예요.
+                AI Notes는 공부한 내용을 정리하고 복습하는 노트 서비스예요. 내 자료에서 새 노트를 만들어 시작해 보세요.
               </p>
               <ul
                 className="login-feature-list"
@@ -176,14 +210,14 @@ function Login() {
                     <ActionIcon icon="newNote" />
                   </span>
                   <h2>자료 작성</h2>
-                  <p>텍스트, 표, 이미지를 넣어 나만의 노트를 만들어요.</p>
+                  <p>빈 줄에서 /를 입력하면 표, 코드, 하위 페이지를 추가할 수 있어요.</p>
                 </li>
                 <li>
                   <span className="login-feature-icon">
                     <ActionIcon icon="folderAdd" />
                   </span>
                   <h2>자료 정리</h2>
-                  <p>카테고리로 분류하고 자주 보는 자료는 즐겨찾기에 담아요.</p>
+                  <p>카테고리와 즐겨찾기로 정리하고, 분할 보기로 두 자료를 나란히 열어요.</p>
                 </li>
                 <li>
                   <span className="login-feature-icon">
@@ -196,22 +230,20 @@ function Login() {
                 </li>
                 <li>
                   <span className="login-feature-icon">
-                    <ActionIcon icon="notes" />
+                    <ActionIcon icon="sparkles" />
                   </span>
-                  <h2>AI 요약</h2>
+                  <h2>AI 노트</h2>
                   <p>
-                    환경설정에서 Gemini API 키를 등록하면 노트의 핵심 내용을
-                    요약할 수 있어요.
+                    <Link to="/mypage/settings">환경설정</Link>에서 Gemini API 키를 등록하면 요약, 퀴즈, 삽화가 있는 하위 페이지를 만들 수 있어요.
                   </p>
                 </li>
                 <li>
                   <span className="login-feature-icon">
-                    <ActionIcon icon="publish" />
+                    <ActionIcon icon="pdfExport" />
                   </span>
                   <h2>PDF 내보내기</h2>
                   <p>
-                    자료 화면에서 ‘PDF 내보내기’를 눌러 노트를 PDF 파일로
-                    저장해요.
+                    자료의 ‘PDF 내보내기’를 누르고 인쇄 창에서 ‘PDF로 저장’을 선택해요.
                   </p>
                 </li>
                 <li>
@@ -220,11 +252,11 @@ function Login() {
                   </span>
                   <h2>포스트잇 위젯</h2>
                   <p>
-                    환경설정에서 ‘포스트잇 사용’을 켜면, 자료에서 선택한 글을
-                    Windows 바탕화면 포스트잇으로 보낼 수 있어요.
+                    Windows 위젯에 메모와 캡처를 모으고, 나중에 AI로 정리해 페이지로 저장해요.
                   </p>
                 </li>
               </ul>
+              <p className="login-intro"><Link to="/help">기능별 사용법 보기</Link></p>
             </div>
           ) : (
             <form className="login-form" onSubmit={handleLogin}>
@@ -266,35 +298,14 @@ function Login() {
               {error}
             </p>
           )}
-          {!checkingSession && (
+          {!checkingSession && !member && (
             <nav
-              className={
-                member
-                  ? "login-links login-action-row"
-                  : "login-links login-action-row auth-secondary-actions"
-              }
+              className="login-links login-action-row auth-secondary-actions"
               aria-label="로그인 화면 메뉴"
             >
-              {member && (
-                <Link className="login-start-link" to="/mypage">
-                  내 자료 열기
-                </Link>
-              )}
-              {member ? (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => setShowLogoutChoice(true)}
-                >
-                  {submitting ? "로그아웃 중…" : "로그아웃"}
-                </button>
-              ) : (
-                <>
-                  <button type="button" onClick={() => navigate("/join")}>
-                    회원가입
-                  </button>
-                </>
-              )}
+              <button type="button" onClick={() => navigate("/join")}>
+                회원가입
+              </button>
               <BoardTransitionLink>게시글 목록</BoardTransitionLink>
             </nav>
           )}

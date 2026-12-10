@@ -2,17 +2,50 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'">
   <title>AI Notes 포스트잇</title>
+  <link rel="stylesheet" href="memo-theme.css">
   <style>
-    body { margin: 0; background: #fff5bc; color: #453519; font: 14px/1.5 "Segoe UI", "Malgun Gothic", sans-serif; overflow: hidden; }
-    header { padding: 10px 13px; background: #f6d685; font-size: 12px; font-weight: 650; }
-    h1 { margin: 8px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
-    pre { margin: 12px 13px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+    body {
+      height: 100vh;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--memo-paper);
+      color: var(--memo-ink);
+      font: 14px/28px "Segoe UI", "Malgun Gothic", sans-serif;
+      overflow: hidden;
+    }
+    header {
+      padding: 7px 13px;
+      background: var(--memo-header);
+      color: var(--memo-ink);
+      font: 650 12px/1.45 "Segoe UI", "Malgun Gothic", sans-serif;
+    }
+    h1 {
+      margin: 4px 0 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font: inherit;
+    }
+    pre {
+      flex: 1;
+      margin: 0;
+      padding: 12px 18px;
+      font: inherit;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    :root[data-memo-theme="paper"] pre {
+      background:
+        linear-gradient(to right, transparent 0 13px, var(--memo-margin) 13px 14px, transparent 14px),
+        repeating-linear-gradient(to bottom, transparent 0 27px, var(--memo-line) 27px 28px);
+    }
   </style>
 </head>
 <body>
   <header>A/N<h1>포스트잇 메모</h1></header>
-  <pre></pre>
+  <pre class="memo-preview-text"></pre>
 </body>
 </html>

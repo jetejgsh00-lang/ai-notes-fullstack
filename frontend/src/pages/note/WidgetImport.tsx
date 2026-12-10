@@ -30,7 +30,12 @@ type PendingPage = {
 // 위젯의 메모와 캡처를 AI로 정리해 선택한 자료 아래에 저장한다.
 export default function WidgetImport() {
   const [draft, setDraft] = useState<WidgetDraft | null>(null);
-  const [error, setError] = useState("");
+  const [draftId] = useState(() => {
+    const id = window.location.hash.slice(1);
+    return /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+  });
+  const [loadError, setLoadError] = useState("");
+  const error = draftId ? loadError : "포스트잇에서 ‘AI로 페이지 만들기’를 눌러 열어 주세요.";
   //블록형태로 저장
   const [savingPage, setSavingPage] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -159,12 +164,7 @@ export default function WidgetImport() {
   }
 
   useEffect(() => {
-    const draftId = window.location.hash.slice(1);
-
-    if (!/^[0-9a-f-]{36}$/i.test(draftId)) {
-      setError("포스트잇에서 'AI로 페이지 만들기' 를 눌러 열어주세요.");
-      return;
-    }
+    if (!draftId) return;
 
     const controller = new AbortController();
 
@@ -180,14 +180,14 @@ export default function WidgetImport() {
         if (!controller.signal.aborted) setDraft(data);
       } catch {
         if (!controller.signal.aborted) {
-          setError("메모를 불러오지 못했어요. 포스트잇에서 다시 열어 주세요.");
+          setLoadError("메모를 불러오지 못했어요. 포스트잇에서 다시 열어 주세요.");
         }
       }
     }
 
     void loadDraft();
     return () => controller.abort();
-  }, []);
+  }, [draftId]);
 
   return (
     <main className="widget-import">
@@ -203,7 +203,7 @@ export default function WidgetImport() {
         <div className="widget-import-grid" data-has-summary={Boolean(summary)}>
           <section className="widget-import-card widget-import-source" aria-labelledby="widget-source-heading">
             <h2 id="widget-source-heading"><ActionIcon icon="stickyNote" /> 원본 메모</h2>
-            {draft.text && <p className="widget-import-note">{draft.text}</p>}
+            {draft.text && <p className="widget-import-note note-reading-surface">{draft.text}</p>}
             {draft.images.length > 0 && (
               <ul className="widget-import-images" aria-label="첨부 캡처">
                 {draft.images.map((image, index) => (
