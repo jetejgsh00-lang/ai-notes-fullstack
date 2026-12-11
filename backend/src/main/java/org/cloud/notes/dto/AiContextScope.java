@@ -11,5 +11,5 @@ public record AiContextScope(
         @Size(max = 128) String headingId,
         @Size(max = 4) List<@NotBlank @Size(max = 128) String> blockIds
 ) {
-    public enum Mode { NOTE, SECTION, BLOCKS, SELECTION, SELECTION_CONTEXT, PREVIOUS }
+    public enum Mode { NOTE, SECTION, BLOCKS, SELECTION, SELECTION_CONTEXT, PREVIOUS, EXTERNAL }
 }

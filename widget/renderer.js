@@ -518,7 +518,7 @@ function applyMemoSelectionStyle(selection, style) {
   focusMemoParagraph(end.index, end.offset);
 }
 
-memoImages.addEventListener("pointerup", () => {
+function openMemoSelectionMenu() {
   const selection = memoSelection();
   if (!selection || selection.collapsed || memo.readOnly || movingCapture) return;
   const rect = window.getSelection().getRangeAt(0).getBoundingClientRect();
@@ -529,6 +529,24 @@ memoImages.addEventListener("pointerup", () => {
     ...memoSizes.map((size) => [size + "px", () => applyMemoSelectionStyle(selection, { size })]),
     ...memoColors.map((color, i) => [colorNames[i], () => applyMemoSelectionStyle(selection, { color })]),
   ]);
+}
+
+memoImages.addEventListener("pointerup", () => requestAnimationFrame(openMemoSelectionMenu));
+// 더블클릭하면 공백을 제외한 단어 하나를 선택한다.
+memoImages.addEventListener("dblclick", (event) => {
+  if (memo.readOnly || movingCapture) return;
+  const caret = document.caretRangeFromPoint(event.clientX, event.clientY);
+  const point = caret && memoPoint(caret.startContainer, caret.startOffset);
+  if (!point) return;
+  const paragraph = memoParagraphs()[point.index];
+  const segments = new Intl.Segmenter(undefined, { granularity: "word" }).segment(paragraph.textContent);
+  const word = segments.containing(point.offset);
+  if (word?.isWordLike) {
+    const start = memoDomPoint(paragraph, word.index);
+    const end = memoDomPoint(paragraph, word.index + word.segment.length);
+    window.getSelection().setBaseAndExtent(start.node, start.offset, end.node, end.offset);
+  }
+  requestAnimationFrame(openMemoSelectionMenu);
 });
 
 document.addEventListener("pointerdown", (event) => {
@@ -575,19 +593,23 @@ function memoSelection() {
   return start && end ? { start, end, collapsed: range.collapsed } : null;
 }
 
-function focusMemoParagraph(index, offset = 0) {
-  const paragraph = memoParagraphs()[index];
-  if (!paragraph) return;
-  memoImages.focus({ preventScroll: true });
+// 서식 span이 여러 개여도 문단 기준 글자 위치를 DOM 위치로 변환한다.
+function memoDomPoint(paragraph, offset) {
   const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
-  const selection = window.getSelection();
   let node = walker.nextNode();
   while (node && offset > node.length && walker.nextNode()) {
     offset -= node.length;
     node = walker.currentNode;
   }
-  if (node) selection.collapse(node, Math.min(offset, node.length));
-  else selection.collapse(paragraph, 0);
+  return node ? { node, offset: Math.min(offset, node.length) } : { node: paragraph, offset: 0 };
+}
+
+function focusMemoParagraph(index, offset = 0) {
+  const paragraph = memoParagraphs()[index];
+  if (!paragraph) return;
+  memoImages.focus({ preventScroll: true });
+  const point = memoDomPoint(paragraph, offset);
+  window.getSelection().collapse(point.node, point.offset);
   paragraph.scrollIntoView({ block: "nearest" });
 }
 
@@ -621,6 +643,15 @@ function insertMemoText(paragraphs, { index, offset }, lines) {
 function replaceMemoSelection(selection, lines) {
   const paragraphs = readMemoParagraphs();
   takeMemoText(paragraphs, selection);
+  // 전체 본문을 지우더라도 빈 입력 줄 하나와 첨부 캡처는 유지한다.
+  if (lines.length === 1 && !lines[0] && paragraphs.every((paragraph) => !paragraph)) {
+    const layout = pinnedMemoImageLayout(memoTextParagraphs(memo.value).length).map((item) => ({
+      ...item, afterParagraph: Math.min(item.afterParagraph, 1),
+    }));
+    commitMemoChange([""], layout, "structure", selection.start);
+    focusMemoParagraph(0);
+    return;
+  }
   insertMemoText(paragraphs, selection.start, lines);
 }
 
@@ -737,17 +768,62 @@ memoImages.addEventListener("keydown", (event) => {
     selection.addRange(range);
     return;
   }
-  if (!isDeleteKey(event) || movingCapture || memo.readOnly || event.target.closest("img")) return;
+  const backspace = event.key === "Backspace" && !event.isComposing &&
+    !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+  if ((!backspace && !isDeleteKey(event)) || movingCapture || memo.readOnly || event.target.closest("img")) return;
   const selection = memoSelection();
-  if (!selection?.collapsed || deleteEmptyMemo(event)) return;
-  const { index } = selection.start;
+  if (!selection?.collapsed) return;
+  const { index, offset } = selection.start;
   const paragraphs = readMemoParagraphs();
-  if (paragraphs[index] || index === paragraphs.length - 1) return;
+  const text = paragraphs[index];
+
+  if (backspace) {
+    // 목록 표시나 앞쪽 들여쓰기를 먼저 벗겨 본문은 유지한다.
+    const marker = text.match(/^(?:•|\d{1,9}\.)[ \u00a0]/)?.[0];
+    const indent = text.match(/^[ \t\u00a0]+/)?.[0];
+    if (marker && offset <= marker.length) {
+      event.preventDefault();
+      const stored = memoStoredParagraphs();
+      stored[index] = text.slice(marker.length);
+      applyParagraphChange(stored, 0, 0, "structure", selection.start);
+      focusMemoParagraph(index);
+      return;
+    }
+    if (indent && offset <= indent.length) {
+      event.preventDefault();
+      const end = offset || indent.length;
+      const start = indent[end - 1] === "\t" ? end - 1 : Math.max(0, end - 4);
+      const stored = memoStoredParagraphs();
+      stored[index] = text.slice(0, start) + text.slice(end);
+      applyParagraphChange(stored, 0, 0, "structure", selection.start);
+      focusMemoParagraph(index, start);
+      return;
+    }
+    if (offset === 0 && memoFormatting.some((item) => item.index === index && item.kind === "quote")) {
+      event.preventDefault();
+      rememberMemoChange("structure", { index, offset });
+      memoFormatting = memoFormatting.map((item) =>
+        item.index === index ? { ...item, kind: undefined } : item,
+      );
+      persistMemoContent(memo.value, imageLayout);
+      renderMemoLayout();
+      focusMemoParagraph(index);
+      return;
+    }
+  }
+
+  if (text) return;
   event.preventDefault();
+  if (paragraphs.length === 1) return;
+  if (memoParagraphs()[index].hasAttribute("data-trailing")) {
+    if (backspace && index > 0) focusMemoParagraph(index - 1, paragraphs[index - 1].length);
+    return;
+  }
   paragraphs.splice(index, 1);
-  applyParagraphChange(paragraphs, index + 1, -1);
-  const previous = event.key === "Backspace" && index > 0;
-  focusMemoParagraph(previous ? index - 1 : index, previous ? paragraphs[index - 1].length : 0);
+  if (memoParagraphs().at(-1)?.hasAttribute("data-trailing")) paragraphs.pop();
+  applyParagraphChange(paragraphs, index + 1, -1, "structure", selection.start);
+  const target = backspace && index > 0 ? index - 1 : Math.min(index, paragraphs.length - 1);
+  focusMemoParagraph(target, backspace && index > 0 ? paragraphs[target].length : 0);
 });
 
 memoImages.addEventListener("paste", (event) => {
@@ -915,17 +991,8 @@ function showMemoDrop(target) {
   memoDropGroup.dataset.memoDrop = target.side;
 }
 
-// 글자 위에서 처음 끌면 텍스트 선택, 문단 여백이나 방금 누른 지점을 끌면 문단 이동이다.
-let lastMemoClick = null;
+// 글자 위에서는 브라우저가 텍스트를 선택한다. 문단의 오른쪽 끝이나 Alt+드래그로 옮긴다.
 let pointerMemoDrag = null;
-
-memoImages.addEventListener("click", (event) => {
-  const paragraph = event.target.closest?.(".memo-paragraph");
-  const selection = memoSelection();
-  lastMemoClick = paragraph && selection?.collapsed
-    ? { paragraph, x: event.clientX, y: event.clientY }
-    : null;
-});
 
 memoImages.addEventListener("pointerdown", (event) => {
   if (event.button !== 0 || event.pointerType !== "mouse" || event.shiftKey ||
@@ -941,9 +1008,8 @@ memoImages.addEventListener("pointerdown", (event) => {
     event.clientX >= rect.left && event.clientX <= rect.right &&
     event.clientY >= rect.top && event.clientY <= rect.bottom,
   );
-  const samePoint = lastMemoClick?.paragraph === paragraph &&
-    Math.hypot(event.clientX - lastMemoClick.x, event.clientY - lastMemoClick.y) < 8;
-  if (hitsText && !samePoint) return;
+  const insideMoveEdge = event.clientX >= paragraph.getBoundingClientRect().right - 10;
+  if (!event.altKey && (hitsText || !insideMoveEdge)) return;
 
   event.preventDefault();
   const caret = document.caretRangeFromPoint(event.clientX, event.clientY);
@@ -983,10 +1049,8 @@ function finishMemoPointerDrag(event) {
   if (event.type !== "pointerup" || memo.readOnly || movingCapture) return;
   if (!drag.moved) {
     focusMemoParagraph(drag.index, drag.offset);
-    lastMemoClick = { paragraph: drag.paragraph, x: event.clientX, y: event.clientY };
     return;
   }
-  lastMemoClick = null;
   const target = memoPointerTarget(event);
   if (!target) return;
   if (target.side === "merge") mergeMemoParagraphs(drag.index, target.mergeIndex);
@@ -1084,18 +1148,6 @@ function isDeleteKey(event) {
     !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&
     (event.key === "Backspace" || event.key === "Delete");
 }
-
-function deleteEmptyMemo(event) {
-  // 빈 문단 하나가 아니라 현재 메모 전체가 비어 있어야 한다.
-  if (!isDeleteKey(event) || memo.readOnly || !activeMemoId ||
-      memo.value.trim() || capturePreviews.size) return false;
-  event.preventDefault();
-  const title = document.getElementById("memo-window-title").textContent;
-  void deleteMemoTab(activeMemoId, title, true);
-  return true;
-}
-
-memo.addEventListener("keydown", deleteEmptyMemo);
 
 async function deleteCapture(imageId) {
   if (memo.readOnly || movingCapture) return;
@@ -1285,7 +1337,78 @@ closeButton.addEventListener("click", (event) => {
   if (event.detail === 0) void hideMemo();
 });
 //탭추가// 탭을 바꾸고, +로 새 탭을 만드는 부분
+// 탭마다 공간을 나눠 제목을 줄이고, 더 좁으면 메모 아이콘만 표시한다.
+function fitMemoTabs() {
+  const tabs = [...tabList.querySelectorAll(".memo-tab")];
+  const available = tabList.clientWidth;
+  if (!tabs.length || !available) return;
+
+  const gap = parseFloat(getComputedStyle(tabList).columnGap) || 0;
+  const visibleCount = Math.min(tabs.length, Math.max(1, Math.floor((available + gap) / (27 + gap))));
+  const width = Math.min(164, (available - gap * (visibleCount - 1)) / visibleCount);
+  const density = width < 60 ? "icons" : width < 112 ? "compact" : "full";
+  const activeIndex = tabs.findIndex((tab) => tab.dataset.selected === "true");
+  const showsActiveInOverflow = activeIndex >= visibleCount;
+
+  tabList.style.setProperty("--memo-tab-width", width + "px");
+  tabList.dataset.density = density;
+  tabs.forEach((tab, index) => {
+    // 목록에서 연 메모도 마지막으로 보이는 자리에 표시한다.
+    tab.hidden = showsActiveInOverflow
+      ? index !== activeIndex && index >= visibleCount - 1
+      : index >= visibleCount;
+  });
+
+  const summary = memoListMenu.querySelector("summary");
+  summary.querySelector("span").textContent = visibleCount < tabs.length ? "…" : "▾";
+  allTabs.querySelector(".memo-overflow-actions")?.toggleAttribute("hidden", density === "full");
+}
+
+const memoTabPreview = document.createElement("div");
+memoTabPreview.className = "memo-tab-preview";
+memoTabPreview.hidden = true;
+memoTabPreview.setAttribute("aria-hidden", "true");
+document.body.append(memoTabPreview);
+let tabPreviewTimer;
+let previewTarget;
+
+function hideTabPreview() {
+  clearTimeout(tabPreviewTimer);
+  previewTarget = null;
+  memoTabPreview.hidden = true;
+}
+
+// 잠깐 머문 탭만 읽고, 마우스가 떠난 뒤 도착한 응답은 무시한다.
+function scheduleTabPreview(button, id, title) {
+  hideTabPreview();
+  if (memo.readOnly || memoListMenu.open) return;
+  previewTarget = button;
+  tabPreviewTimer = setTimeout(async () => {
+    try {
+      const text = id === activeMemoId ? memo.value : (await window.memoApi.load(id)).text;
+      if (previewTarget !== button || !button.isConnected || memo.readOnly) return;
+      const heading = document.createElement("strong");
+      heading.textContent = title;
+      const excerpt = document.createElement("p");
+      excerpt.textContent = text.trim().slice(0, 240) || "아직 작성한 내용이 없어요.";
+      memoTabPreview.replaceChildren(heading, excerpt);
+      memoTabPreview.hidden = false;
+      const rect = button.getBoundingClientRect();
+      memoTabPreview.style.left = Math.max(4, Math.min(rect.left, innerWidth - memoTabPreview.offsetWidth - 4)) + "px";
+      memoTabPreview.style.top = Math.min(rect.bottom + 7, innerHeight - memoTabPreview.offsetHeight - 4) + "px";
+    } catch {
+      hideTabPreview();
+    }
+  }, 450);
+}
+
+window.addEventListener("resize", hideTabPreview);
+memoListMenu.addEventListener("toggle", hideTabPreview);
+
+new ResizeObserver(fitMemoTabs).observe(tabList);
+
 function renderTabs() {
+  hideTabPreview();
   const title = activeMemoId
     ? memoTitles.get(activeMemoId) || `메모 ${memoIds.indexOf(activeMemoId) + 1}`
     : "포스트잇";
@@ -1300,7 +1423,13 @@ function renderTabs() {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = memoTitles.get(id) || `메모 ${index + 1}`;
-    button.title = button.textContent;
+    const tabTitle = button.textContent;
+    button.setAttribute("aria-label", tabTitle);
+    button.addEventListener("pointerenter", () => scheduleTabPreview(button, id, tabTitle));
+    button.addEventListener("pointerleave", hideTabPreview);
+    button.addEventListener("focus", () => scheduleTabPreview(button, id, tabTitle));
+    button.addEventListener("blur", hideTabPreview);
+    button.addEventListener("pointerdown", hideTabPreview);
     button.setAttribute("role", "tab");
     button.setAttribute("aria-selected", String(id === activeMemoId));
     button.setAttribute("aria-controls", "memo");
@@ -1492,6 +1621,29 @@ function renderTabs() {
     });
     allTabs.append(listButton);
   });
+
+  // 목록에서 연 메모도 제목 변경과 삭제 버튼에 접근할 수 있다.
+  if (activeMemoId) {
+    const actions = document.createElement("div");
+    actions.className = "memo-overflow-actions";
+    actions.hidden = true;
+    const activeId = activeMemoId;
+    for (const [label, action] of [
+      ["제목 변경", () => openRenameDialog(activeId, title)],
+      ["현재 메모 삭제", () => void deleteMemoTab(activeId, title)],
+    ]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        memoListMenu.open = false;
+        action();
+      });
+      actions.append(button);
+    }
+    allTabs.append(actions);
+  }
+  fitMemoTabs();
 }
 
 const renameDialog = document.getElementById("memo-rename-dialog");

@@ -23,6 +23,9 @@ function isNoteBlock(value: unknown): value is NoteBlock {
   switch (value.type) {
     case "SITE_LINK":
       return "url" in value && typeof value.url === "string" && Boolean(readSiteUrl(value.url));
+    case "FILE":
+      return "fileId" in value && typeof value.fileId === "string" &&
+        /^[0-9a-f-]{36}$/i.test(value.fileId) && "name" in value && typeof value.name === "string";
     case "DIVIDER":
       return true;
     case "TEXT":
@@ -259,6 +262,7 @@ export function noteHasBodyContent(content: string, noteId: number): boolean {
         );
       case "IMAGE":
       case "SITE_LINK":
+      case "FILE":
       case "PAGE":
       case "DIVIDER":
         return true;

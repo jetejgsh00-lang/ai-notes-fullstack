@@ -26,6 +26,7 @@ import {
 import NoteTableEditor from "./NoteTableEditor";
 import NotePageIcon from "./NotePageIcon";
 import SiteLink from "./SiteLink";
+import NoteFileLink from "./NoteFileLink";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -753,6 +754,8 @@ export default function NoteEditor({
             return block.alt;
           case "SITE_LINK":
             return block.url;
+          case "FILE":
+            return block.name;
           case "DIVIDER":
             return "---";
           default:
@@ -1312,6 +1315,8 @@ export default function NoteEditor({
                       })
                     }
                   />
+                ) : block.type === "FILE" ? (
+                  <NoteFileLink block={block} />
                 ) : block.type === "SITE_LINK" ? (
                   <SiteLink url={block.url} />
                 ) : block.type === "PAGE" ? (

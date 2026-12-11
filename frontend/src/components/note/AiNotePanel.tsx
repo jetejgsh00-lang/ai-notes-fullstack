@@ -8,6 +8,7 @@ import {
 } from "../../utils/aiNoteEdit";
 import ReadOnlyNoteBody from "./ReadOnlyNoteBody";
 import AiSavedPromptHistory from "./AiSavedPromptHistory";
+import ExternalNoteSource, { type ExternalReference } from "./ExternalNoteSource";
 import AnimatedNoteLogo from "../AnimatedNoteLogo";
 import IconButton from "../IconButton";
 import { isAxiosError } from "axios";
@@ -158,6 +159,7 @@ export default function AiNotePanel({
   blocked,
   onCreatePage,
   onReplaceBody,
+  onAttachFile,
 }: {
   noteId: string;
   memberId: number;
@@ -184,6 +186,7 @@ export default function AiNotePanel({
     image?: AiPageImage,
   ) => Promise<string>;
   onReplaceBody: (summary: string) => boolean;
+  onAttachFile: (file: File) => Promise<void>;
 }) {
   //prompt 사용자의 질문,summary AI답변
   const [proposal, setProposal] = useState<{
@@ -222,6 +225,8 @@ export default function AiNotePanel({
   });
   const prompt = mode === "quiz" ? "" : drafts[mode];
   const [scopeChoice, setScopeChoice] = useState("auto");
+  const [external, setExternal] = useState<(ExternalReference & { noteId: string }) | null>(null);
+  const externalSource = mode === "question" && external?.noteId === noteId ? external : null;
   const sourceBlocks = useMemo(
     () => readNoteBlocks(editTarget.content, noteId),
     [editTarget.content, noteId],
@@ -673,18 +678,22 @@ export default function AiNotePanel({
 
   async function handleSummarize(continueFromAnswer = false) {
     if (blocked || activeRequest.current || creatingPage) return;
-    if (!continueFromAnswer && isPageSaveRequest(prompt)) {
+    if (!externalSource && !continueFromAnswer && isPageSaveRequest(prompt)) {
       await handlePageDraft();
       return;
     }
     if (keyStatus !== "registered") return;
     if (continueFromAnswer && (!summary || !prompt.trim())) return;
-    if (!scope.scope) {
+    // 외부 자료가 있으면 발췌문만 보내고 이어 묻기는 직전 답변을 사용한다.
+    const requestScope: AiContextScope | undefined = externalSource
+      ? { mode: continueFromAnswer ? "PREVIOUS" : "EXTERNAL" }
+      : scope.scope;
+    if (!requestScope) {
       setError(scope.error ?? "범위를 골라 주세요.");
       return;
     }
     if (
-      (continueFromAnswer || scope.scope.mode === "PREVIOUS") &&
+      (continueFromAnswer || requestScope.mode === "PREVIOUS") &&
       summary.length > 12000
     ) {
       setError(
@@ -692,7 +701,11 @@ export default function AiNotePanel({
       );
       return;
     }
-    if (selectedScope && selectedText.length > 12000) {
+    if (externalSource && !continueFromAnswer && !externalSource.text.trim()) {
+      setError("AI에 보낼 발췌문을 입력해 주세요.");
+      return;
+    }
+    if (!externalSource && selectedScope && selectedText.length > 12000) {
       setError("선택한 내용이 너무 길어요. 범위를 줄여 주세요.");
       return;
     }
@@ -707,13 +720,13 @@ export default function AiNotePanel({
       const nextSummary = await summarizeNote(
         noteId,
         prompt.trim(),
-        continueFromAnswer || scope.scope.mode === "PREVIOUS"
-          ? summary
-          : undefined,
-        selectedScope ? selectedText : undefined,
+        continueFromAnswer || requestScope.mode === "PREVIOUS" ? summary : undefined,
+        requestScope.mode === "EXTERNAL" && externalSource
+          ? externalSource.text
+          : !externalSource && selectedScope ? selectedText : undefined,
         request.signal,
         undefined,
-        scope.scope,
+        requestScope,
         provider,
       );
       if (request.signal.aborted) return;
@@ -1527,6 +1540,15 @@ export default function AiNotePanel({
             )}
           </section>
         )}
+        {open && mode === "question" && (
+          <ExternalNoteSource
+            key={noteId}
+            reference={externalSource}
+            onReferenceChange={(value) => setExternal(value ? { ...value, noteId } : null)}
+            onAttach={onAttachFile}
+            disabled={blocked || summarizing || creatingPage}
+          />
+        )}
         {keyStatus === "registered" && (
           <form
             className="ai-note-prompt"
@@ -1540,7 +1562,8 @@ export default function AiNotePanel({
               else void handleSummarize();
             }}
           >
-            <div className="ai-note-scope">
+            {externalSource && <p className="ai-note-external-label">보낼 자료 · {externalSource.label}</p>}
+            {!externalSource && <div className="ai-note-scope">
               <label htmlFor="ai-note-scope">보낼 범위</label>
               <select
                 id="ai-note-scope"
@@ -1581,8 +1604,8 @@ export default function AiNotePanel({
                   {scope.error}
                 </p>
               )}
-            </div>
-            {mode !== "quiz" && selectedText && (
+            </div>}
+            {!externalSource && mode !== "quiz" && selectedText && (
               <div className="ai-note-selection">
                 <span role="status">선택한 내용 · {selectedText.length}자</span>
                 <button
@@ -1686,7 +1709,7 @@ export default function AiNotePanel({
                   blocked ||
                   summarizing ||
                   creatingPage ||
-                  !scope.scope ||
+                  (!externalSource && !scope.scope) ||
                   (mode === "edit" && !prompt.trim())
                 }
               >
@@ -1698,7 +1721,9 @@ export default function AiNotePanel({
                       ? quizQuestions.length
                         ? "새 퀴즈 만들기"
                         : "퀴즈 만들기"
-                      : prompt.trim()
+                      : externalSource
+                        ? "외부 자료로 질문·요약"
+                        : prompt.trim()
                         ? isPageSaveRequest(prompt)
                           ? "페이지 초안 만들기"
                           : "질문 보내기"
@@ -1708,7 +1733,7 @@ export default function AiNotePanel({
                             ? "노트 전체 요약"
                             : "요약하기"}
               </button>
-              {mode === "question" &&
+              {mode === "question" && !externalSource &&
                 prompt.trim() &&
                 !isPageSaveRequest(prompt) && (
                   <button
@@ -1737,7 +1762,7 @@ export default function AiNotePanel({
                     blocked ||
                     summarizing ||
                     creatingPage ||
-                    !scope.scope ||
+                    (!externalSource && !scope.scope) ||
                     !prompt.trim()
                   }
                   onClick={() => void handleSummarize(true)}

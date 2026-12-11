@@ -8,6 +8,7 @@ const iconPaths = {
   heading: "M5 5v14M15 5v14M5 12h10m3 7h3m-1.5 0v-6",
   codeBlock: "m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18",
   compactCode: "M3 6h18v12H3zM9 9l-3 3 3 3m6-6 3 3-3 3",
+  attachFile: "M8 13l6.5-6.5a2 2 0 0 1 2.8 2.8l-8 8a3.5 3.5 0 0 1-5-5l8-8a5 5 0 0 1 7.1 7.1l-7 7",
   linkPage: "M10 13l4-4m-6 6-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 10a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-1 1",
   table: "M3 4h18v16H3zM3 10h18M3 15h18M9 4v16m6-16v16",
   menu: "M4 6h16M4 12h16M4 18h16",

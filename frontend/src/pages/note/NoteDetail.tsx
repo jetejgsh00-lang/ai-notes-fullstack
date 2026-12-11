@@ -33,6 +33,7 @@ import {
   fetchNotes,
   updateNote,
   uploadNoteImage,
+  uploadNoteFile,
   addFavoriteNote,
   removeFavoriteNote,
   moveNoteBlockBetweenNotes,
@@ -664,6 +665,50 @@ function NoteEditor({
     );
   }
   const [imageUploadError, setImageUploadError] = useState("");
+  const [fileUploadError, setFileUploadError] = useState("");
+  const [uploadingFiles, setUploadingFiles] = useState(false);
+  const filePicker = useRef<HTMLInputElement>(null);
+  const fileBatchPending = useRef(false);
+
+  // 선택한 파일을 업로드한 뒤 기존 블록 기록과 자동 저장에 연결한다.
+  async function attachFile(file: File) {
+    if (!file.size || file.size > 10 * 1024 * 1024) {
+      throw new Error("10MB 이하의 비어 있지 않은 파일을 선택해 주세요.");
+    }
+    const attachment = await uploadNoteFile(noteId, file);
+    commitBlockChange((previous) => [...previous, {
+      id: crypto.randomUUID(), type: "FILE", ...attachment,
+    }]);
+  }
+
+  // 파일 여러 개를 선택한 경우 선택 순서대로 삽입한다.
+  async function attachPageFiles(files: File[], renderImages = false) {
+    if (!files.length || fileBatchPending.current) return;
+    fileBatchPending.current = true;
+    setUploadingFiles(true);
+    setFileUploadError("");
+    const failed: string[] = [];
+    try {
+      for (const file of files) {
+        if (renderImages && ["image/jpeg", "image/png", "image/gif"].includes(file.type)) {
+          await attachImage(file);
+          continue;
+        }
+        try {
+          await attachFile(file);
+        } catch (error) {
+          const invalidSize = !file.size || file.size > 10 * 1024 * 1024;
+          const message = invalidSize || (isAxiosError(error) && error.response?.status === 413)
+            ? "비어 있거나 10MB를 초과한 파일" : "업로드 실패";
+          failed.push(`${file.name || "첨부 파일"} (${message})`);
+        }
+      }
+      if (failed.length) setFileUploadError(failed.join(", "));
+    } finally {
+      fileBatchPending.current = false;
+      setUploadingFiles(false);
+    }
+  }
 
   async function attachImage(file: File) {
     setImageUploadError("");
@@ -839,6 +884,7 @@ function NoteEditor({
       drag.block.type === "CODE" ||
       drag.block.type === "DIVIDER" ||
       drag.block.type === "SITE_LINK" ||
+      drag.block.type === "FILE" ||
       drag.block.type === "IMAGE"
     ) {
       drag.setMoveLock(true);
@@ -1154,8 +1200,9 @@ function NoteEditor({
 
   //
   function handleShareToBoard() {
+    // 회원 전용 다운로드는 공용 게시글에서 제외한다.
     const sharedBlocks: NoteBlock[] = blocks
-      .filter((block) => block.type !== "PAGE")
+      .filter((block) => block.type !== "PAGE" && block.type !== "FILE")
       .map((block) => block.type === "SITE_LINK"
         ? { id: block.id, rowId: block.rowId, type: "TEXT", text: block.url }
         : block);
@@ -1448,9 +1495,28 @@ function NoteEditor({
             />
           </h1>
 
+          <input
+            ref={filePicker}
+            type="file"
+            multiple
+            hidden
+            onChange={(event) => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = "";
+              void attachPageFiles(files);
+            }}
+          />
+          <IconButton
+            icon="attachFile"
+            label="파일 첨부"
+            disabled={uploadingFiles}
+            onClick={() => filePicker.current?.click()}
+          />
           {!splitBlockDragRef && !shareHost && shareButton}
         </div>
         {favoriteError && <p role="alert">{favoriteError}</p>}
+        {uploadingFiles && <p role="status">파일을 첨부하는 중…</p>}
+        {fileUploadError && <p role="alert">첨부하지 못한 파일 · {fileUploadError}</p>}
         <div className="note-outline-layout">
           <div
             ref={body}
@@ -1459,13 +1525,11 @@ function NoteEditor({
             onCompositionStart={() => setComposing(true)}
             onCompositionEnd={() => setComposing(false)}
             onPaste={(event) => {
-              const image = Array.from(event.clipboardData.files).find((file) =>
-                file.type.startsWith("image/"),
-              );
-              if (!image) return;
+              const files = Array.from(event.clipboardData.files);
+              if (!files.length) return;
 
               event.preventDefault();
-              void attachImage(image);
+              void attachPageFiles(files, true);
             }}
             onDragOverCapture={(event) => {
               if (event.dataTransfer.types.includes("Files")) {
@@ -1478,10 +1542,7 @@ function NoteEditor({
 
               event.preventDefault();
               event.stopPropagation();
-              const image = Array.from(event.dataTransfer.files).find((file) =>
-                file.type.startsWith("image/"),
-              );
-              if (image) void attachImage(image);
+              void attachPageFiles(Array.from(event.dataTransfer.files), true);
             }}
           >
             <NoteBlockEditor
@@ -1584,6 +1645,7 @@ function NoteEditor({
       {/* ai 노트 페널 */}
       {onOpenSummary && onCloseSummary && (
         <AiNotePanel
+          onAttachFile={attachFile}
           memberId={note.userId}
           noteId={noteId}
           summaryHost={summaryHost}

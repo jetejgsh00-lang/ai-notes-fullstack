@@ -5,6 +5,7 @@ import { readNoteBlocks } from "../../utils/noteBlocks";
 import { Link } from "react-router-dom";
 import NotePageIcon from "./NotePageIcon";
 import SiteLink from "./SiteLink";
+import NoteFileLink from "./NoteFileLink";
 // 저장된 블록을 읽기 전용으로 표시하고 화면에 맞춰 페이지 링크를 처리한다.
 export default function ReadOnlyNoteBody({
   content,
@@ -25,6 +26,8 @@ export default function ReadOnlyNoteBody({
     <div className="note-reading-surface">
       {readNoteBlocks(content, String(noteId)).map((block) => {
         switch (block.type) {
+          case "FILE":
+            return <NoteFileLink key={block.id} block={block} />;
           case "SITE_LINK":
             return <SiteLink key={block.id} url={block.url} />;
           case "DIVIDER":

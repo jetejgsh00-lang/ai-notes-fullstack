@@ -48,6 +48,16 @@ async function noteCsrfHeaders(): Promise<Record<string, string>> {
   return { [data.headerName]: data.token };
 }
 //사진을 서버로 보냄
+// 원본 파일은 AI 요청과 별도로 현재 계정에 첨부한다.
+export async function uploadNoteFile(noteId: string, file: File): Promise<{ fileId: string; name: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await api.post<{ fileId: string; name: string }>(
+    `/notes/${noteId}/files`, form, { headers: await noteCsrfHeaders() },
+  );
+  return data;
+}
+
 export async function uploadNoteImage(
   noteId: string,
   image: File,
@@ -77,7 +87,7 @@ export async function updateNote(
   );
 }
 export type AiContextScope =
-  | { mode: "NOTE" | "SELECTION" | "SELECTION_CONTEXT" | "PREVIOUS" }
+  | { mode: "NOTE" | "SELECTION" | "SELECTION_CONTEXT" | "PREVIOUS" | "EXTERNAL" }
   | { mode: "SECTION"; headingId: string }
   | { mode: "BLOCKS"; blockIds: string[] };
 

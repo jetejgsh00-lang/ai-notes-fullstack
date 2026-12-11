@@ -141,10 +141,10 @@ public class AiServiceImpl implements AiService{
 				? ("summary".equals(mode) ? "Summarize the supplied text." : "")
 				: prompt.strip();
 
-		String instruction = rules(mode)
-				+ (command.isEmpty() ? "" : "\n[Request] " + command);
+		String taskRules = scope != null && scope.mode() == AiContextScope.Mode.EXTERNAL ? "external-reference" : mode;
+        String instruction = rules(taskRules) + (command.isEmpty() ? "" : "\n[Request] " + command);
 
-		String message = buildTextRequest(note.getTitle(), summaryInput, prompt, previousAnswer, hasSelection);
+		String message = buildTextRequest(note.getTitle(), summaryInput, instruction, previousAnswer, hasSelection);
 
 		String answer;
 		try {
@@ -788,6 +788,13 @@ public class AiServiceImpl implements AiService{
                 }
                 yield scope.mode() == AiContextScope.Mode.SELECTION ? selectedText.strip()
                         : selectGeminiContext(content, "context", selectedText, false, preserveStructure);
+            }
+            case EXTERNAL -> {
+                // 외부 발췌문만 전달하고 현재 노트 본문은 읽어 합치지 않는다.
+                if (selectedText == null || selectedText.isBlank()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "외부 자료의 발췌문이 필요합니다.");
+                }
+                yield selectedText.strip();
             }
             case PREVIOUS -> {
                 if (!followUp) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "직전 답변이 없습니다.");

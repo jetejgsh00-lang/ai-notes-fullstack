@@ -217,6 +217,7 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
         if (block.type === "PAGE") return [];
         if (block.type === "IMAGE" || block.type === "DIVIDER") return [];
         if (block.type === "SITE_LINK") return [block.url];
+        if (block.type === "FILE") return [block.name];
         return [block.text];
       },
     );

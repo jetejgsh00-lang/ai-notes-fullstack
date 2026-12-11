@@ -72,9 +72,10 @@ export type NoteBlock = { id: string; rowId?: string } & (
   | { type: "CODE"; text: string; language: string; compact?: boolean; fontFamily?: NoteTextFormat["fontFamily"]; format?: NoteTextFormat; formats?: NoteTextRange[] }
   | { type: "DIVIDER" }
   | { type: "SITE_LINK"; url: string }
+  | { type: "FILE"; fileId: string; name: string }
 );
 export type SlashMenuOption =
-  | Exclude<NoteBlock["type"], "IMAGE" | "DIVIDER" | "SITE_LINK">
+  | Exclude<NoteBlock["type"], "IMAGE" | "DIVIDER" | "SITE_LINK" | "FILE">
   | "COMPACT_CODE"
   | "SUBPAGE"
   | "LINKPAGE";

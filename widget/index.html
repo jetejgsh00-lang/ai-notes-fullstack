@@ -267,19 +267,78 @@
       #memo-tab-list {
         display: flex;
         min-width: 0;
-        overflow-x: auto;
+        overflow: clip;
         flex: 1;
         gap: 4px;
-        scrollbar-width: thin;
       }
 
       .memo-tab {
         display: flex;
         flex: 0 0 auto;
+        max-width: 100%;
+        min-width: 0;
         align-items: center;
         border-radius: 7px;
         background: var(--memo-header);
       }
+
+      /* 메모 위젯 색을 유지하면서 제목이 들어갈 공간에 따라 탭을 압축한다. */
+      .memo-tab { flex: 0 0 var(--memo-tab-width, auto); }
+      .memo-tab [role="tab"] { flex: 1 1 auto; max-width: none; text-align: start; }
+      .memo-tab [role="tab"]::before {
+        content: "";
+        display: inline-block;
+        width: 8px;
+        height: 9px;
+        margin-inline-end: 5px;
+        vertical-align: baseline;
+        border: 1px solid currentColor;
+        border-radius: 2px;
+        background: linear-gradient(currentColor, currentColor) center 3px / 4px 1px no-repeat;
+        color: var(--memo-accent);
+      }
+      #memo-tab-list:is([data-density="compact"], [data-density="icons"]) .memo-tab-delete,
+      #memo-tab-list:is([data-density="compact"], [data-density="icons"]) .memo-tab-rename {
+        display: none;
+      }
+      /* 좁은 탭에서도 현재 메모의 삭제 버튼은 유지한다. */
+      #memo-tab-list:is([data-density="compact"], [data-density="icons"]) .memo-tab[data-selected="true"] .memo-tab-delete {
+        display: inline-grid;
+        place-items: center;
+        flex: 0 0 16px;
+        width: 16px;
+        height: 21px;
+        padding: 0;
+        margin-inline: 0 1px;
+      }
+      #memo-tab-list[data-density="icons"] [role="tab"] {
+        padding-inline: 0;
+        font-size: 0;
+        text-align: center;
+      }
+      #memo-tab-list[data-density="icons"] [role="tab"]::before { margin: 0; }
+      .memo-tab-preview {
+        position: fixed;
+        z-index: 8;
+        display: grid;
+        width: min(225px, calc(100vw - 8px));
+        box-sizing: border-box;
+        max-height: min(150px, 45dvh);
+        overflow: hidden;
+        padding: 8px 10px;
+        border: 1px solid var(--memo-border);
+        border-radius: 8px;
+        background: var(--memo-surface);
+        color: var(--memo-ink);
+        box-shadow: 0 5px 15px #1d293326;
+        pointer-events: none;
+        overflow-wrap: anywhere;
+        font-size: 12px;
+      }
+      .memo-tab-preview p { margin: 4px 0 0; white-space: pre-wrap; }
+      .memo-tab-preview[hidden] { display: none; }
+
+      .memo-tab[hidden] { display: none; }
 
       .memo-tab[data-selected="true"] {
         background: var(--memo-surface);
@@ -311,6 +370,7 @@
         user-select: none;
       }
       .memo-tab [role="tab"] {
+        min-width: 0;
         max-width: 130px;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -394,8 +454,9 @@
         right: 0;
         display: grid;
         width: 138px;
-        max-height: 150px;
+        max-height: max(48px, calc(100dvh - 110px));
         overflow: auto;
+        scrollbar-width: none;
         padding: 4px;
         border: 1px solid var(--memo-border);
         border-radius: 8px;
@@ -406,6 +467,17 @@
         padding: 6px 8px;
         text-align: left;
       }
+      .memo-list-menu summary[data-active-in-list] {
+        outline: 1px solid var(--memo-border);
+        background: var(--memo-hover);
+      }
+      .memo-overflow-actions {
+        display: grid;
+        margin-top: 4px;
+        padding-top: 4px;
+        border-top: 1px solid var(--memo-border);
+      }
+      .memo-overflow-actions[hidden] { display: none; }
       #memo-all-tabs [aria-current="true"] {
         background: var(--memo-hover);
       }
@@ -447,6 +519,7 @@
         font: inherit;
       }
 
+      #memo-images { user-select: text; }
       #memo-images:focus { outline: none; }
 
 
@@ -488,6 +561,8 @@
         min-height: 0;
         max-height: none;
         overflow: auto;
+        scrollbar-width: thin;
+        scrollbar-color: var(--memo-border) transparent;
       }
 
       :root[data-memo-theme="paper"] body:not(.memo-folded) #memo-images {
@@ -578,15 +653,15 @@
         </button>
       </div>
 
-      <button type="button" id="memo-add-tab" aria-label="새 메모 탭" disabled>
-        +
-      </button>
       <details class="memo-list-menu" id="memo-list-menu">
         <summary aria-label="전체 메모 목록" title="전체 메모 목록">
           <span aria-hidden="true">▾</span>
         </summary>
         <div id="memo-all-tabs" aria-label="메모 선택"></div>
       </details>
+      <button type="button" id="memo-add-tab" aria-label="새 메모 탭" disabled>
+        +
+      </button>
     </div>
 
     <textarea
