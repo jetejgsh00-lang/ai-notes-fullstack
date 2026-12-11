@@ -1,4 +1,4 @@
-// Gemini 키의 등록 상태를 조회하고 등록·삭제를 요청한다.
+// 서비스별 AI 키의 등록 상태를 조회하고 등록·삭제를 요청한다.
 import api from "./axios";
 
 //ai키 연결
@@ -7,12 +7,15 @@ export interface AiKeyStatus {
   registered: boolean;
 }
 
-const geminiKeyPath = "/ai-keys/gemini";
+export type AiKeyProvider = "gemini" | "groq";
 
-export async function fetchGeminiKeyStatus(
+const aiKeyPath = (provider: AiKeyProvider) => `/ai-keys/${provider}`;
+
+export async function fetchAiKeyStatus(
+  provider: AiKeyProvider,
   signal?: AbortSignal,
 ): Promise<AiKeyStatus> {
-  const { data } = await api.get<AiKeyStatus>(geminiKeyPath, { signal });
+  const { data } = await api.get<AiKeyStatus>(aiKeyPath(provider), { signal });
   return data;
 }
 
@@ -23,9 +26,9 @@ async function aiKeyCsrfHeaders(): Promise<Record<string, string>> {
   return { [data.headerName]: data.token };
 }
 
-export async function saveGeminiKey(apiKey: string): Promise<void> {
+export async function saveAiKey(provider: AiKeyProvider, apiKey: string): Promise<void> {
   await api.put(
-    geminiKeyPath,
+    aiKeyPath(provider),
     { apiKey },
     {
       headers: await aiKeyCsrfHeaders(),
@@ -33,8 +36,13 @@ export async function saveGeminiKey(apiKey: string): Promise<void> {
   );
 }
 
-export async function deleteGeminiKey(): Promise<void> {
-  await api.delete(geminiKeyPath, {
+export async function deleteAiKey(provider: AiKeyProvider): Promise<void> {
+  await api.delete(aiKeyPath(provider), {
     headers: await aiKeyCsrfHeaders(),
   });
 }
+
+// 기존 Gemini 호출부는 같은 API를 계속 사용한다.
+export const fetchGeminiKeyStatus = (signal?: AbortSignal) => fetchAiKeyStatus("gemini", signal);
+export const saveGeminiKey = (apiKey: string) => saveAiKey("gemini", apiKey);
+export const deleteGeminiKey = () => deleteAiKey("gemini");

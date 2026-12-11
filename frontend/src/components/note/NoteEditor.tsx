@@ -150,6 +150,7 @@ export default function NoteEditor({
   currentNoteId,
 }: NoteEditorProps) {
   const [editingCodeId, setEditingCodeId] = useState<string | null>(null);
+  const [paragraphTitleId, setParagraphTitleId] = useState<string | null>(null);
   const [tableMenuId, setTableMenuId] = useState<string | null>(null);
   const tableMenu = useRef<HTMLDivElement>(null);
 
@@ -1142,10 +1143,14 @@ export default function NoteEditor({
                   aria-label={
                     block.type === "TABLE"
                       ? "표 옵션 및 이동 손잡이"
-                      : "블록 이동 손잡이"
+                      : block.type === "TEXT"
+                        ? "문단 제목 추가 및 이동 손잡이"
+                        : "블록 이동 손잡이"
                   }
                   aria-expanded={
-                    block.type === "TABLE" ? tableMenuOpen : undefined
+                    block.type === "TABLE"
+                      ? tableMenuOpen
+                      : block.type === "TEXT" ? paragraphTitleId === block.id : undefined
                   }
                   onClick={
                     block.type === "TABLE"
@@ -1153,8 +1158,11 @@ export default function NoteEditor({
                           setTableMenuId((previous) =>
                             previous === block.id ? null : block.id,
                           )
-                      : undefined
+                      : block.type === "TEXT"
+                        ? () => setParagraphTitleId(block.id)
+                        : undefined
                   }
+                  title={block.type === "TEXT" ? "클릭해서 문단 제목 추가 · 드래그해서 이동" : undefined}
                   style={{ cursor: "grab" }}
                   onDragStart={(event) => startBlockDrag(event, block.id)}
                   onDragEnd={finishBlockDrag}
@@ -1222,6 +1230,35 @@ export default function NoteEditor({
                       startBlockDrag(event, block.id);
                     }}
                     onDragEnd={finishBlockDrag}
+                  />
+                )}
+
+                {block.type === "TEXT" && paragraphTitleId === block.id && (
+                  <input
+                    autoFocus
+                    className="note-block-heading"
+                    aria-label="문단 제목"
+                    placeholder="문단 제목 입력"
+                    onBlur={(event) => {
+                      setParagraphTitleId(null);
+                      const text = event.currentTarget.value.trim();
+                      // 제목을 입력한 경우에만 기존 소제목 블록으로 저장한다.
+                      if (text) {
+                        onInsertBlocks(block.id, [
+                          { id: crypto.randomUUID(), type: "HEADING", level: 2, text },
+                          block,
+                        ]);
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return;
+                      if (event.key !== "Enter" && event.key !== "Escape") return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (event.key === "Escape") event.currentTarget.value = "";
+                      event.currentTarget.blur();
+                      focusNoteBlock(editor.current, block.id);
+                    }}
                   />
                 )}
 

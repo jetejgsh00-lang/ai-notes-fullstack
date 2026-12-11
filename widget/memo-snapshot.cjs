@@ -75,7 +75,8 @@ async function createWidgetSnapshot(directory, getMemoPaths) {
     const layout = layoutData
       ? JSON.parse(layoutData).filter(({ imageId }) => imageIds.has(imageId))
       : [];
-    memos.push({ id, title, text, images, layout });
+    const formatting = await read(textPath + ".format.json", "utf8");
+    memos.push({ id, title, text, images, layout, ...(formatting ? { formatting } : {}) });
   }
 
   const snapshot = Buffer.from(JSON.stringify({ format: 1, memos }), "utf8");
@@ -103,6 +104,8 @@ function validateWidgetSnapshot(bytes) {
       seenIds.has(memo.id.toLowerCase()) ||
       typeof memo.title !== "string" ||
       typeof memo.text !== "string" ||
+      (memo.formatting !== undefined && (typeof memo.formatting !== "string" ||
+        Buffer.byteLength(memo.formatting) > 2_000_000 || !Array.isArray(JSON.parse(memo.formatting)))) ||
       !Array.isArray(memo.images) ||
       !Array.isArray(memo.layout)
     ) {
@@ -172,6 +175,9 @@ async function stageWidgetSnapshot(bytes, accountDirectory) {
       await fs.mkdir(imagesDirectory, { recursive: true });
 
       await fs.writeFile(path.join(directory, "memo.txt"), memo.text, "utf8");
+      if (memo.formatting) {
+        await fs.writeFile(path.join(directory, "memo.txt.format.json"), memo.formatting, "utf8");
+      }
       await fs.writeFile(
         path.join(directory, "memo-title.txt"),
         memo.title,

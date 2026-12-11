@@ -18,6 +18,7 @@ const memo = document.getElementById("memo");
 
 //메모나 캡쳐가있을때 AI로 페이지만듬
 const memoImages = document.getElementById("memo-images");
+let memoFormatting = [];
 //저장된 배치를 읽어서 문단, 캡처를 순서대로 보여줌
 const capturePreviews = new Map();
 let imageLayout = [];
@@ -139,7 +140,12 @@ async function loadMemo() {
 
     memoImages.replaceChildren();
 
-    memo.value = await window.memoApi.load(memoId);
+    const { text, formatting } = await window.memoApi.load(memoId);
+    memo.value = text;
+    memoFormatting = Array.isArray(formatting) ? formatting.filter((item) =>
+      Number.isInteger(item?.index) && memoTextParagraphs(text)[item.index] === item.text &&
+      Array.isArray(item.ranges),
+    ) : [];
     updateSaveState("자동 저장");
     try {
       imageLayout = await window.memoApi.loadImageLayout(memoId);
@@ -170,7 +176,8 @@ function saveMemo(text) {
   pendingDrafts.set(memoId, draft);
   updateSaveState("저장 중…");
 
-  const saved = saveQueue.then(() => window.memoApi.save(text, memoId));
+  const formatting = memoFormatting;
+  const saved = saveQueue.then(() => window.memoApi.save(text, memoId, formatting));
   // 늦게 끝난 저장이 더 최신 입력의 상태를 덮지 않게 한다.
   saveQueue = saved.then(
     () => {
@@ -213,6 +220,7 @@ function buildMemoLayout(text, images, layout) {
 }
 //저장된 배치를 읽어 보여줌
 function renderMemoLayout() {
+  hideMemoMenu();
   memoImages.replaceChildren();
   memoImages.contentEditable = memo.readOnly ? "false" : "plaintext-only";
 
@@ -261,7 +269,7 @@ function renderMemoLayout() {
       paragraph.className = "memo-paragraph";
       paragraph.dataset.index = String(group.afterParagraph - 1);
       if (group.trailing) paragraph.dataset.trailing = "";
-      paragraph.textContent = group.text;
+      paintMemoParagraph(paragraph, group.text);
       if (!group.text) paragraph.append(document.createElement("br"));
 
       if (group === groups.at(-1)) paragraph.dataset.placeholder = "메모를 적어 보세요";
@@ -293,7 +301,7 @@ function rememberMemoChange(kind, caret = memoSelection()?.start) {
   const grouped = (kind === "type" || kind === "delete") &&
     history.kind === kind && time - history.time < 650;
   if (!grouped) {
-    history.entries.push({ text: memo.value, layout: imageLayout, caret });
+    history.entries.push({ text: memo.value, layout: imageLayout, formatting: memoFormatting, caret });
     if (history.entries.length > 80) history.entries.shift();
   }
   history.kind = kind;
@@ -336,6 +344,7 @@ function undoMemoEdit() {
   const laterImages = imageLayout.filter(({ imageId }) =>
     capturePreviews.has(imageId) && !restoredIds.has(imageId),
   );
+  memoFormatting = entry.formatting;
   persistMemoContent(entry.text, [...restored, ...laterImages]);
   renderMemoLayout();
   refreshCreatePageButton();
@@ -349,11 +358,192 @@ function commitMemoChange(paragraphs, layout, kind, caret, render = true) {
   const text = paragraphs.join("\n\n");
   if (text !== memo.value || !sameMemoLayout(layout, imageLayout)) {
     rememberMemoChange(kind, caret);
+    memoFormatting = reconcileMemoFormatting(memoFormatting, memoTextParagraphs(memo.value), paragraphs);
     persistMemoContent(text, layout);
   }
   if (render) renderMemoLayout();
   refreshCreatePageButton();
 }
+
+const memoMenu = document.createElement("div");
+memoMenu.className = "memo-editor-menu";
+memoMenu.hidden = true;
+memoMenu.setAttribute("role", "group");
+document.body.append(memoMenu);
+
+const memoBlockOptions = [
+  ["text", "본문"], ["heading", "제목"], ["subheading", "소제목"],
+  ["quote", "인용"], ["code", "코드"], ["bullet", "글머리표"], ["numbered", "번호 목록"],
+];
+const memoSizes = [14, 16, 20, 24, 32];
+const memoColors = ["default", "red", "blue", "green", "purple"];
+
+function memoTextParagraphs(text) {
+  return text.replace(/\r\n/g, "\n").split(/\n[ \t]*\n/);
+}
+
+// 문단이 이동하면 서식도 따라가고, 같은 문단의 글자 변경은 범위를 보정한다.
+function reconcileMemoFormatting(records, previous, next) {
+  const used = new Set();
+  return records.flatMap((item) => {
+    let index = item.index;
+    const editingEmptyBlock = item.text === "" && previous.length === next.length && next[index];
+    if (!editingEmptyBlock && (next[index] !== item.text || used.has(index))) {
+      index = next.findIndex((text, i) => text === item.text && !used.has(i));
+    }
+    if (index < 0 && previous.length === next.length && !used.has(item.index)) {
+      index = item.index;
+    }
+    if (index < 0 || typeof next[index] !== "string" || (!next[index] && !item.kind)) return [];
+    used.add(index);
+    const text = next[index];
+    if (text === item.text) return [{ ...item, index }];
+
+    let prefix = 0;
+    while (prefix < Math.min(text.length, item.text.length) &&
+        text[prefix] === item.text[prefix]) prefix++;
+    let suffix = 0;
+    while (suffix < Math.min(text.length, item.text.length) - prefix &&
+        text[text.length - 1 - suffix] === item.text[item.text.length - 1 - suffix]) suffix++;
+    const oldEnd = item.text.length - suffix;
+    const newEnd = text.length - suffix;
+    const ranges = item.ranges.flatMap((range) => {
+      if (range.end <= prefix) return [range];
+      if (range.start >= oldEnd) {
+        const delta = newEnd - oldEnd;
+        return [{ ...range, start: range.start + delta, end: range.end + delta }];
+      }
+      const start = Math.min(range.start, prefix);
+      const end = range.end > oldEnd ? range.end + newEnd - oldEnd : newEnd;
+      return end > start ? [{ ...range, start, end }] : [];
+    });
+    return [{ ...item, index, text, ranges }];
+  });
+}
+
+function paintMemoParagraph(paragraph, text) {
+  const format = memoFormatting.find((item) =>
+    item.index === Number(paragraph.dataset.index) && item.text === text,
+  );
+  if (!format) {
+    paragraph.textContent = text;
+    return;
+  }
+  if (memoBlockOptions.some(([kind]) => kind === format.kind)) {
+    paragraph.dataset.blockKind = format.kind;
+  }
+  const ranges = format.ranges.filter((range) =>
+    Number.isInteger(range?.start) && Number.isInteger(range?.end) &&
+    range.start >= 0 && range.end <= text.length && range.start < range.end,
+  );
+  const breaks = [...new Set([0, text.length, ...ranges.flatMap(({ start, end }) => [start, end])])].sort((a, b) => a - b);
+  breaks.slice(0, -1).forEach((start, index) => {
+    const end = breaks[index + 1];
+    const styles = Object.assign({}, ...ranges.filter((range) => range.start <= start && range.end >= end));
+    const span = document.createElement("span");
+    if (memoSizes.includes(styles.size)) span.dataset.memoSize = String(styles.size);
+    if (memoColors.includes(styles.color)) span.dataset.memoColor = styles.color;
+    if (styles.bold === true) span.dataset.memoBold = "";
+    span.textContent = text.slice(start, end);
+    paragraph.append(span);
+  });
+}
+
+function hideMemoMenu() {
+  memoMenu.hidden = true;
+}
+
+function showMemoMenu(label, rect, choices) {
+  memoMenu.replaceChildren();
+  memoMenu.setAttribute("aria-label", label);
+  for (const [title, action] of choices) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = title;
+    button.addEventListener("pointerdown", (event) => event.preventDefault());
+    button.addEventListener("click", action);
+    memoMenu.append(button);
+  }
+  memoMenu.hidden = false;
+  const { offsetWidth, offsetHeight } = memoMenu;
+  memoMenu.style.left = Math.max(4, Math.min(rect.left, innerWidth - offsetWidth - 4)) + "px";
+  memoMenu.style.top = Math.max(4, rect.bottom + offsetHeight + 8 > innerHeight
+    ? rect.top - offsetHeight - 4 : rect.bottom + 4) + "px";
+}
+
+function maybeOpenMemoSlash(index) {
+  const paragraph = memoParagraphs()[index];
+  if (paragraph?.textContent !== "/") {
+    hideMemoMenu();
+    return;
+  }
+  showMemoMenu("블록 추가", paragraph.getBoundingClientRect(), memoBlockOptions.map(([kind, label]) => [
+    label, () => {
+      const paragraphs = memoTextParagraphs(memo.value);
+      if (memo.readOnly || paragraphs[index] !== "/") return;
+      rememberMemoChange("structure", { index, offset: 0 });
+      paragraphs[index] = kind === "bullet" ? "•\u00a0" : kind === "numbered" ? "1.\u00a0" : "";
+      memoFormatting = memoFormatting.filter((item) => item.index !== index);
+      if (["heading", "subheading", "quote", "code"].includes(kind)) {
+        memoFormatting = [...memoFormatting, { index, text: "", kind, ranges: [] }];
+      }
+      persistMemoContent(paragraphs.join("\n\n"), imageLayout);
+      renderMemoLayout();
+      refreshCreatePageButton();
+      focusMemoParagraph(index, paragraphs[index].length);
+    },
+  ]));
+}
+
+function applyMemoSelectionStyle(selection, style) {
+  if (memo.readOnly || movingCapture) return;
+  const paragraphs = memoTextParagraphs(memo.value);
+  const { start, end } = selection;
+  rememberMemoChange("format", start);
+  const updated = new Map(memoFormatting.map((item) => [item.index, item]));
+  for (let index = start.index; index <= end.index; index++) {
+    const text = paragraphs[index];
+    if (!text) continue;
+    const from = index === start.index ? start.offset : 0;
+    const to = index === end.index ? end.offset : text.length;
+    if (from >= to || to > text.length) continue;
+    const previous = updated.get(index);
+    updated.set(index, { index, text, kind: previous?.kind, ranges: [
+      ...(previous?.ranges ?? []), { start: from, end: to, ...style },
+    ] });
+  }
+  memoFormatting = [...updated.values()];
+  persistMemoContent(memo.value, imageLayout);
+  renderMemoLayout();
+  focusMemoParagraph(end.index, end.offset);
+}
+
+memoImages.addEventListener("pointerup", () => {
+  const selection = memoSelection();
+  if (!selection || selection.collapsed || memo.readOnly || movingCapture) return;
+  const rect = window.getSelection().getRangeAt(0).getBoundingClientRect();
+  const colorNames = ["기본색", "빨강", "파랑", "초록", "보라"];
+  showMemoMenu("선택한 글 서식", rect, [
+    ["굵게", () => applyMemoSelectionStyle(selection, { bold: true })],
+    ["굵게 해제", () => applyMemoSelectionStyle(selection, { bold: false })],
+    ...memoSizes.map((size) => [size + "px", () => applyMemoSelectionStyle(selection, { size })]),
+    ...memoColors.map((color, i) => [colorNames[i], () => applyMemoSelectionStyle(selection, { color })]),
+  ]);
+});
+
+document.addEventListener("pointerdown", (event) => {
+  if (!memoMenu.contains(event.target)) hideMemoMenu();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") hideMemoMenu();
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
+      !event.isComposing && event.key.toLowerCase() === "z" &&
+      !event.target.closest?.("input, textarea") && !memo.readOnly) {
+    event.preventDefault();
+    undoMemoEdit();
+  }
+});
 
 function memoParagraphs() {
   return [...memoImages.querySelectorAll(".memo-paragraph")];
@@ -389,13 +579,15 @@ function focusMemoParagraph(index, offset = 0) {
   const paragraph = memoParagraphs()[index];
   if (!paragraph) return;
   memoImages.focus({ preventScroll: true });
-  const node = paragraph.firstChild;
+  const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
   const selection = window.getSelection();
-  if (node?.nodeType === Node.TEXT_NODE) {
-    selection.collapse(node, Math.min(offset, node.length));
-  } else {
-    selection.collapse(paragraph, 0);
+  let node = walker.nextNode();
+  while (node && offset > node.length && walker.nextNode()) {
+    offset -= node.length;
+    node = walker.currentNode;
   }
+  if (node) selection.collapse(node, Math.min(offset, node.length));
+  else selection.collapse(paragraph, 0);
   paragraph.scrollIntoView({ block: "nearest" });
 }
 
@@ -445,10 +637,14 @@ function saveEditorInput(event) {
   if (paragraphs.at(-1) && selection) {
     applyParagraphChange(paragraphs, 0, 0, kind, caret);
     focusMemoParagraph(selection.end.index, selection.end.offset);
+    maybeOpenMemoSlash(selection.end.index);
     return;
   }
   if (trailing) paragraphs.pop();
-  commitMemoChange(paragraphs, imageLayout, kind, caret, false);
+  const refreshFormatting = Boolean(selection && memoFormatting.some((item) => item.index === selection.end.index));
+  commitMemoChange(paragraphs, imageLayout, kind, caret, refreshFormatting);
+  if (refreshFormatting) focusMemoParagraph(selection.end.index, selection.end.offset);
+  if (selection) maybeOpenMemoSlash(selection.end.index);
 }
 
 memoImages.addEventListener("input", saveEditorInput);
@@ -522,12 +718,6 @@ memoImages.addEventListener("beforeinput", (event) => {
 });
 
 memoImages.addEventListener("keydown", (event) => {
-  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
-      !event.isComposing && event.key.toLowerCase() === "z") {
-    event.preventDefault();
-    undoMemoEdit();
-    return;
-  }
   if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key === "Enter" &&
       !event.isComposing && !memo.readOnly && !movingCapture) {
     event.preventDefault();
@@ -1484,7 +1674,9 @@ window.memoApi.onAppend(async (text) => {
   await loaded;
   if (memo.readOnly || !activeMemoId) throw new Error("메모를 아직 불러오지 못했어요.");
   rememberMemoChange("structure");
-  memo.value = memo.value.trim() ? memo.value.trimEnd() + "\n\n" + text : text;
+  const previousText = memo.value;
+  memo.value = previousText.trim() ? previousText.trimEnd() + "\n\n" + text : text;
+  memoFormatting = reconcileMemoFormatting(memoFormatting, memoTextParagraphs(previousText), memoTextParagraphs(memo.value));
   renderMemoLayout();
   refreshCreatePageButton();
   await saveMemo(memo.value);

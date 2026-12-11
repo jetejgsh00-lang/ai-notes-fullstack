@@ -147,14 +147,19 @@ app.whenReady().then(async () => {
       throw new Error("메모에 접근할 수 없어요.");
     const { textPath } = getMemoPaths(memoId);
     try {
-      return await fs.readFile(textPath, "utf8");
+      const text = await fs.readFile(textPath, "utf8");
+      const stored = await fs.readFile(textPath + ".format.json", "utf8").catch((error) => {
+        if (error.code === "ENOENT") return "";
+        throw error;
+      });
+      return { text, formatting: stored ? JSON.parse(stored) : [] };
     } catch (error) {
-      if (error.code === "ENOENT") return "";
+      if (error.code === "ENOENT") return { text: "", formatting: [] };
       throw error;
     }
   });
   // 포스트잇의 글을 파일에 저장
-  ipcMain.handle("memo:save", async (event, text, memoId = "main") => {
+  ipcMain.handle("memo:save", async (event, text, memoId = "main", formatting = []) => {
     if (!canAccessMemo(event, memoId))
       throw new Error("메모에 접근할 수 없어요.");
     //ipcMain포스트잇 화면에서 보낸 요청을 Electron 메인 프로세스가 받아 처리하게 해 주는 기능
@@ -165,7 +170,18 @@ app.whenReady().then(async () => {
     const { textPath } = getMemoPaths(memoId);
     //새탭의 메모 폴더는 처음저장할때 만듬
     await fs.mkdir(path.dirname(textPath), { recursive: true }); //웹이꺼져도 실행할수있게 폴더 경로를 만듬
+    const metadata = JSON.stringify(formatting);
+    if (!Array.isArray(formatting) || Buffer.byteLength(metadata) > 2_000_000) {
+      throw new Error("메모 서식이 너무 큽니다.");
+    }
     await fs.writeFile(textPath, text, "utf8");
+    if (formatting.length) {
+      await fs.writeFile(textPath + ".format.json", metadata, "utf8");
+    } else {
+      await fs.unlink(textPath + ".format.json").catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+    }
   });
 
   //탭마다 글과 캡쳐를 따로저장할 경로

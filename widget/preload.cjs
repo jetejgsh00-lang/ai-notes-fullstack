@@ -25,7 +25,7 @@ contextBridge.exposeInMainWorld("memoApi", {
   toggleFold: () => ipcRenderer.invoke("memo:toggle-fold"),
   hide: () => ipcRenderer.invoke("memo:hide"), // 창 숨기기
   load: (memoId) => ipcRenderer.invoke("memo:load", memoId),
-  save: (text, memoId) => ipcRenderer.invoke("memo:save", text, memoId),
+  save: (text, memoId, formatting) => ipcRenderer.invoke("memo:save", text, memoId, formatting),
   loadTabs: () => ipcRenderer.invoke("memo:tabs-load"),
   createTab: () => ipcRenderer.invoke("memo:tab-create"),
   detachTab: (memoId, x, y) =>

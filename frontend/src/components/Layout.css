@@ -21,11 +21,11 @@
   border-inline-end: 1px solid var(--border);
   background: light-dark(#f6f7f8, var(--code-bg));
   position: sticky;
-  inset-block-start: 0;
+  /* 긴 메뉴의 끝까지 본문과 함께 스크롤한 뒤 화면에 붙인다. */
+  inset-block-start: min(0px, calc(100dvh - var(--workspace-sidebar-height, 100dvh)));
   align-self: start;
   box-sizing: border-box;
-  block-size: 100dvh;
-  overflow-y: auto;
+  min-block-size: 100dvh;
   z-index: 5;
   transition: transform 240ms ease, visibility 0s;
 }
@@ -121,7 +121,6 @@
   }
 
   .workspace-sidebar {
-    position: fixed;
     inset-inline-start: 0;
     box-shadow: 0 0 18px rgb(0 0 0 / 16%);
   }

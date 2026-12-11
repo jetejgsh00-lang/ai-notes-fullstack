@@ -395,8 +395,7 @@ button:disabled {
     radial-gradient(circle at 39% 71%, #51bfeb 0 1.5px, transparent 2.5px),
     radial-gradient(circle at 74% 90%, #f9b73f 0 2px, transparent 3px);
   position: fixed;
-  inset: 0 0 auto;
-  height: min(41rem, calc(100dvh - 3.65rem));
+  inset: 0;
   z-index: -1;
   pointer-events: none;
 }
@@ -410,7 +409,7 @@ button:disabled {
 
 .login-welcome-art::before {
   inset: auto auto 0 0;
-  width: min(34vw, calc((min(100vw, 77rem) - 42rem) / 2 + 1.75rem));
+  width: min(31vw, 38dvh);
   aspect-ratio: 0.61;
   background: var(--welcome-left-sparks),
     var(--welcome-illustration) 2.7% bottom / 310% auto no-repeat;
@@ -418,7 +417,7 @@ button:disabled {
 
 .login-welcome-art::after {
   inset: 0 0 auto auto;
-  width: clamp(9rem, 20vw, 17rem);
+  width: min(22vw, 32dvh);
   aspect-ratio: 0.59;
   background: var(--welcome-right-sparks),
     var(--welcome-illustration) 96% top / 425% auto no-repeat;
@@ -430,29 +429,14 @@ button:disabled {
 
 @media (max-width: 72rem) {
   :where(.login-screen--welcome) {
-    grid-template-rows: 1fr auto;
-    padding-block-start: 9rem;
-    padding-block-end: 0;
+    padding-block-start: clamp(2rem, 13dvh, 9rem);
   }
 
   .login-screen--welcome > .login-welcome-card {
     grid-row: 1;
   }
 
-  .login-welcome-art {
-    position: static;
-    grid-row: 2;
-    width: min(100%, 16rem);
-    height: auto;
-    aspect-ratio: 0.61;
-    margin-inline: calc(-1 * clamp(1rem, 4vw, 2.5rem)) 0;
-    justify-self: start;
-    background: var(--welcome-left-sparks),
-      var(--welcome-illustration) 2.7% bottom / 310% auto no-repeat;
-  }
 
-  .login-welcome-art::before { display: none; }
-  .login-welcome-art::after { width: 5rem; }
 }
 
 /* 모든 테마에서 같은 위치에 삽화를 두고 배경에 맞춰 색만 조정한다. */
@@ -4199,4 +4183,16 @@ textarea.note-code-body {
     :is(.post-list, .note-list-page, .note-category-group, .note-detail-page, .note-workspace-header) {
     background-color: var(--reading-background, var(--bg));
   }
+}
+
+.ai-summary-title-field {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.ai-summary-title-field input {
+  min-width: 0;
+  width: 100%;
 }

@@ -1,5 +1,6 @@
 import api from "./axios";
 
+import type { AiKeyProvider } from "./aiKeyApi"; //ai선택값
 import type { NoteCategory } from "../types/NoteCategory";
 import type { BlockDropPosition } from "../utils/noteBlocks";
 import type { Note } from "../types/Note";
@@ -89,10 +90,11 @@ export async function summarizeNote(
   signal?: AbortSignal,
   task?: "edit" | "quiz",
   scope?: AiContextScope,
+  provider?: AiKeyProvider,
 ): Promise<string> {
   const { data } = await api.post<{ summary: string }>(
     `/notes/${noteId}/ai-summary`,
-    { prompt, previousAnswer, selectedText, task, scope },
+    { prompt, previousAnswer, selectedText, task, scope, provider },
     { headers: await noteCsrfHeaders(), signal },
   );
   return data.summary;
@@ -112,7 +114,9 @@ export interface AiPromptHistoryPage {
 
 // 기록은 현재 자료에 연결된 로그인 회원의 질문과 답변만 읽는다.
 export async function fetchAiPromptHistory(
-  noteId: string, beforeId: number | null, signal: AbortSignal,
+  noteId: string,
+  beforeId: number | null,
+  signal: AbortSignal,
 ): Promise<AiPromptHistoryPage> {
   const { data } = await api.get<AiPromptHistoryPage>(
     `/notes/${noteId}/ai-prompt-history`,
@@ -166,11 +170,19 @@ export async function saveAiPage(
   if (image) {
     // 미리보기와 같은 이미지 바이트를 본문과 함께 전송한다.
     const binary = atob(image.data);
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const bytes = Uint8Array.from(binary, (character) =>
+      character.charCodeAt(0),
+    );
     const form = new FormData();
-    form.append("draft", new Blob([JSON.stringify(body)], { type: "application/json" }));
-    form.append("image", new Blob([bytes], { type: image.mimeType }),
-      image.mimeType === "image/png" ? "illustration.png" : "illustration.jpg");
+    form.append(
+      "draft",
+      new Blob([JSON.stringify(body)], { type: "application/json" }),
+    );
+    form.append(
+      "image",
+      new Blob([bytes], { type: image.mimeType }),
+      image.mimeType === "image/png" ? "illustration.png" : "illustration.jpg",
+    );
     body = form;
   }
 
@@ -181,14 +193,23 @@ export async function saveAiPage(
   );
   return String(data.pageId);
 }
+//웹이 summary와 captures를 함께 받음
+export type WidgetSummaryResult = {
+  summary: string;
+  captures: { captureIndex: number; description: string }[];
+};
 
 //메모, 캡처를 백엔드로 보냄
 export async function summarizeWidgetDraft(
   text: string,
   images: string[],
-): Promise<string> {
+  useBoth = false,
+  prompt = "",
+): Promise<WidgetSummaryResult> {
   const form = new FormData();
   form.append("text", text);
+  form.append("useBoth", String(useBoth));
+  form.append("prompt", prompt.trim());
 
   for (const [index, image] of images.entries()) {
     // PNG 데이터 URL을 요청에 첨부할 Blob으로 읽는다.
@@ -197,13 +218,13 @@ export async function summarizeWidgetDraft(
     form.append("images", blob, `capture-${index + 1}.png`);
   }
 
-  const { data } = await api.post<{ summary: string }>( //정리결과를보냄
+  const { data } = await api.post<WidgetSummaryResult>( //정리결과를보냄
     "/notes/widget-summary",
     form,
     { headers: await noteCsrfHeaders() }, //토큰만 넣기
   );
 
-  return data.summary;
+  return data;
 }
 
 //블록이동 타입

@@ -106,6 +106,38 @@
 }
 .widget-import button.widget-import-primary:hover:enabled { background: #503785; }
 .widget-import button.widget-import-primary:disabled { opacity: .55; cursor: default; }
+.widget-import-ai-options {
+  display: grid;
+  gap: .65rem;
+  margin-block: .3rem .9rem;
+}
+.widget-import-ai-toggle {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: fit-content;
+  font-size: .9rem;
+}
+.widget-import-ai-toggle input { margin: 0; }
+.widget-import-ai-prompt {
+  display: grid;
+  gap: .35rem;
+  font-size: .82rem;
+  color: var(--text);
+}
+.widget-import-ai-prompt textarea {
+  display: block;
+  width: 100%;
+  min-height: 4.5rem;
+  box-sizing: border-box;
+  padding: .55rem .65rem;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  background: var(--reading-background, var(--bg));
+  color: var(--text-h);
+  font: inherit;
+}
 .widget-import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 .widget-import-actions > button { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.35rem; }
 .widget-import-error { color: light-dark(#9a2c35, #ffadb3); overflow-wrap: anywhere; }

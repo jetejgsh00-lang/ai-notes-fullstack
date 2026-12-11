@@ -21,6 +21,7 @@ import org.cloud.notes.dto.NoteCategoryDto;
 import org.cloud.notes.dto.NoteCreateRequestDto;
 import org.cloud.notes.dto.NoteDto;
 import org.cloud.notes.dto.UserDto;
+import org.cloud.notes.dto.WidgetSummaryDto;
 import org.cloud.notes.mapper.UserMapper;
 import org.cloud.notes.mapper.ChatRoomMapper;
 import org.cloud.notes.dto.AiPromptHistoryDto;
@@ -305,24 +306,31 @@ public class NoteController {
         String previousAnswer = request == null ? null : request.previousAnswer();
         String summary = aiService.summarizeNote(
                 currentUserId(principal), noteId, prompt, previousAnswer,
-                request == null ? null : request.selectedText(), request == null ? null : request.task(),
-                request == null ? null : request.scope()
+                request == null ? null : request.selectedText(),
+                request == null ? null : request.task(),
+                request == null ? null : request.scope(),
+                request == null ? null : request.provider()
         );
 		return new AiSummaryResponse(summary);
 	}
     // 위젯 메모와 캡처를 multipart 요청으로 받아 AI 정리를 요청한다.
     @PostMapping(value = "/widget-summary", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public AiSummaryResponse summarizeWidgetDraft(
+    public WidgetSummaryDto summarizeWidgetDraft(
             @RequestParam(value = "text", defaultValue = "") String text,
             @RequestParam(value = "images", required = false) List<MultipartFile> images,
+            @RequestParam(value = "useBoth", defaultValue = "false") boolean useBoth,
+            @RequestParam(value = "prompt", defaultValue = "") String prompt,
             Principal principal
             ) {
 
-        String summary = aiService.summarizeWidgetDraft(currentUserId(principal),
+        return aiService.summarizeWidgetDraft(
+                currentUserId(principal),
                 text,
-                images == null ? List.of() : images);
+                images == null ? List.of() : images,
+                useBoth,
+                prompt
+                );
 
-        return new AiSummaryResponse(summary);
 	}
 
 
@@ -375,7 +383,8 @@ public class NoteController {
             @Size(max = 12000) String previousAnswer,
             @Size(max = 12000) String selectedText,
             @Size(max = 12) String task,
-            @Valid AiContextScope scope
+            @Valid AiContextScope scope,
+            @Size(max = 12) String provider
     ) {}
 
     public record AiSummaryResponse(String summary) {}

@@ -109,7 +109,7 @@ CREATE TABLE `user_settings` (
 
 CREATE TABLE `user_ai_keys` (
   `user_id` bigint NOT NULL,
-  `provider` enum('gemini','openai') COLLATE utf8mb4_unicode_ci NOT NULL,
+  `provider` enum('gemini','openai','groq') COLLATE utf8mb4_unicode_ci NOT NULL,
   `encrypted_api_key` varbinary(2048) NOT NULL COMMENT '서버에서 암호화한 API 키',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

@@ -10,6 +10,7 @@ import {
 } from "../../api/memberApi";
 import { ActionIcon } from "../../components/IconButton";
 import AnimatedNoteLogo from "../../components/AnimatedNoteLogo";
+import GroqKeySettings from "../../components/GroqKeySettings";
 import SettingsChoicePicker, { type SettingsChoice } from "../../components/SettingsChoicePicker";
 import type { UserSettings } from "../../types/UserSettings";
 import { useEffect, useState } from "react";
@@ -527,6 +528,7 @@ export default function Settings() {
           )}
           {geminiSaveError && <p role="alert">{geminiSaveError}</p>}
         </form>
+        <GroqKeySettings />
       </section>
       <section
         className="settings-section"

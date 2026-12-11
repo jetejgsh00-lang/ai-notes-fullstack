@@ -214,3 +214,10 @@ ALTER TABLE notes
 ```sql
 ALTER TABLE chat_rooms ADD COLUMN source VARCHAR(30) DEFAULT NULL COMMENT '대화방을 만든 기능';
 ```
+
+## Gemini와 Groq 설정
+
+- 기존 DB에서 Groq를 처음 추가할 때는 [Groq 마이그레이션](backend/db/add_groq_ai_key_provider.sql)을 한 번 실행합니다. 새 DB는 전체 스키마에 포함되어 있습니다.
+- **환경설정 → AI 노트**에서 사용할 서비스의 API 키를 등록합니다. 등록한 키는 서버의 기존 암호화 설정으로 저장됩니다.
+- AI 노트의 텍스트 질문과 요약에서는 Gemini 또는 Groq를 선택할 수 있습니다. 페이지 초안, 노트 편집 제안, 퀴즈는 Gemini를 사용합니다.
+- 포스트잇의 **Gemini와 Groq 함께 사용**을 켜면 Gemini가 캡처의 내용을 읽고 Groq가 메모와 함께 정리합니다. 사진 아래에 해당 설명이 붙은 상태로 미리보거나 저장할 수 있습니다. 텍스트만 있으면 Groq로 정리할 수 있습니다.

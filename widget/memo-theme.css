@@ -93,3 +93,44 @@
   background-color: #363e49;
   color: #f1f3f6;
 }
+
+/* 블록 메뉴와 선택 서식은 본문 위에 떠서 좁은 위젯에서도 사용할 수 있다. */
+.memo-editor-menu {
+  position: fixed;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: min(233px, calc(100% - 8px));
+  box-sizing: border-box;
+  padding: 6px;
+  border: 1px solid var(--memo-border);
+  border-radius: 8px;
+  background: var(--memo-surface);
+  color: var(--memo-ink);
+}
+.memo-editor-menu[hidden] { display: none; }
+.memo-editor-menu button {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--memo-input);
+  color: inherit;
+  cursor: pointer;
+}
+.memo-editor-menu button:hover { background: var(--memo-hover); }
+.memo-paragraph[data-block-kind="heading"] { font-size: 1.45em; font-weight: 700; }
+.memo-paragraph[data-block-kind="subheading"] { font-size: 1.2em; font-weight: 650; }
+.memo-paragraph[data-block-kind="quote"] { border-inline-start: 2px solid var(--memo-border); padding-inline-start: .6em; }
+.memo-paragraph[data-block-kind="code"] { font-family: Consolas, monospace; background: var(--memo-input); }
+[data-memo-bold] { font-weight: 700; }
+[data-memo-size="14"] { font-size: 14px; }
+[data-memo-size="16"] { font-size: 16px; }
+[data-memo-size="20"] { font-size: 20px; }
+[data-memo-size="24"] { font-size: 24px; }
+[data-memo-size="32"] { font-size: 32px; }
+[data-memo-color="default"] { color: var(--memo-ink); }
+[data-memo-color="red"] { color: light-dark(#a32238, #ffa2ad); }
+[data-memo-color="blue"] { color: light-dark(#194e9c, #9ec5ff); }
+[data-memo-color="green"] { color: light-dark(#176349, #86e0bd); }
+[data-memo-color="purple"] { color: light-dark(#6937a6, #d4b2ff); }

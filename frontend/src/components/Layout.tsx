@@ -1,6 +1,6 @@
 import BoardTransitionLink from "./BoardTransitionLink";
 import AnimatedNoteLogo from "./AnimatedNoteLogo";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Link,
@@ -118,6 +118,21 @@ export default function Layout() {
   const boardIsCurrent = !boardRoomId && isBoardPage;
   const usesReadingSurface =
     isBoardPage || pathname === "/mypage" || /^\/mypage\/\d+\/?$/.test(pathname);
+  const sidebar = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const element = sidebar.current;
+    if (!element) return;
+
+    const updateHeight = () => {
+      element.style.setProperty("--workspace-sidebar-height", `${element.offsetHeight}px`);
+    };
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(element);
+    updateHeight();
+    return () => observer.disconnect();
+  }, []);
+
   const [menuOpen, setMenuOpen] = useState(
     () => window.matchMedia("(min-width: 641px)").matches,
   );
@@ -285,6 +300,7 @@ export default function Layout() {
         onClick={() => setMenuOpen((open) => !open)}
       />
       <aside
+        ref={sidebar}
         className="workspace-sidebar"
         inert={!menuOpen}
         onClick={(event) => {
