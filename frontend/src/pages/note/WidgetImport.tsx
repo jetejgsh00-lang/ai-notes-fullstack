@@ -11,7 +11,7 @@ import {
 import type { Note } from "../../types/Note";
 import type { NoteBlock } from "../../types/NoteBlock";
 import { ensureTrailingTextBlock, summaryBlocks } from "../../utils/noteBlocks";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ActionIcon } from "../../components/IconButton";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
 import "./WidgetImport.css";
@@ -71,9 +71,14 @@ function withOriginalCaptures(
 
 // 위젯 메모를 AI로 정리하거나 원본 그대로 선택한 자료에 저장한다.
 export default function WidgetImport() {
+  const { hash } = useLocation();
+  return <WidgetImportDraft key={hash} hash={hash} />;
+}
+
+function WidgetImportDraft({ hash }: { hash: string }) {
   const [draft, setDraft] = useState<WidgetDraft | null>(null);
   const [draftId] = useState(() => {
-    const id = window.location.hash.slice(1);
+    const id = hash.slice(1);
     return /^[0-9a-f-]{36}$/i.test(id) ? id : null;
   });
   const [loadError, setLoadError] = useState("");

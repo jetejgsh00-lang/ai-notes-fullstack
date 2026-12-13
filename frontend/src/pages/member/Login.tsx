@@ -1,3 +1,4 @@
+import useWidgetNavigation from "../../hooks/useWidgetNavigation";
 import BoardTransitionLink from "../../components/BoardTransitionLink";
 import AuthLogoTransition from "../../components/AuthLogoTransition";
 import AnimatedNoteLogo from "../../components/AnimatedNoteLogo";
@@ -41,6 +42,7 @@ function Login() {
   const { state } = useLocation();
   const navigate = useNavigate();
   const [member, setMember] = useState<Member | null>(null);
+  useWidgetNavigation(member?.id);
   const [signedInMember, setSignedInMember] = useState<Member | null>(null);
   const [startPath, setStartPath] = useState<string | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);

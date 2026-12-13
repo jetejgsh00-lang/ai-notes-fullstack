@@ -1,3 +1,4 @@
+import useWidgetNavigation from "../hooks/useWidgetNavigation";
 import BoardTransitionLink from "./BoardTransitionLink";
 import AnimatedNoteLogo from "./AnimatedNoteLogo";
 import { useEffect, useRef, useState } from "react";
@@ -139,6 +140,7 @@ export default function Layout() {
   const [memberId, setMemberId] = useState<number | null | undefined>(
     undefined,
   );
+  useWidgetNavigation(memberId);
   const signedIn = memberId === undefined ? null : memberId !== null;
   const [loggingOut, setLoggingOut] = useState(false);
   const [showLogoutChoice, setShowLogoutChoice] = useState(false);

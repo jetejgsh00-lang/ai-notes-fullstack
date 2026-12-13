@@ -99,7 +99,8 @@ export default function ExternalNoteSource({ reference, onReferenceChange, onAtt
 
   return (
     <details className="ai-external-source" open={reference ? true : undefined}>
-      <summary>외부 자료와 파일</summary>
+      <summary>참고 자료 · {reference ? "외부 자료" : "현재 노트"}</summary>
+      <p className="ai-note-setting-help">웹페이지나 텍스트 파일을 읽어 AI 참고 자료로 쓸 수 있어요. 파일은 현재 노트에 첨부할 수도 있어요.</p>
       <label htmlFor={id + "-url"}>웹페이지 또는 파일 주소</label>
       <input id={id + "-url"} type="url" value={address} onChange={(event) => setAddress(event.currentTarget.value)}
         placeholder="https://…" disabled={disabled || busy} />

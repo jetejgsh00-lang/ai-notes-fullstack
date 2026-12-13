@@ -472,6 +472,12 @@ export default function AiNotePanel({
 
   const activeProvider = mode === "question" ? provider : "gemini";
   const keyStatus = keyStatuses[activeProvider];
+  const sendsPageDraft = mode === "question" && !externalSource && isPageSaveRequest(prompt);
+  const sendProviderName = !sendsPageDraft && activeProvider === "groq" ? "Groq" : "Gemini";
+  // 실제 요청에서 우선하는 외부 발췌문과 일반 노트 범위를 함께 안내한다.
+  const sendScopeLabel = externalSource
+    ? externalSource.text.trim() ? "외부 자료 발췌문 · " + externalSource.text.length.toLocaleString() + "자" : "외부 자료 발췌문을 입력해 주세요"
+    : scope.scope ? scope.label : "범위를 골라 주세요";
 
   // 각 서비스의 키 등록 상태를 따로 확인한다.
   useEffect(() => {
@@ -1256,9 +1262,11 @@ export default function AiNotePanel({
           </section>
         )}
         {open && mode === "question" && (
-          <label>
-            텍스트 AI
+          <div className="ai-note-setting ai-note-scope">
+            <label htmlFor="ai-provider">사용할 AI</label>
             <select
+              id="ai-provider"
+              aria-describedby="ai-provider-help"
               value={provider}
               disabled={summarizing || creatingPage}
               onChange={(event) => {
@@ -1269,9 +1277,9 @@ export default function AiNotePanel({
             >
               <option value="gemini">Gemini</option>
               <option value="groq">Groq</option>
-              {/* 목록의 선택값만바뀜 */}
             </select>
-          </label>
+            <p id="ai-provider-help" className="ai-note-setting-help">질문·요약에 사용할 AI를 골라요. 페이지 초안은 Gemini로 만들어요.</p>
+          </div>
         )}
 
         {open && keyStatus === "checking" && (
@@ -1280,7 +1288,7 @@ export default function AiNotePanel({
         {open && keyStatus === "missing" && (
           <div className="ai-key-notice" role="status">
             <p>AI를 사용하려면 {activeProvider === "groq" ? "Groq" : "Gemini"} API 키를 먼저 연결해 주세요.</p>
-            <Link to="/mypage/settings">환경설정에서 연결하기</Link>
+            <Link to="/mypage/settings">키 설정하기</Link>
           </div>
         )}
         {open && keyStatus === "failed" && (
@@ -1562,14 +1570,13 @@ export default function AiNotePanel({
               else void handleSummarize();
             }}
           >
-            {externalSource && <p className="ai-note-external-label">보낼 자료 · {externalSource.label}</p>}
-            {!externalSource && <div className="ai-note-scope">
+            {!externalSource && <div className="ai-note-setting ai-note-scope">
               <label htmlFor="ai-note-scope">보낼 범위</label>
               <select
                 id="ai-note-scope"
                 value={effectiveChoice}
                 disabled={summarizing || creatingPage}
-                aria-describedby={scope.error ? "ai-scope-warning" : undefined}
+                aria-describedby={scope.error ? "ai-scope-help ai-scope-warning" : "ai-scope-help"}
                 onChange={(event) => {
                   setScopeChoice(event.currentTarget.value);
                   setError("");
@@ -1599,6 +1606,7 @@ export default function AiNotePanel({
                   </option>
                 ))}
               </select>
+              <p id="ai-scope-help" className="ai-note-setting-help">자동은 질문과 선택 영역을 보고 읽을 범위를 골라요.</p>
               {scope.error && (
                 <p id="ai-scope-warning" role="status">
                   {scope.error}
@@ -1701,6 +1709,10 @@ export default function AiNotePanel({
             {mode === "quiz" && !quizQuestions.length && (
               <p>현재 노트에서 객관식 문제 3개를 만들어요.</p>
             )}
+            <p className="ai-note-send-preview" aria-live="polite">
+              <strong>{sendProviderName}에 보낼 내용</strong>
+              <span>{sendScopeLabel}</span>
+            </p>
             <div className="ai-note-prompt-actions">
               <button
                 type="submit"

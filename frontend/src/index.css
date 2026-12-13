@@ -408,7 +408,7 @@ button:disabled {
 }
 
 .login-welcome-art::before {
-  inset: auto auto 0 0;
+  inset: auto auto clamp(3rem, 10dvh, 4.25rem) 0;
   width: min(31vw, 38dvh);
   aspect-ratio: 0.61;
   background: var(--welcome-left-sparks),
@@ -3167,6 +3167,26 @@ textarea.note-code-body {
 }
 
 .ai-note-scope select { min-inline-size: 0; }
+.ai-note-setting {
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+}
+.ai-note-setting-help {
+  color: var(--ink-muted, var(--text));
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+.ai-note-send-preview {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.55rem;
+  background: var(--surface-muted, var(--accent-bg));
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
 .ai-note-scope p { grid-column: 1 / -1; margin: 0; }
 
 .ai-note-selection {
@@ -3315,43 +3335,6 @@ textarea.note-code-body {
 
 .note-code-area[data-compact] textarea.note-code-body {
   field-sizing: content;
-}
-
-.note-code-font-picker {
-  position: absolute;
-  inset-block-start: 0.25rem;
-  inset-inline-end: 0.25rem;
-  opacity: 0;
-}
-
-.note-code-area:hover .note-code-font-picker,
-.note-code-font-picker:is([open], :focus-within) {
-  opacity: 1;
-}
-
-.note-code-font-picker > summary svg {
-  width: 1rem;
-  height: 1rem;
-}
-
-.note-code-font-picker .note-format-options {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-}
-
-.note-code-font-picker .note-format-options button {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.6rem;
-  width: 100%;
-  padding: 0.3rem 0.45rem;
-  border-color: transparent;
-  background: transparent;
-}
-
-.note-code-font-picker .note-format-options button:is(:hover, [aria-pressed="true"]) {
-  background: var(--surface-hover);
 }
 
 .note-inline-code {

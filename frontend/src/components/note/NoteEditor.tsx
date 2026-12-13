@@ -882,6 +882,9 @@ export default function NoteEditor({
     event: DragEvent<HTMLDivElement>,
   ): BlockDropPosition {
     const rect = event.currentTarget.getBoundingClientRect();
+    const edge = Math.min(8, rect.height / 4);
+    if (event.clientY <= rect.top + edge) return "before";
+    if (event.clientY >= rect.bottom - edge) return "after";
     if (onMoveBlockBeside && !draggedSelection.current.length) {
       const x = event.clientX - rect.left;
       if (x < rect.width * 0.25) return "left";
@@ -1122,7 +1125,8 @@ export default function NoteEditor({
                 }}
                 style={{
                   minWidth: 0,
-                  marginBlock:
+                  // Keep the space between blocks inside their drop targets.
+                  paddingBlock:
                     "var(--note-block-margin-start, 8px) var(--note-block-margin-end, 8px)",
                   position: "relative",
                 }}
@@ -1322,6 +1326,12 @@ export default function NoteEditor({
                 ) : block.type === "PAGE" ? (
                   <Link
                     className="note-page-block-link"
+                    draggable
+                    onDragStart={(event) => {
+                      event.dataTransfer.clearData();
+                      startBlockDrag(event, block.id);
+                    }}
+                    onDragEnd={finishBlockDrag}
                     to={`/mypage/${block.pageId}`}
                   >
                     <span className="note-page-block-badge">
@@ -1405,36 +1415,6 @@ export default function NoteEditor({
                         <FormattedNoteText block={block} />
                       </pre>
                     )}
-                    <details className="note-format-picker note-code-font-picker">
-                      <summary aria-label="코드 글꼴 선택" title="코드 글꼴 선택">
-                        <ActionIcon icon="textFont" />
-                      </summary>
-                      <div className="note-format-options" role="group" aria-label="코드 글꼴 목록">
-                        {([{ value: undefined, label: "기본", family: undefined },
-                          ...Object.entries(noteTextFonts).map(([value, font]) => ({
-                            value: value as keyof typeof noteTextFonts,
-                            ...font,
-                          })),
-                        ]).map(({ value, label, family }) => (
-                          <button
-                            key={value ?? "default"}
-                            type="button"
-                            aria-pressed={block.fontFamily === value}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={(event) => {
-                              const picker = event.currentTarget.closest("details");
-                              rememberSelectionScroll();
-                              onBlockChange({ ...block, fontFamily: value });
-                              picker?.querySelector("summary")?.focus({ preventScroll: true });
-                              if (picker) picker.open = false;
-                            }}
-                          >
-                            <span style={{ fontFamily: family }}>{label}</span>
-                            <span className="note-font-sample" aria-hidden="true" style={{ fontFamily: family }}>가Aa</span>
-                          </button>
-                        ))}
-                      </div>
-                    </details>
                   </div>
                 ) : block.type === "DIVIDER" ? (
                   <hr className="note-divider" />

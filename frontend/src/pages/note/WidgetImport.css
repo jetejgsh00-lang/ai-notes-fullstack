@@ -1,5 +1,6 @@
 .widget-import {
   width: min(100%, 70rem);
+  container: widget-import / inline-size;
   margin-inline: auto;
   display: grid;
   gap: 1.25rem;
@@ -31,9 +32,6 @@
   gap: 1rem;
   align-items: start;
 }
-.widget-import-grid[data-has-summary="true"] {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-}
 .widget-import-card {
   min-width: 0;
   padding: clamp(.9rem, 2vw, 1.3rem);
@@ -63,9 +61,17 @@
   background: var(--code-bg);
 }
 .widget-import-summary {
-  overflow: auto;
-  max-height: min(60vh, 36rem);
+  min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+.widget-import-summary :is(img, pre, .note-table-scroll) {
+  max-inline-size: 100%;
+}
+
+.widget-import-summary pre {
+  box-sizing: border-box;
+  overflow-x: auto;
 }
 .widget-import-fields {
   display: grid;
@@ -142,6 +148,19 @@
 .widget-import-actions > button { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.35rem; }
 .widget-import-error { color: light-dark(#9a2c35, #ffadb3); overflow-wrap: anywhere; }
 .widget-import-saved { color: light-dark(#176349, #86e0bd); }
-@media (max-width: 760px) {
-  .widget-import-grid[data-has-summary="true"] { grid-template-columns: minmax(0, 1fr); }
+/* 사이드바가 차지한 폭을 제외한 실제 공간에 맞춰 배치한다. */
+@container widget-import (min-width: 46rem) {
+  .widget-import-grid[data-has-summary="true"] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+@media (min-height: 36rem) {
+  @container widget-import (min-width: 46rem) {
+    .widget-import-summary {
+      max-block-size: min(60dvh, 36rem);
+      overflow: auto;
+      scrollbar-gutter: stable;
+    }
+  }
 }

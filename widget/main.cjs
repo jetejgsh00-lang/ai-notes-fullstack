@@ -473,9 +473,11 @@ app.whenReady().then(async () => {
       expiresAt: Date.now() + 5 * 60 * 1000,
     };
 
-    await shell.openExternal(
-      `http://localhost:5173/mypage/widget-import#${draftId}`,
-    );
+    const reusedTab = await bridge.offerMemoNavigation(draftId, activeUserId);
+    // 탭이 이동 요청을 받지 못했을 때만 브라우저에서 새로 연다.
+    if (!reusedTab && aiPageDraft?.id === draftId) {
+      await shell.openExternal(`http://localhost:5173/mypage/widget-import#${draftId}`);
+    }
   });
   //웹에서 임시번호로  메모,캡쳐를 읽게 연결
   async function readAiPageDraft(id) {

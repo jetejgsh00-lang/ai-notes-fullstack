@@ -1,4 +1,5 @@
 const http = require("node:http");
+const { randomUUID } = require("node:crypto");
 
 const port = 43927;
 const allowedOrigins = new Set([
@@ -19,6 +20,29 @@ function startMemoBridge(
   importMemoSnapshot,
   setMemoTheme,
 ) {
+  const waitingTabs = new Set();
+  const navigationAcks = new Map();
+  // 열려 있는 탭이 대기하면 마지막으로 사용한 탭 한 곳에만 초안을 제안한다.
+  async function offerMemoNavigation(draftId, memberId) {
+    const tab = [...waitingTabs].filter((item) => !item.response.destroyed &&
+      (memberId === null || item.memberId === memberId))
+      .sort((a, b) => b.activeAt - a.activeAt)[0];
+    if (!tab) return false;
+    const token = randomUUID();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(false), 1800);
+      function finish(accepted) {
+        clearTimeout(timer);
+        navigationAcks.delete(token);
+        resolve(accepted);
+      }
+      navigationAcks.set(token, { draftId, finish });
+      waitingTabs.delete(tab);
+      tab.response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      tab.response.end(JSON.stringify({ draftId, token }));
+    });
+  }
+
   //환경설정에서 켜져있는지 확인가능
   const server = http.createServer(async (request, response) => {
     const origin = request.headers.origin;
@@ -33,6 +57,27 @@ function startMemoBridge(
 
     response.setHeader("Access-Control-Allow-Origin", origin);
     response.setHeader("Vary", "Origin");
+    response.setHeader("Access-Control-Allow-Private-Network", "true");
+    if (request.url?.startsWith("/memo/navigation?") && request.method === "OPTIONS") {
+      response.setHeader("Access-Control-Allow-Methods", "GET");
+      response.writeHead(204).end();
+      return;
+    }
+
+    if (request.method === "GET" && request.url?.startsWith("/memo/navigation?")) {
+      const url = new URL(request.url, "http://127.0.0.1");
+      const memberId = Number(url.searchParams.get("memberId"));
+      const activeAt = Number(url.searchParams.get("activeAt"));
+      if (!Number.isSafeInteger(memberId) || memberId < 1 || !Number.isSafeInteger(activeAt) || activeAt < 0) {
+        response.writeHead(400).end();
+        return;
+      }
+      const tab = { memberId, activeAt: Math.min(activeAt, Date.now()), response };
+      waitingTabs.add(tab);
+      const timer = setTimeout(() => response.writeHead(204, { "Cache-Control": "no-store" }).end(), 12000);
+      response.once("close", () => { clearTimeout(timer); waitingTabs.delete(tab); });
+      return;
+    }
     //임시데이터 조회경로
     const draftMatch = /^\/memo\/draft\/([0-9a-f-]{36})$/i.exec(
       request.url ?? "",
@@ -67,6 +112,7 @@ function startMemoBridge(
       request.url !== "/memo" &&
       request.url !== "/memo/visibility" &&
       request.url !== "/memo/theme" &&
+      request.url !== "/memo/navigation/ack" &&
       request.url !== "/memo/account-link" &&
       request.url !== "/memo/account-lock" &&
       request.url !== "/memo/snapshot/export" &&
@@ -135,6 +181,16 @@ function startMemoBridge(
       }
 
       const body = JSON.parse(payload.toString("utf8"));
+      if (request.url === "/memo/navigation/ack") {
+        const ack = navigationAcks.get(body?.token);
+        if (!ack || ack.draftId !== body?.draftId) {
+          response.writeHead(404).end();
+          return;
+        }
+        ack.finish(true);
+        response.writeHead(204).end();
+        return;
+      }
 
       if (
         request.url === "/memo/account-link" ||
@@ -206,6 +262,7 @@ function startMemoBridge(
   server.on("error", (error) =>
     console.error("포스트잇 연결을 시작하지 못했어요.", error.message),
   );
+  server.offerMemoNavigation = offerMemoNavigation;
   server.listen(port, "127.0.0.1");
   return server;
 }
