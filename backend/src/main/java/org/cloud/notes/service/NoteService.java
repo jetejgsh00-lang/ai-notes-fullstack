@@ -56,6 +56,9 @@ public interface NoteService {
     // 최상위 자료의 카테고리를 변경한다. null이면 미분류다.
     boolean changeNoteCategory(Long noteId, Long userId, Long categoryId);
 
+    //하위 페이지를 최상위 자료로 옮기고 카테고리를 저장한다.
+    void moveChildNoteToCategory(Long noteId, Long userId, Long categoryId );
+
     //페이지끼리 블록이동
     void moveBlock(Long userId, Long sourceNoteId,
             Long targetNoteId, String blockId, String targetBlockId, String position );

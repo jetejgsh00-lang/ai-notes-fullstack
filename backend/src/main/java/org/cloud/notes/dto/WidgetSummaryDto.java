@@ -6,8 +6,15 @@ import java.util.List;
 //전체 요약과 원본 캡처 번호별 설명을 담는다.
 public record WidgetSummaryDto(//버가 웹에 보낼 전체 요약과 사진별 설명 묶음
 		String summary,
-		List<CaptureDescription> captures
+		List<CaptureDescription> captures,
+		List<TokenUsage> usage
 ) {
+	public WidgetSummaryDto(String summary, List<CaptureDescription> captures) {
+		this(summary, captures, List.of());
+	}
+
+	// 공급자가 반환한 사용량과 설정한 요청당 출력 한도다.
+	public record TokenUsage(String provider, Integer inputTokens, Integer outputTokens, Integer outputLimit, Integer imageInputTokens) {}
 	public record CaptureDescription(
             int captureIndex,
             String description

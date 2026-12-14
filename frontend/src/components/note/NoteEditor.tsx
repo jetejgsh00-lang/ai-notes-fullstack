@@ -112,6 +112,7 @@ interface NoteEditorProps {
   stickyAction?: { send: () => void; pending: boolean; status: string };
   onTextRangeChange?: (range: NoteSelectionRange | null) => void;
   onCutTextRange?: (range: NoteSelectionRange) => void;
+  onCutBlocks?: (ids: string[]) => void;
   onPasteBlocks?: (
     blocks: NoteBlock[],
     targetId?: string,
@@ -145,6 +146,7 @@ export default function NoteEditor({
   stickyAction,
   onTextRangeChange,
   onCutTextRange,
+  onCutBlocks,
   onPasteBlocks,
   splitDrag,
   pageNotes = [],
@@ -523,6 +525,9 @@ export default function NoteEditor({
   // 편집기 바깥에서 시작한 드래그도 노트 블록 선택에 사용한다.
   useEffect(() => {
     let start: { x: number; y: number; pointerId: number } | null = null;
+    let pointer: { x: number; y: number } | null = null;
+    let scrollArea: Element | null = null;
+    let frame = 0;
 
     function pointerDown(event: PointerEvent) {
       skipCodeClick.current = false;
@@ -555,64 +560,117 @@ export default function NoteEditor({
         return;
 
       event.preventDefault();
+      const root = editor.current;
+      if (!root) return;
+      // 시작점은 본문을 기준으로 저장해 휠을 굴려도 같은 위치를 가리킨다.
       start = {
         x: event.clientX,
-        y: event.clientY,
+        y: event.clientY - root.getBoundingClientRect().top,
         pointerId: event.pointerId,
+      };
+      pointer = { x: event.clientX, y: event.clientY };
+      scrollArea = isSplit && pane ? pane : document.scrollingElement;
+    }
+
+    function selectionBounds() {
+      const root = editor.current;
+      if (!root || !start || !pointer) return null;
+      const anchorY = root.getBoundingClientRect().top + start.y;
+      return {
+        left: Math.min(start.x, pointer.x),
+        right: Math.max(start.x, pointer.x),
+        top: Math.min(anchorY, pointer.y),
+        bottom: Math.max(anchorY, pointer.y),
       };
     }
 
-    function pointerMove(event: PointerEvent) {
-      if (!start || event.pointerId !== start.pointerId) return;
+    function viewportBounds() {
+      const pane =
+        scrollArea && scrollArea !== document.scrollingElement
+          ? scrollArea.getBoundingClientRect()
+          : null;
+      return {
+        top: Math.max(0, pane?.top ?? 0),
+        bottom: Math.min(window.innerHeight, pane?.bottom ?? window.innerHeight),
+      };
+    }
 
-      setDragRect({
-        left: Math.min(start.x, event.clientX),
-        top: Math.min(start.y, event.clientY),
-        width: Math.abs(event.clientX - start.x),
-        height: Math.abs(event.clientY - start.y),
-      });
+    function updateSelection() {
+      const bounds = selectionBounds();
+      const root = editor.current;
+      if (!root || !bounds) return [];
+
+      const { left, right, top, bottom } = bounds;
+      if (Math.hypot(right - left, bottom - top) < 4) {
+        setDragRect(null);
+        return [];
+      }
+      const visible = viewportBounds();
+      const visibleTop = Math.max(top, visible.top);
+      const visibleBottom = Math.max(visibleTop, Math.min(bottom, visible.bottom));
+      setDragRect({ left, top: visibleTop, width: right - left, height: visibleBottom - visibleTop });
+
+      const ids: string[] = [];
+      for (const element of root.querySelectorAll<HTMLElement>("[data-block-id]")) {
+        const rect = element.getBoundingClientRect();
+        const id = element.dataset.blockId;
+        if (id && rect.left <= right && rect.right >= left && rect.top <= bottom && rect.bottom >= top) {
+          ids.push(id);
+        }
+      }
+      return ids;
+    }
+
+    function tick() {
+      frame = 0;
+      if (!start || !pointer) return;
+      const viewport = viewportBounds();
+      const edge = 36;
+      // 화면 위아래 가장자리에서 드래그를 유지하면 본문도 함께 스크롤한다.
+      const distance = pointer.y > viewport.bottom - edge
+        ? pointer.y - (viewport.bottom - edge)
+        : Math.min(0, pointer.y - (viewport.top + edge));
+      const before = scrollArea?.scrollTop;
+      if (scrollArea && distance) {
+        const bounds = selectionBounds();
+        if (bounds && bounds.bottom - bounds.top >= 4) {
+          scrollArea.scrollTop += Math.sign(distance) * Math.min(24, Math.ceil(Math.abs(distance) / 2));
+        }
+      }
+      setSelectedBlockIds(updateSelection());
+      if (scrollArea?.scrollTop !== before) scheduleSelection();
+    }
+
+    function scheduleSelection() {
+      if (start && !frame) frame = window.requestAnimationFrame(tick);
+    }
+
+    function pointerMove(event: PointerEvent) {
+      if (event.pointerId !== start?.pointerId) return;
+      pointer = { x: event.clientX, y: event.clientY };
+      scheduleSelection();
     }
 
     function endDrag() {
-      if (!start) return;
       start = null;
+      pointer = null;
+      scrollArea = null;
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = 0;
       setDragRect(null);
     }
 
     function pointerUp(event: PointerEvent) {
-      if (!start || event.pointerId !== start.pointerId || event.button !== 0)
-        return;
-
-      const left = Math.min(start.x, event.clientX);
-      const right = Math.max(start.x, event.clientX);
-      const top = Math.min(start.y, event.clientY);
-      const bottom = Math.max(start.y, event.clientY);
-      const ids: string[] = [];
-      const root = editor.current;
-
-      skipCodeClick.current = Math.hypot(right - left, bottom - top) >= 4;
-      if (root && skipCodeClick.current) {
-        for (const element of root.querySelectorAll<HTMLElement>(
-          "[data-block-id]",
-        )) {
-          const rect = element.getBoundingClientRect();
-          const id = element.dataset.blockId;
-          if (
-            id &&
-            rect.left <= right &&
-            rect.right >= left &&
-            rect.top <= bottom &&
-            rect.bottom >= top
-          ) {
-            ids.push(id);
-          }
-        }
-      }
-
+      if (!start || event.pointerId !== start.pointerId || event.button !== 0) return;
+      pointer = { x: event.clientX, y: event.clientY };
+      const bounds = selectionBounds();
+      skipCodeClick.current = Boolean(bounds &&
+        Math.hypot(bounds.right - bounds.left, bounds.bottom - bounds.top) >= 4);
+      const ids = updateSelection();
       setSelectedBlockIds(ids);
       if (ids.length > 0) {
         setEditingCodeId(null);
-        root?.focus({ preventScroll: true });
+        editor.current?.focus({ preventScroll: true });
       }
       endDrag();
     }
@@ -622,7 +680,10 @@ export default function NoteEditor({
     window.addEventListener("pointerup", pointerUp);
     window.addEventListener("pointercancel", endDrag);
     window.addEventListener("blur", endDrag);
+    window.addEventListener("scroll", scheduleSelection, true);
     return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", scheduleSelection, true);
       window.removeEventListener("pointerdown", pointerDown);
       window.removeEventListener("pointermove", pointerMove);
       window.removeEventListener("pointerup", pointerUp);
@@ -726,10 +787,11 @@ export default function NoteEditor({
   const blockClipboardType = "application/x-ai-notes-blocks";
 
   function handleCopyBlocks(event: ClipboardEvent<HTMLDivElement>, cut = false) {
-    if (!onPasteBlocks || (cut && !onCutTextRange)) return;
+    if (!onPasteBlocks) return;
     const range = readNoteSelectionRange(event.currentTarget, crossBlockRange.current ?? undefined);
     const selectedRange = range && splitSelectedNoteBlocks(blocks, range);
-    if (!selectedRange && (cut || event.target !== event.currentTarget)) return;
+    if (!selectedRange && event.target !== event.currentTarget) return;
+    if (cut && (selectedRange ? !onCutTextRange : !onCutBlocks)) return;
 
     const selected = new Set(selectedBlockIds);
     const copied = (selectedRange ? selectedRange.selected : blocks.filter((block) => selected.has(block.id)))
@@ -768,8 +830,12 @@ export default function NoteEditor({
     // 외부 입력칸에는 텍스트를, 노트 편집기에는 블록 구조를 전달한다.
     event.clipboardData.setData("text/plain", plainText);
     event.clipboardData.setData(blockClipboardType, JSON.stringify(copied));
-    if (cut && range && selectedRange) {
-      onCutTextRange?.(range);
+    if (cut) {
+      if (range && selectedRange) onCutTextRange?.(range);
+      else {
+        onCutBlocks?.(copied.map((block) => block.id));
+        setSelectedBlockIds([]);
+      }
       clearCrossBlockSelection();
       setTextSelection(null);
       window.getSelection()?.removeAllRanges();
@@ -1420,7 +1486,11 @@ export default function NoteEditor({
                   <hr className="note-divider" />
                 ) : block.type === "IMAGE" ? (
                   <div className="note-image-resize">
-                    <img src={block.src} alt={block.alt} />
+                    <img src={block.src} alt={block.alt} onClick={() => {
+                      clearCrossBlockSelection();
+                      setSelectedBlockIds([block.id]);
+                      editor.current?.focus({ preventScroll: true });
+                    }} />
                   </div>
                 ) : (
                   <RichNoteInput
@@ -1674,30 +1744,19 @@ export default function NoteEditor({
                           ]);
                           return;
                         }
-                        const nextBlock =
-                          blocks[
-                            blocks.findIndex((item) => item.id === block.id) + 1
-                          ];
-                        if (
-                          nextBlock &&
-                          selectionStart === value.length &&
-                          selectionEnd === value.length
-                        ) {
-                          setTextSelection(null);
-                          advanceFromBlock(block);
-                          return;
-                        }
+                        // 일반 Enter는 다음 블록으로 건너가지 않고 새 텍스트 블록을 만든다.
+                        const formatted = editFormattedText(block, value);
                         const id = crypto.randomUUID();
                         nextBlockFocusId.current = id;
                         setTextSelection(null);
                         onInsertBlocks(block.id, [
                           sliceTextBlock(
-                            editFormattedText(block, value),
+                            formatted,
                             0,
                             selectionStart,
                           ),
                           sliceTextBlock(
-                            editFormattedText(block, value),
+                            formatted,
                             selectionEnd,
                             value.length,
                             id,

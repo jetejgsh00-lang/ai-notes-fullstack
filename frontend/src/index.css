@@ -1098,6 +1098,15 @@ button:disabled {
   flex-wrap: wrap;
 }
 
+.note-category-items li[data-pinned] {
+  background: color-mix(in srgb, var(--accent-bg), var(--accent) 22%);
+  border-color: var(--accent-border);
+}
+
+.note-category-items li[data-pinned] > span {
+  font-weight: 600;
+}
+
 .note-category-items button[aria-pressed="true"] {
   background: var(--accent-bg);
   border-color: var(--accent-border);
@@ -2854,6 +2863,11 @@ textarea.note-code-body {
   text-align: start;
 }
 
+.note-category-group[data-pinned] .note-category-toggle {
+  background: color-mix(in srgb, var(--accent-bg), var(--accent) 22%);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 .note-category-group .note-category-toggle:hover:enabled {
   background: var(--accent-bg);
 }
@@ -4202,3 +4216,39 @@ textarea.note-code-body {
 .note-file-link:hover { background: var(--surface-hover); }
 .note-file-link svg { width: 1.1rem; height: 1.1rem; flex: none; }
 .note-file-link span { overflow-wrap: anywhere; }
+
+.ai-usage-page {
+  max-width: 50rem;
+}
+.ai-usage-page h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ai-usage-page h1 > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+.ai-usage-page ul {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  padding: 0;
+}
+.ai-usage-page li {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.85rem 1rem;
+}
+.ai-usage-page li h3 {
+  margin: 0 0 0.4rem;
+}
+.ai-usage-page progress {
+  display: block;
+  width: 100%;
+  height: 0.9rem;
+  margin-top: 0.4rem;
+  accent-color: var(--accent);
+}

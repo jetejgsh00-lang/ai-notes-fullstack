@@ -103,6 +103,18 @@ public class NoteController {
 		}
 		return ResponseEntity.noContent().build();//204
 	}
+    //하위 페이지를 내자료의 카테고리로 옮김
+    @PatchMapping("/{id}/move-to-category")
+    public ResponseEntity<Void> moveChildNoteToCategory(
+		@PathVariable("id") Long noteId,
+		@RequestBody NoteCategoryRequest request,
+		Principal principal) {
+		noteService.moveChildNoteToCategory(noteId, currentUserId(principal), request.categoryId());
+		return ResponseEntity.noContent().build();
+	}
+
+
+
     //블록 이동 API연결
     @PostMapping("/{id}/blocks/move")
     public ResponseEntity<Void> moveBlock(@PathVariable("id") Long sourceNoteId, @Valid @RequestBody MoveBlockRequest request, Principal principal) {
@@ -320,6 +332,7 @@ public class NoteController {
             @RequestParam(value = "images", required = false) List<MultipartFile> images,
             @RequestParam(value = "useBoth", defaultValue = "false") boolean useBoth,
             @RequestParam(value = "prompt", defaultValue = "") String prompt,
+            @RequestParam(value = "captureFocus", defaultValue = "") String captureFocus,
             Principal principal
             ) {
 
@@ -328,7 +341,8 @@ public class NoteController {
                 text,
                 images == null ? List.of() : images,
                 useBoth,
-                prompt
+                prompt,
+                captureFocus
                 );
 
 	}

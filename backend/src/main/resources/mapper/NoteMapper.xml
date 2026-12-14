@@ -39,8 +39,8 @@
     </select>
 
     <select id="selectNoteByIdForUpdate" resultType="NoteDto">
-	    SELECT id, content
-	    FROM notes
+	    SELECT id, user_id AS userId, parent_note_id AS parentNoteId, content
+		FROM notes
 	    WHERE id = #{id}
 	      AND user_id = #{userId}
 	      AND deleted_at IS NULL
@@ -196,6 +196,23 @@
 	              WHERE id = #{categoryId,jdbcType=BIGINT}
 	                AND user_id = #{userId}
 	          )
+	      )
+	</update>
+
+	    <!-- 하위페이지를 카테고리로 이동 -->
+	<update id="moveChildNoteToCategory">
+	    UPDATE notes
+	    SET parent_note_id = NULL,
+	        category_id = #{categoryId,jdbcType=BIGINT}
+	    WHERE id = #{id}
+	      AND user_id = #{userId}
+	      AND parent_note_id IS NOT NULL
+	      AND deleted_at IS NULL
+	      AND EXISTS (
+	          SELECT 1
+	          FROM note_categories
+	          WHERE id = #{categoryId,jdbcType=BIGINT}
+	            AND user_id = #{userId}
 	      )
 	</update>
 </mapper>

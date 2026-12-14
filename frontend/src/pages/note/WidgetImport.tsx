@@ -1,5 +1,8 @@
 import { isAxiosError } from "axios";
-import { useEffect, useMemo, useState } from "react";
+import { useOutletContext } from "react-router-dom";
+import { saveAiUsage } from "../../utils/aiUsage";
+import { prepareWidgetCapture } from "../../utils/widgetCapture";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   createNote,
   fetchNotes,
@@ -76,6 +79,7 @@ export default function WidgetImport() {
 }
 
 function WidgetImportDraft({ hash }: { hash: string }) {
+  const { memberId } = useOutletContext<{ memberId?: number | null }>();
   const [draft, setDraft] = useState<WidgetDraft | null>(null);
   const [draftId] = useState(() => {
     const id = hash.slice(1);
@@ -91,6 +95,10 @@ function WidgetImportDraft({ hash }: { hash: string }) {
   const [savedPageId, setSavedPageId] = useState("");
   const [pendingPage, setPendingPage] = useState<PendingPage | null>(null);
   //AI 정리
+  const [excludedCaptures, setExcludedCaptures] = useState<Set<number>>(() => new Set());
+  const [captureFocus, setCaptureFocus] = useState("");
+  const [originalResolution, setOriginalResolution] = useState(false);
+  const selectedCaptureCount = (draft?.images.length ?? 0) - excludedCaptures.size;
   const [useBoth, setUseBoth] = useState(false); //ai 2개 쓸건지
   const [prompt, setPrompt] = useState(""); //포스트잇 요청 입력칸
   const [summary, setSummary] = useState(""); //요약
@@ -165,21 +173,50 @@ function WidgetImportDraft({ hash }: { hash: string }) {
     };
   }, [hasResult]);
 
+  const summaryView = useRef<HTMLDivElement>(null);
+  const resultScroll = useRef<{ page: number; preview: number } | null>(null);
+
+  // 정리 결과를 갱신할 때 페이지와 결과 미리보기의 위치를 보존한다.
+  function rememberResultScroll() {
+    resultScroll.current = {
+      page: document.scrollingElement?.scrollTop ?? 0,
+      preview: summaryView.current?.scrollTop ?? 0,
+    };
+  }
+
+  useLayoutEffect(() => {
+    const scroll = resultScroll.current;
+    if (!scroll) return;
+    resultScroll.current = null;
+    if (summaryView.current) summaryView.current.scrollTop = scroll.preview;
+    if (document.scrollingElement) document.scrollingElement.scrollTop = scroll.page;
+  });
+
   async function handleSummarize() {
     if (!draft || summarizing || savingPage || pendingPage) return;
+    const selected = draft.images.flatMap((src, index) =>
+      excludedCaptures.has(index) ? [] : [{ src, index }],
+    );
+    if (!draft.text.trim() && !selected.length) {
+      setSummaryError("분석할 캡처를 한 장 이상 선택해 주세요.");
+      return;
+    }
 
     setSummarizing(true);
     setSummaryError("");
 
     try {
-      const result = await summarizeWidgetDraft(
-        draft.text,
-        draft.images,
-        useBoth,
-        prompt,
-      );
+      // 분석용 복사본만 전송하고 미리보기와 저장에는 원본을 쓴다.
+      const images = await Promise.all(selected.map(({ src }) => prepareWidgetCapture(src, originalResolution)));
+      const result = await summarizeWidgetDraft(draft.text, images, useBoth, prompt, captureFocus);
+      if (memberId != null && result.usage?.length) saveAiUsage(memberId, result.usage);
+      rememberResultScroll();
       setSummary(result.summary); //전체요약
-      setCaptureDescriptions(result.captures ?? []); //사진별설명
+      // 선택한 캡처의 서버 번호를 원본 첨부 번호로 되돌린다.
+      setCaptureDescriptions((result.captures ?? []).flatMap((capture) => {
+        const original = selected[capture.captureIndex - 1];
+        return original ? [{ ...capture, captureIndex: original.index + 1 }] : [];
+      }));
       setKeepOriginal(false);
       setSavedPageId("");
       setSaveError("");
@@ -380,9 +417,28 @@ function WidgetImportDraft({ hash }: { hash: string }) {
               </p>
             )}
             {draft.images.length > 0 && (
-              <ul className="widget-import-images" aria-label="첨부 캡처">
+              <fieldset className="widget-capture-selection" disabled={summarizing || savingPage || Boolean(pendingPage)}>
+                <legend>분석할 캡처</legend>
+                <div className="widget-capture-selection-actions">
+                  <span role="status">{selectedCaptureCount} / {draft.images.length}장 선택</span>
+                  <button type="button" onClick={() => setExcludedCaptures(new Set())}>전체 선택</button>
+                  <button type="button" onClick={() => setExcludedCaptures(new Set(draft.images.map((_, i) => i)))}>전체 해제</button>
+                </div>
+                <ul className="widget-import-images" aria-label="첨부 캡처">
                 {draft.images.map((image, index) => (
-                  <li key={index}>
+                  <li key={index} data-selected={!excludedCaptures.has(index)}>
+                    <label>
+                      <input type="checkbox" checked={!excludedCaptures.has(index)} onChange={(event) => {
+                        const checked = event.currentTarget.checked;
+                        setExcludedCaptures((previous) => {
+                          const next = new Set(previous);
+                          if (checked) next.delete(index);
+                          else next.add(index);
+                          return next;
+                        });
+                      }} />
+                      캡처 {index + 1}
+                    </label>
                     <img
                       src={image}
                       alt={`첨부 캡처 ${index + 1}`}
@@ -390,7 +446,13 @@ function WidgetImportDraft({ hash }: { hash: string }) {
                     />
                   </li>
                 ))}
-              </ul>
+                </ul>
+                <label className="widget-capture-resolution">
+                  <input type="checkbox" checked={originalResolution} onChange={(event) => setOriginalResolution(event.currentTarget.checked)} />
+                  분석할 때 원본 해상도 사용
+                </label>
+                <small>선택은 AI 분석 범위에만 적용돼요.</small>
+              </fieldset>
             )}
             <div className="widget-import-ai-options">
               <label className="widget-import-ai-toggle">
@@ -400,13 +462,19 @@ function WidgetImportDraft({ hash }: { hash: string }) {
                   onChange={(event) => setUseBoth(event.currentTarget.checked)}
                   disabled={summarizing || savingPage || Boolean(pendingPage)}
                 />
-                {draft.images.length > 0
+                {selectedCaptureCount > 0
                   ? "Gemini와 Groq 함께 사용"
                   : "Groq으로 텍스트 정리"}
               </label>
+              {useBoth && selectedCaptureCount > 0 && (
+                <label className="widget-import-ai-prompt">
+                  캡처에서 확인할 내용 (선택)
+                  <input value={captureFocus} maxLength={500} placeholder="예: 오류 코드와 메시지" onChange={(event) => setCaptureFocus(event.currentTarget.value)} disabled={summarizing || savingPage || Boolean(pendingPage)} />
+                </label>
+              )}
               {useBoth && (
                 <label className="widget-import-ai-prompt">
-                  AI에게 요청할 내용
+                  최종 정리 요청
                   <textarea
                     rows={3}
                     value={prompt}
@@ -433,6 +501,7 @@ function WidgetImportDraft({ hash }: { hash: string }) {
                 type="button"
                 disabled={summarizing || savingPage || Boolean(pendingPage)}
                 onClick={() => {
+                  rememberResultScroll();
                   setKeepOriginal(true);
                   setSummary("");
                   setCaptureDescriptions([]); //미리보기
@@ -461,7 +530,7 @@ function WidgetImportDraft({ hash }: { hash: string }) {
                   <ActionIcon icon={keepOriginal ? "notes" : "sparkles"} />{" "}
                   {keepOriginal ? "원본 미리보기" : "AI 정리 결과"}
                 </h2>
-                <div className="widget-import-summary">
+                <div className="widget-import-summary" ref={summaryView}>
                   <ReadOnlyNoteBody
                     content={summaryPreview}
                     noteId={0}

@@ -318,6 +318,11 @@ export function summaryBlocks(summary: string): NoteBlock[] {
       continue;
     }
     if (!text) continue;
+    // 마크다운 구분선을 편집 가능한 구분선 블록으로 만든다.
+    if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(text)) {
+      blocks.push({ id: crypto.randomUUID(), type: "DIVIDER" });
+      continue;
+    }
     //표처리if // 다음 줄이 | --- | --- | 형태면 현재 줄을 표의 제목 행으로 읽는다.
     const separator = lines[index + 1]?.trim();
 

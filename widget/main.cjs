@@ -9,6 +9,7 @@ const {
   Tray,
   Menu,
   nativeImage,
+  clipboard,
   shell, //브라우저에서 주소를여는 기능
 } = require("electron");
 //	Electron에서 app과 BrowserWindow를 가져옴
@@ -349,13 +350,20 @@ app.whenReady().then(async () => {
     //캡쳐마다 고유 아이디를 돌려줌
     return filename;
   });
-  ipcMain.handle("memo:image-delete", async (event, memoId, imageId) => {
+  ipcMain.handle("memo:image-delete", async (event, memoId, imageId, copyToClipboard) => {
     if (!canAccessMemo(event, memoId) ||
         typeof imageId !== "string" || !/^[0-9a-f-]{36}\.png$/i.test(imageId)) {
       throw new Error("삭제할 수 없는 캡처입니다.");
     }
     const { imagesPath } = getMemoPaths(memoId);
-    await shell.trashItem(path.join(imagesPath, imageId));
+    const imagePath = path.join(imagesPath, imageId);
+    // 잘라낼 때는 클립보드 기록이 성공한 뒤에만 원본을 휴지통으로 보낸다.
+    if (copyToClipboard === true) {
+      const image = nativeImage.createFromBuffer(await fs.readFile(imagePath));
+      if (image.isEmpty()) throw new Error("이미지를 복사할 수 없어요.");
+      clipboard.writeImage(image);
+    }
+    await shell.trashItem(imagePath);
   });
 
   //위젯을 다시부르면 저장된 캡쳐를 불러옴

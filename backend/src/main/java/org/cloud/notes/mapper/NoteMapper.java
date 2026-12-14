@@ -46,4 +46,7 @@ public interface NoteMapper {
     boolean existsActiveFavorite(@Param("userId") Long userId, @Param("id") Long id);
 
     int updateNoteCategory(@Param("id") Long id, @Param("userId")Long userId, @Param("categoryId")Long categoryId);
+
+    // 하위 페이지를 최상위 자료로 옮긴다.
+    int moveChildNoteToCategory(@Param("id")Long id, @Param("userId")Long userId, @Param("categoryId") Long categoryId);
 }

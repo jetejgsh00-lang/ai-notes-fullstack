@@ -188,6 +188,12 @@ export default function AiNotePanel({
   onReplaceBody: (summary: string) => boolean;
   onAttachFile: (file: File) => Promise<void>;
 }) {
+  // AI 응답을 받는 동안 본문이 바뀌면 최신 편집 함수가 적용을 막는다.
+  const applyLatestEdit = useRef(onApplyEdit);
+  useLayoutEffect(() => {
+    applyLatestEdit.current = onApplyEdit;
+  }, [onApplyEdit]);
+
   //prompt 사용자의 질문,summary AI답변
   const [proposal, setProposal] = useState<{
     edit: AiNoteEdit;
@@ -837,9 +843,19 @@ export default function AiNotePanel({
               title: getAiPageTitle(result.content, requestText, result.title),
             }
           : result;
-      if (edit.action === "replace" && !editTarget.range) {
+      if (edit.action === "replace" && !target.range) {
         setError("교체할 글자를 먼저 선택해 주세요.");
         return;
+      }
+      // 새 블록은 즉시 추가하고, 기존 글 교체와 하위 페이지 생성은 확인을 받는다.
+      if (edit.action === "insert") {
+        try {
+          await applyLatestEdit.current(edit, target);
+          setEditStatus("본문에 블록을 추가했어요. Ctrl+Z로 되돌릴 수 있어요.");
+          return;
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : "블록을 추가하지 못했어요.");
+        }
       }
       setProposal({
         edit,
@@ -1425,7 +1441,13 @@ export default function AiNotePanel({
                 disabled={blocked || creatingPage || summarizing}
                 onClick={() => void applyProposal()}
               >
-                {creatingPage ? "적용 중…" : "편집 제안 적용"}
+                {creatingPage
+                  ? "적용 중…"
+                  : proposal.edit.action === "page"
+                    ? "하위 페이지로 저장"
+                    : proposal.edit.action === "replace"
+                      ? "선택한 글 교체"
+                      : "본문에 블록 추가"}
               </button>
               <button
                 type="button"
@@ -1662,6 +1684,25 @@ export default function AiNotePanel({
                     </ul>
                   )}
                 </details>
+                {mode === "edit" && (
+                  <div className="ai-note-prompt-actions" role="group" aria-label="편집 예시">
+                    <button type="button" disabled={summarizing || creatingPage}
+                      onClick={() => { setScopeChoice(editTarget.range ? "selection" : "auto"); setPrompt(editTarget.range
+                        ? "선택한 글의 내용만 읽고, 내용에 맞는 열 제목을 붙인 마크다운 표를 만들어 선택한 글 바로 아래에 추가해 줘. 선택한 글은 그대로 남겨 줘."
+                        : "현재 노트의 핵심 내용을 내용에 맞는 열 제목을 붙인 마크다운 표로 정리해서 본문 끝에 추가해 줘."); }}>
+                      표로 정리
+                    </button>
+                    <button type="button" disabled={!editTarget.range || summarizing || creatingPage}
+                      onClick={() => setPrompt("선택한 글을 더 쉽게 읽히도록 다듬어서 교체해 줘.")}>
+                      선택한 글 다듬기
+                    </button>
+                    <button type="button" disabled={summarizing || creatingPage}
+                      onClick={() => setPrompt("핵심 내용을 정리해서 새 하위 페이지로 만들어 줘.")}>
+                      하위 페이지 초안
+                    </button>
+                    {!editTarget.range && <small>글을 드래그하면 선택한 부분만 다듬을 수 있어요.</small>}
+                  </div>
+                )}
                 <label htmlFor="ai-note-prompt">
                   {mode === "edit"
                     ? "노트에 반영할 변경"
@@ -1728,7 +1769,7 @@ export default function AiNotePanel({
                 {summarizing
                   ? "AI 응답 생성 중…"
                   : mode === "edit"
-                    ? "편집 제안 만들기"
+                    ? "편집 요청 보내기"
                     : mode === "quiz"
                       ? quizQuestions.length
                         ? "새 퀴즈 만들기"

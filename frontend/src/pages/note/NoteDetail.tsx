@@ -14,6 +14,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -407,6 +408,28 @@ function NoteDetailPane({
             summaryHost={summaryHost}
             onOpenSummary={onOpenSummary}
             onCloseSummary={onCloseSummary}
+            onMovedToCategory={(categoryId) => {
+              // 현재 자료가 최상위로 이동했으므로 상단 경로도 다시 계산한다.
+              setResult((previous) =>
+                previous && previous.noteId === noteId && "note" in previous
+                  ? {
+                      ...previous,
+                      note: {
+                        ...previous.note,
+                        parentNoteId: null,
+                        categoryId,
+                      },
+                    }
+                  : previous,
+              );
+              setNotes((previous) =>
+                previous.map((item) =>
+                  item.id === current.note.id
+                    ? { ...item, parentNoteId: null, categoryId }
+                    : item,
+                ),
+              );
+            }}
             onSummaryPageCreated={(child) =>
               setNotes((previous) =>
                 previous.some((item) => item.id === child.id)
@@ -452,6 +475,7 @@ function NoteEditor({
   onOpenSummary,
   onCloseSummary,
   onSummaryPageCreated,
+  onMovedToCategory,
   noteId,
   note,
   childNotes,
@@ -467,6 +491,7 @@ function NoteEditor({
   onOpenSummary?: (noteId: string) => void;
   onCloseSummary?: () => void;
   onSummaryPageCreated: (child: Note) => void;
+  onMovedToCategory: (categoryId: number) => void;
   noteId: string;
   note: Note;
   childNotes: Note[];
@@ -599,6 +624,20 @@ function NoteEditor({
   const [saving, setSaving] = useState(false);
   const [composing, setComposing] = useState(false);
   const body = useRef<HTMLDivElement>(null);
+  const editScroll = useRef<{ element: Element; top: number }[]>([]);
+
+  // 분할 화면의 스크롤과 페이지 스크롤을 각각 보존한다.
+  function rememberEditScroll() {
+    const pane = body.current?.closest(".note-detail-page");
+    editScroll.current = [document.scrollingElement, pane].flatMap((element) =>
+      element ? [{ element, top: element.scrollTop }] : [],
+    );
+  }
+
+  useLayoutEffect(() => {
+    for (const { element, top } of editScroll.current) element.scrollTop = top;
+    editScroll.current = [];
+  }, [blocks]);
   const inFlight = useRef(false);
   //블록을 옮길동안 자동저장잠금
   const moveLocked = useRef(false);
@@ -676,13 +715,18 @@ function NoteEditor({
       throw new Error("10MB 이하의 비어 있지 않은 파일을 선택해 주세요.");
     }
     const attachment = await uploadNoteFile(noteId, file);
-    commitBlockChange((previous) => [...previous, {
-      id: crypto.randomUUID(), type: "FILE", ...attachment,
-    }]);
+    commitBlockChange((previous) => [
+      ...previous,
+      {
+        id: crypto.randomUUID(),
+        type: "FILE",
+        ...attachment,
+      },
+    ]);
   }
 
   // 파일 여러 개를 선택한 경우 선택 순서대로 삽입한다.
-  async function attachPageFiles(files: File[], renderImages = false) {
+  async function attachPageFiles(files: File[], renderImages = false, imageTarget?: { id: string; after: boolean }) {
     if (!files.length || fileBatchPending.current) return;
     fileBatchPending.current = true;
     setUploadingFiles(true);
@@ -690,16 +734,23 @@ function NoteEditor({
     const failed: string[] = [];
     try {
       for (const file of files) {
-        if (renderImages && ["image/jpeg", "image/png", "image/gif"].includes(file.type)) {
-          await attachImage(file);
+        if (
+          renderImages &&
+          ["image/jpeg", "image/png", "image/gif"].includes(file.type)
+        ) {
+          const imageId = await attachImage(file, imageTarget);
+          if (imageId) imageTarget = { id: imageId, after: true };
           continue;
         }
         try {
           await attachFile(file);
         } catch (error) {
           const invalidSize = !file.size || file.size > 10 * 1024 * 1024;
-          const message = invalidSize || (isAxiosError(error) && error.response?.status === 413)
-            ? "비어 있거나 10MB를 초과한 파일" : "업로드 실패";
+          const message =
+            invalidSize ||
+            (isAxiosError(error) && error.response?.status === 413)
+              ? "비어 있거나 10MB를 초과한 파일"
+              : "업로드 실패";
           failed.push(`${file.name || "첨부 파일"} (${message})`);
         }
       }
@@ -710,7 +761,7 @@ function NoteEditor({
     }
   }
 
-  async function attachImage(file: File) {
+  async function attachImage(file: File, target?: { id: string; after: boolean }) {
     setImageUploadError("");
 
     try {
@@ -721,7 +772,20 @@ function NoteEditor({
         src,
         alt: file.name || "첨부 사진",
       };
-      commitBlockChange((previous) => [...previous, imageBlock]);
+      // 나란히 놓인 블록은 한 줄로 유지하고 이미지가 그 줄 앞이나 뒤에 오게 한다.
+      commitBlockChange((previous) => {
+        const index = target ? previous.findIndex((block) => block.id === target.id) : -1;
+        if (index < 0 || !target) return [...previous, imageBlock];
+        const rowId = previous[index].rowId;
+        let boundary = index;
+        if (rowId) {
+          const step = target.after ? 1 : -1;
+          while (previous[boundary + step]?.rowId === rowId) boundary += step;
+        }
+        const insertion = boundary + Number(target.after);
+        return [...previous.slice(0, insertion), imageBlock, ...previous.slice(insertion)];
+      });
+      return imageBlock.id;
     } catch (error) {
       const status = isAxiosError(error) ? error.response?.status : undefined;
       setImageUploadError(
@@ -1085,6 +1149,7 @@ function NoteEditor({
       );
 
     if (pageIds.length === 0) {
+      rememberEditScroll();
       commitBlockChange(removeSelected);
       return;
     }
@@ -1118,6 +1183,7 @@ function NoteEditor({
             ),
           );
 
+        rememberEditScroll();
         setBlockState((previous) => {
           const remaining = removeTrashedLinks(previous.blocks);
           const hasSelectedContentBlocks = remaining.some(
@@ -1203,9 +1269,11 @@ function NoteEditor({
     // 회원 전용 다운로드는 공용 게시글에서 제외한다.
     const sharedBlocks: NoteBlock[] = blocks
       .filter((block) => block.type !== "PAGE" && block.type !== "FILE")
-      .map((block) => block.type === "SITE_LINK"
-        ? { id: block.id, rowId: block.rowId, type: "TEXT", text: block.url }
-        : block);
+      .map((block) =>
+        block.type === "SITE_LINK"
+          ? { id: block.id, rowId: block.rowId, type: "TEXT", text: block.url }
+          : block,
+      );
 
     const content = sharedBlocks
       .flatMap((block) => {
@@ -1230,10 +1298,20 @@ function NoteEditor({
     });
   }
   function handleCategoryChanged(categoryId: number | null) {
+    const moved = note.parentNoteId !== null && categoryId !== null;
+
     const updateCategory = (item: Note) =>
-      item.id === note.id ? { ...item, categoryId } : item;
+      item.id === note.id
+        ? {
+            ...item,
+            categoryId,
+            parentNoteId: moved ? null : item.parentNoteId,
+          }
+        : item;
     setSidebarNotes((previous) => previous.map(updateCategory));
     setFavoriteNotes((previous) => previous.map(updateCategory));
+
+    if (moved) onMovedToCategory(categoryId);
   }
 
   const shareButton = (
@@ -1243,9 +1321,9 @@ function NoteEditor({
         label="게시판에 올리기"
         onClick={handleShareToBoard}
       />
-      {note.parentNoteId === null && (
-        <NoteCategoryButton note={note} onChanged={handleCategoryChanged} />
-      )}
+
+      <NoteCategoryButton note={note} onChanged={handleCategoryChanged} />
+
       <IconButton
         icon="pdfExport"
         label="PDF 내보내기"
@@ -1368,6 +1446,7 @@ function NoteEditor({
         last.text.length,
         crypto.randomUUID(),
       );
+      rememberEditScroll();
       commitBlockChange((previous) => [
         ...previous.slice(0, start),
         ...(before.text ? [before] : []),
@@ -1385,6 +1464,7 @@ function NoteEditor({
         : end >= 0
           ? end + 1
           : endOfNote;
+      rememberEditScroll();
       commitBlockChange((previous) => [
         ...previous.slice(0, insertion),
         ...proposed,
@@ -1516,7 +1596,9 @@ function NoteEditor({
         </div>
         {favoriteError && <p role="alert">{favoriteError}</p>}
         {uploadingFiles && <p role="status">파일을 첨부하는 중…</p>}
-        {fileUploadError && <p role="alert">첨부하지 못한 파일 · {fileUploadError}</p>}
+        {fileUploadError && (
+          <p role="alert">첨부하지 못한 파일 · {fileUploadError}</p>
+        )}
         <div className="note-outline-layout">
           <div
             ref={body}
@@ -1542,7 +1624,15 @@ function NoteEditor({
 
               event.preventDefault();
               event.stopPropagation();
-              void attachPageFiles(Array.from(event.dataTransfer.files), true);
+              const block = event.target instanceof Element
+                ? event.target.closest<HTMLElement>("[data-block-id]")
+                : null;
+              const bounds = block?.getBoundingClientRect();
+              const id = block?.dataset.blockId;
+              const target = id && bounds
+                ? { id, after: event.clientY >= bounds.top + bounds.height / 2 }
+                : undefined;
+              void attachPageFiles(Array.from(event.dataTransfer.files), true, target);
             }}
           >
             <NoteBlockEditor
@@ -1593,6 +1683,12 @@ function NoteEditor({
                 setStickyStatus("");
               }}
               onCutTextRange={handleCutTextRange}
+              onCutBlocks={(ids) => {
+                // 잘라내기는 본문 블록만 제거하고 실제 하위 페이지는 보존한다.
+                const cut = new Set(ids);
+                rememberEditScroll();
+                commitBlockChange((previous) => previous.filter((block) => !cut.has(block.id)));
+              }}
             />
             {imageUploadError && <p role="alert">{imageUploadError}</p>}
           </div>
@@ -1711,7 +1807,12 @@ function NoteEditor({
               // 서버에 저장된 페이지 블록을 열려 있는 부모 편집기에도 반영한다.
               setBlockMoveLock(true);
               try {
-                const pageId = await saveAiPage(noteId, summaryTitle, JSON.stringify(summaryBlocks(summary)), image);
+                const pageId = await saveAiPage(
+                  noteId,
+                  summaryTitle,
+                  JSON.stringify(summaryBlocks(summary)),
+                  image,
+                );
                 const parent = await fetchNote(noteId).catch(() => null);
                 if (parent) applyMovedNote(parent);
                 else insertChildPageBlock(Number(pageId), summaryTitle);
@@ -1740,6 +1841,7 @@ function NoteEditor({
               moveLocked.current
             )
               return false;
+            rememberEditScroll();
             commitBlockChange((previous) => [
               ...summaryBlocks(summary),
               ...previous.filter((block) => block.type === "PAGE"),

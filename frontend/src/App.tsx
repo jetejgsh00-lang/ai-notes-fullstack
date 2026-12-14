@@ -12,6 +12,7 @@ import NoteDetail from "./pages/note/NoteDetail";
 import NoteList from "./pages/note/NoteList";
 import Layout from "./components/Layout";
 import Settings from "./pages/settings/Settings";
+import AiUsage from "./pages/settings/AiUsage";
 import Help from "./pages/Help";
 import TiptapTest from "./components/note/TiptapTest";
 import NoteTrash from "./pages/note/NoteTrash";
@@ -53,6 +54,7 @@ function App() {
             <Route path="widget-import" element={<WidgetImport />} />
             <Route path=":noteId" element={<NoteDetail />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="ai-usage" element={<AiUsage />} />
             <Route path="trash" element={<NoteTrash />} />
             <Route path="trash/:noteId" element={<NoteTrashDetail />} />
           </Route>

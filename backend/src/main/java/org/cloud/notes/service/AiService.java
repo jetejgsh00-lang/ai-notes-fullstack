@@ -31,5 +31,6 @@ public interface AiService {
 			String text,
 			List<MultipartFile> images,
 			boolean useBoth,
-			String pormpt);
+			String prompt,
+			String captureFocus);
 }

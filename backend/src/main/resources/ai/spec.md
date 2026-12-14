@@ -44,7 +44,7 @@ Return one JSON object with two fields: `intro` and `captures`.
 - `description`: Korean Markdown explaining that capture for the user's request.
 
 Include each attached capture once, in attachment order.
-Keep each description tied to its capture. If a capture is unreadable,
+Write one or two concise sentences per capture. If a capture is unreadable,
 say what cannot be confirmed. Return JSON without Markdown code fences.
 
 ## external-reference

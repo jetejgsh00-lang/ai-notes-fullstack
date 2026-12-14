@@ -456,6 +456,12 @@ export default function Layout() {
                 도움말
               </NavLink>
             </li>
+            <li>
+              <NavLink className="workspace-nav-link" to="/mypage/ai-usage">
+                <ActionIcon icon="sparkles" />
+                AI 사용량
+              </NavLink>
+            </li>
             {signedIn !== null && (
               <li>
                 {signedIn ? (

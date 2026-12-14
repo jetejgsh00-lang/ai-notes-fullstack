@@ -1,13 +1,22 @@
 import { useId, useRef, useState } from "react";
-import { changeNoteCategory, fetchNoteCategories } from "../../api/noteApi";
+import {
+  changeNoteCategory,
+  fetchNoteCategories,
+  moveChildNoteToCategory,
+} from "../../api/noteApi";
 import type { Note } from "../../types/Note";
 import type { NoteCategory } from "../../types/NoteCategory";
 import IconButton from "../IconButton";
 
-export default function NoteCategoryButton({ note, onChanged }: {
+export default function NoteCategoryButton({
+  note,
+  onChanged,
+}: {
   note: Note;
   onChanged: (categoryId: number | null) => void;
 }) {
+  const isChild = note.parentNoteId !== null;
+  const label = isChild ? "카테고리로 이동" : "카테고리 지정";
   const dialog = useRef<HTMLDialogElement>(null);
   const headingId = useId();
   const [categories, setCategories] = useState<NoteCategory[] | null>(null);
@@ -35,8 +44,15 @@ export default function NoteCategoryButton({ note, onChanged }: {
     setError("");
 
     try {
+      //하위 페이지는 선택한 카테고리의 최상위 자료로옮긴다.
+      if (isChild) {
+        if (draft === null) return;
+        await moveChildNoteToCategory(String(note.id), draft);
+      } else {
+        await changeNoteCategory(note.id, draft);
+      }
+
       // 본문 저장과 별도로 현재 자료의 카테고리만 변경한다.
-      await changeNoteCategory(note.id, draft);
       setCategoryId(draft);
       onChanged(draft);
       dialog.current?.close();
@@ -49,11 +65,30 @@ export default function NoteCategoryButton({ note, onChanged }: {
 
   return (
     <>
-      <IconButton icon="folderAdd" label="카테고리 지정" aria-haspopup="dialog" onClick={() => void open()} />
-      <dialog ref={dialog} className="note-category-dialog note-category-picker" aria-labelledby={headingId}
-        onCancel={(event) => { if (saving) event.preventDefault(); }}>
-        <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
-          <h2 id={headingId}>카테고리 지정</h2>
+      <IconButton
+        icon="folderAdd"
+        label={label}
+        aria-haspopup="dialog"
+        onClick={() => void open()}
+      />
+      <dialog
+        ref={dialog}
+        className="note-category-dialog note-category-picker"
+        aria-labelledby={headingId}
+        onCancel={(event) => {
+          if (saving) event.preventDefault();
+        }}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <h2 id={headingId}>{label}</h2>
+          {isChild && (
+            <p>이 페이지를 기존 상위 페이지에서 꺼내 내 자료로 옮겨요.</p>
+          )}
           {categories === null ? (
             !error && <p role="status">카테고리를 불러오는 중…</p>
           ) : categories.length === 0 ? (
@@ -61,21 +96,40 @@ export default function NoteCategoryButton({ note, onChanged }: {
           ) : (
             <label>
               카테고리
-              <select value={draft ?? ""} disabled={saving} onChange={(event) => {
-                const value = event.currentTarget.value;
-                setDraft(value === "" ? null : Number(value));
-              }}>
-                <option value="">미분류</option>
-                {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              <select
+                value={draft ?? ""}
+                disabled={saving}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setDraft(value === "" ? null : Number(value));
+                }}
+              >
+                <option value="" disabled={isChild}>
+                  {isChild ? "카테고리를 선택하세요" : "미분류"}
+                </option>
+                {categories.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
               </select>
             </label>
           )}
           {error && <p role="alert">{error}</p>}
           <div className="note-category-fields">
-            <button type="submit" disabled={!categories?.length || saving || draft === categoryId}>
+            <button
+              type="submit"
+              disabled={!categories?.length || saving || draft === categoryId}
+            >
               {saving ? "저장 중…" : "저장"}
             </button>
-            <button type="button" disabled={saving} onClick={() => dialog.current?.close()}>닫기</button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => dialog.current?.close()}
+            >
+              닫기
+            </button>
           </div>
         </form>
       </dialog>

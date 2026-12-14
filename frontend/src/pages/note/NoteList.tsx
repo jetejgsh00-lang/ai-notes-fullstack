@@ -109,7 +109,11 @@ export default function NoteList() {
     group.push(note);
   }
 
-  const categoryGroups = [...categories, { id: "uncategorized" as const, name: "미분류" }]
+  // 설정 창과 내 자료에서 고정 카테고리를 같은 순서로 표시한다.
+  const orderedCategories = categories.toSorted((first, second) =>
+    Number(second.id === pinnedCategory?.id) - Number(first.id === pinnedCategory?.id),
+  );
+  const categoryGroups = [...orderedCategories, { id: "uncategorized" as const, name: "미분류" }]
     .filter(({ id }) => selectedCategory === "all" || selectedCategory === id)
     .map(({ id, name }) => ({ id, name, notes: notesByCategory.get(id) ?? [] }));
   const noteCount = categoryGroups.reduce((count, group) => count + group.notes.length, 0);
@@ -402,7 +406,7 @@ export default function NoteList() {
           <IconButton
             className="feature-action"
             icon="folderAdd"
-            label="카테고리 추가"
+            label="카테고리 추가 및 설정"
             aria-haspopup="dialog"
             onClick={() => {
               setCategoryCreateError("");
@@ -524,17 +528,18 @@ export default function NoteList() {
         </button>
         {categories.length > 0 && (
           <ul className="note-category-items" aria-label="등록된 카테고리">
-            {categories.map((category) => (
-              <li key={category.id}>
+            {orderedCategories.map((category) => (
+              <li key={category.id} data-pinned={pinnedCategory?.id === category.id || undefined}>
                 <span>{category.name}</span>
                 <button
                   type="button"
                   disabled={creatingCategory || managingCategory}
                   aria-label={`${category.name} 메뉴 고정`}
                   aria-pressed={pinnedCategory?.id === category.id}
-                  onClick={() => pinCategory(
-                    pinnedCategory?.id === category.id ? null : category,
-                  )}
+                  onClick={() => {
+                    pinCategory(pinnedCategory?.id === category.id ? null : category);
+                    setPage(1);
+                  }}
                 >
                   {pinnedCategory?.id === category.id ? "고정 해제" : "메뉴 고정"}
                 </button>
@@ -598,6 +603,7 @@ export default function NoteList() {
             return (
               <section className="note-category-group" key={group.id}
                 aria-labelledby={`note-group-${group.id}`}
+                data-pinned={pinnedCategory?.id === group.id || undefined}
                 data-drop-target={canDrop && dropCategory === group.id || undefined}
                 onDragOver={(event) => {
                   if (!canDrop || !event.dataTransfer.types.includes("application/x-ai-notes-category")) return;

@@ -49,11 +49,16 @@ async function noteCsrfHeaders(): Promise<Record<string, string>> {
 }
 //사진을 서버로 보냄
 // 원본 파일은 AI 요청과 별도로 현재 계정에 첨부한다.
-export async function uploadNoteFile(noteId: string, file: File): Promise<{ fileId: string; name: string }> {
+export async function uploadNoteFile(
+  noteId: string,
+  file: File,
+): Promise<{ fileId: string; name: string }> {
   const form = new FormData();
   form.append("file", file);
   const { data } = await api.post<{ fileId: string; name: string }>(
-    `/notes/${noteId}/files`, form, { headers: await noteCsrfHeaders() },
+    `/notes/${noteId}/files`,
+    form,
+    { headers: await noteCsrfHeaders() },
   );
   return data;
 }
@@ -87,7 +92,14 @@ export async function updateNote(
   );
 }
 export type AiContextScope =
-  | { mode: "NOTE" | "SELECTION" | "SELECTION_CONTEXT" | "PREVIOUS" | "EXTERNAL" }
+  | {
+      mode:
+        | "NOTE"
+        | "SELECTION"
+        | "SELECTION_CONTEXT"
+        | "PREVIOUS"
+        | "EXTERNAL";
+    }
   | { mode: "SECTION"; headingId: string }
   | { mode: "BLOCKS"; blockIds: string[] };
 
@@ -204,7 +216,16 @@ export async function saveAiPage(
   return String(data.pageId);
 }
 //웹이 summary와 captures를 함께 받음
+export type AiTokenUsage = {
+  provider: string;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  outputLimit: number | null;
+  imageInputTokens?: number | null;
+};
+
 export type WidgetSummaryResult = {
+  usage?: AiTokenUsage[];
   summary: string;
   captures: { captureIndex: number; description: string }[];
 };
@@ -212,19 +233,20 @@ export type WidgetSummaryResult = {
 //메모, 캡처를 백엔드로 보냄
 export async function summarizeWidgetDraft(
   text: string,
-  images: string[],
+  images: (string | Blob)[],
   useBoth = false,
   prompt = "",
+  captureFocus = "",
 ): Promise<WidgetSummaryResult> {
   const form = new FormData();
   form.append("text", text);
   form.append("useBoth", String(useBoth));
+  form.append("captureFocus", captureFocus.trim());
   form.append("prompt", prompt.trim());
 
   for (const [index, image] of images.entries()) {
     // PNG 데이터 URL을 요청에 첨부할 Blob으로 읽는다.
-    const response = await fetch(image);
-    const blob = await response.blob();
+    const blob = typeof image === "string" ? await (await fetch(image)).blob() : image;
     form.append("images", blob, `capture-${index + 1}.png`);
   }
 
@@ -342,6 +364,18 @@ export async function changeNoteCategory(
     { headers: await noteCsrfHeaders() },
   );
 }
+// 하위 페이지를 내 자료의 카테고리로 옮긴다.
+export async function moveChildNoteToCategory(
+  noteId: string,
+  categoryId: number,
+): Promise<void> {
+  await api.patch(
+    `/notes/${noteId}/move-to-category`,
+    { categoryId },
+    { headers: await noteCsrfHeaders() },
+  );
+}
+
 //카테고리 이름 변경 삭제
 export async function renameNoteCategory(
   categoryId: number,

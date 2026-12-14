@@ -21,6 +21,7 @@ const memoImages = document.getElementById("memo-images");
 let memoFormatting = [];
 //저장된 배치를 읽어서 문단, 캡처를 순서대로 보여줌
 const capturePreviews = new Map();
+const captureSources = new WeakMap();
 let imageLayout = [];
 
 const createPageButton = document.getElementById("memo-create-page");
@@ -220,6 +221,8 @@ function buildMemoLayout(text, images, layout) {
 }
 //저장된 배치를 읽어 보여줌
 function renderMemoLayout() {
+  // 본문 DOM을 다시 만들어도 읽던 위치를 유지한다.
+  const scrollTop = memoImages.scrollTop;
   hideMemoMenu();
   memoImages.replaceChildren();
   memoImages.contentEditable = memo.readOnly ? "false" : "plaintext-only";
@@ -260,6 +263,8 @@ function renderMemoLayout() {
 
       const imageId = event.dataTransfer.getData("application/x-memo-capture");
       if (capturePreviews.has(imageId)) {
+        event.stopPropagation();
+        stopMemoDragScroll();
         void moveCapture(imageId, group.afterParagraph);
       }
     });
@@ -284,6 +289,7 @@ function renderMemoLayout() {
     section.append(dropZone);
     memoImages.append(section);
   }
+  memoImages.scrollTop = scrollTop;
 }
 //저장함수
 let movingCapture = false;
@@ -294,14 +300,20 @@ const memoUndoHistory = new Map();
 let editorInputCaret;
 
 // 텍스트와 캡처 위치를 메모별로 보관하고 빠른 연속 입력은 한 번에 되돌린다.
-function rememberMemoChange(kind, caret = memoSelection()?.start) {
+function rememberMemoChange(kind, caret = memoSelection()?.start, imageChange = {}) {
   if (!activeMemoId) return;
   const history = memoUndoHistory.get(activeMemoId) ?? { entries: [], kind: "", time: 0 };
   const time = Date.now();
   const grouped = (kind === "type" || kind === "delete") &&
     history.kind === kind && time - history.time < 650;
   if (!grouped) {
-    history.entries.push({ text: memo.value, layout: imageLayout, formatting: memoFormatting, caret });
+    history.entries.push({
+      text: memo.value,
+      layout: pinnedMemoImageLayout(memoTextParagraphs(memo.value).length),
+      formatting: memoFormatting,
+      caret,
+      ...imageChange,
+    });
     if (history.entries.length > 80) history.entries.shift();
   }
   history.kind = kind;
@@ -332,12 +344,68 @@ function persistMemoContent(text, layout) {
   }
 }
 
-// Ctrl+Z 결과도 자동 저장하고, 이미 삭제한 캡처 파일은 다시 연결하지 않는다.
-function undoMemoEdit() {
+// 글, 이미지 배치, 붙여넣기와 삭제를 같은 기록에서 되돌린다.
+async function undoMemoEdit() {
   if (memo.readOnly || movingCapture) return;
-  const history = memoUndoHistory.get(activeMemoId);
-  const entry = history?.entries.pop();
+  const memoId = activeMemoId;
+  const history = memoUndoHistory.get(memoId);
+  const entry = history?.entries.at(-1);
   if (!entry) return;
+
+  if (entry.deletedImage) {
+    const { id, source } = entry.deletedImage;
+    movingCapture = true;
+    try {
+      const saved = saveQueue.then(async () => {
+        const bytes = new Uint8Array(await source.arrayBuffer());
+        return window.memoApi.saveImage(bytes, memoId);
+      });
+      saveQueue = saved.catch(() => {});
+      const restoredId = await saved;
+      // 복원 파일의 새 ID를 이전 배치와 붙여넣기 기록에도 연결한다.
+      for (const item of history.entries) {
+        item.layout = item.layout.map((capture) =>
+          capture.imageId === id ? { ...capture, imageId: restoredId } : capture,
+        );
+        if (item.addedImageId === id) item.addedImageId = restoredId;
+      }
+      if (memoId !== activeMemoId) {
+        history.entries.pop();
+        return;
+      }
+      showImage(source, restoredId, false);
+    } catch {
+      if (memoId === activeMemoId) {
+        document.getElementById("memo-status").textContent = "삭제한 이미지를 되돌리지 못했어요.";
+      }
+      return;
+    } finally {
+      movingCapture = false;
+    }
+  }
+
+  if (entry.addedImageId && capturePreviews.has(entry.addedImageId)) {
+    movingCapture = true;
+    try {
+      const saved = saveQueue.then(() => window.memoApi.deleteImage(memoId, entry.addedImageId));
+      saveQueue = saved.catch(() => {});
+      await saved;
+    } catch {
+      if (memoId === activeMemoId) {
+        document.getElementById("memo-status").textContent = "이미지 추가를 되돌리지 못했어요.";
+      }
+      return;
+    } finally {
+      movingCapture = false;
+    }
+    if (memoId !== activeMemoId) {
+      history.entries.pop();
+      return;
+    }
+    capturePreviews.delete(entry.addedImageId);
+  }
+
+  history.entries.pop();
   history.kind = "";
   const restored = entry.layout.filter(({ imageId }) => capturePreviews.has(imageId));
   const restoredIds = new Set(restored.map(({ imageId }) => imageId));
@@ -351,6 +419,7 @@ function undoMemoEdit() {
   focusMemoParagraph(
     Math.min(entry.caret?.index ?? 0, memoParagraphs().length - 1),
     entry.caret?.offset ?? 0,
+    false,
   );
 }
 
@@ -604,13 +673,15 @@ function memoDomPoint(paragraph, offset) {
   return node ? { node, offset: Math.min(offset, node.length) } : { node: paragraph, offset: 0 };
 }
 
-function focusMemoParagraph(index, offset = 0) {
+function focusMemoParagraph(index, offset = 0, reveal = true) {
   const paragraph = memoParagraphs()[index];
   if (!paragraph) return;
+  const scrollTop = memoImages.scrollTop;
   memoImages.focus({ preventScroll: true });
   const point = memoDomPoint(paragraph, offset);
   window.getSelection().collapse(point.node, point.offset);
-  paragraph.scrollIntoView({ block: "nearest" });
+  if (reveal) paragraph.scrollIntoView({ block: "nearest" });
+  else memoImages.scrollTop = scrollTop;
 }
 
 // 문단 사이의 캡처 배치를 보존하면서 선택된 글자를 꺼낸다.
@@ -823,14 +894,31 @@ memoImages.addEventListener("keydown", (event) => {
   if (memoParagraphs().at(-1)?.hasAttribute("data-trailing")) paragraphs.pop();
   applyParagraphChange(paragraphs, index + 1, -1, "structure", selection.start);
   const target = backspace && index > 0 ? index - 1 : Math.min(index, paragraphs.length - 1);
-  focusMemoParagraph(target, backspace && index > 0 ? paragraphs[target].length : 0);
+  focusMemoParagraph(target, backspace && index > 0 ? paragraphs[target].length : 0, false);
+});
+
+memoImages.addEventListener("cut", (event) => {
+  const selection = memoSelection();
+  if (!selection || selection.collapsed || memo.readOnly || movingCapture || !event.clipboardData) return;
+  const text = takeMemoText(readMemoParagraphs(), selection).join("\n\n");
+  if (!text) return;
+  event.preventDefault();
+  event.clipboardData.setData("text/plain", text);
+  replaceMemoSelection(selection, [""]);
 });
 
 memoImages.addEventListener("paste", (event) => {
   const selection = memoSelection();
   if (!selection || memo.readOnly || movingCapture) return;
-  if (Array.from(event.clipboardData?.files ?? []).some((file) => file.type.startsWith("image/"))) {
-    void handleImagePaste(event, selection.start.index + 1);
+  // 이미지 데이터가 클립보드의 파일 또는 항목으로 들어올 수 있다.
+  const clipboard = event.clipboardData;
+  const image = Array.from(clipboard?.files ?? []).find((file) => file.type.startsWith("image/")) ??
+    Array.from(clipboard?.items ?? []).find((item) =>
+      item.kind === "file" && item.type.startsWith("image/"),
+    )?.getAsFile();
+  if (image) {
+    event.preventDefault();
+    void handleImagePaste(image, selection.start);
     return;
   }
   event.preventDefault();
@@ -993,6 +1081,37 @@ function showMemoDrop(target) {
 
 // 글자 위에서는 브라우저가 텍스트를 선택한다. 문단의 오른쪽 끝이나 Alt+드래그로 옮긴다.
 let pointerMemoDrag = null;
+let memoDragPoint = null;
+let memoDragFrame = 0;
+
+// 포인터가 가장자리에 머물러도 연속 스크롤하고 드롭 위치를 다시 계산한다.
+function followMemoDrag(event) {
+  memoDragPoint = { clientX: event.clientX, clientY: event.clientY };
+  if (!memoDragFrame) memoDragFrame = requestAnimationFrame(scrollMemoDrag);
+}
+
+function scrollMemoDrag() {
+  memoDragFrame = 0;
+  if (!memoDragPoint) return;
+  const bounds = memoImages.getBoundingClientRect();
+  const y = memoDragPoint.clientY;
+  const margin = 32;
+  const distance = y > bounds.bottom - margin
+    ? y - (bounds.bottom - margin)
+    : Math.min(0, y - (bounds.top + margin));
+  const before = memoImages.scrollTop;
+  if (distance) memoImages.scrollTop += Math.sign(distance) * Math.min(18, Math.ceil(Math.abs(distance) / 2));
+  showMemoDrop(memoPointerTarget(memoDragPoint));
+  if (memoImages.scrollTop !== before) memoDragFrame = requestAnimationFrame(scrollMemoDrag);
+}
+
+function stopMemoDragScroll() {
+  if (memoDragFrame) cancelAnimationFrame(memoDragFrame);
+  memoDragFrame = 0;
+  memoDragPoint = null;
+}
+
+window.addEventListener("blur", stopMemoDragScroll);
 
 memoImages.addEventListener("pointerdown", (event) => {
   if (event.button !== 0 || event.pointerType !== "mouse" || event.shiftKey ||
@@ -1034,10 +1153,7 @@ memoImages.addEventListener("pointermove", (event) => {
   if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
   drag.moved = true;
   memoImages.dataset.draggingParagraph = "";
-  const bounds = memoImages.getBoundingClientRect();
-  if (event.clientY > bounds.bottom - 20) memoImages.scrollTop += 12;
-  else if (event.clientY < bounds.top + 20) memoImages.scrollTop -= 12;
-  showMemoDrop(memoPointerTarget(event));
+  followMemoDrag(event);
 });
 
 function finishMemoPointerDrag(event) {
@@ -1045,6 +1161,7 @@ function finishMemoPointerDrag(event) {
   if (!drag || drag.id !== event.pointerId) return;
   pointerMemoDrag = null;
   delete memoImages.dataset.draggingParagraph;
+  stopMemoDragScroll();
   clearMemoDrop();
   if (event.type !== "pointerup" || memo.readOnly || movingCapture) return;
   if (!drag.moved) {
@@ -1074,25 +1191,67 @@ memoImages.addEventListener("dragstart", (event) => {
 
 memoImages.addEventListener("dragend", () => {
   draggedMemoText = null;
+  stopMemoDragScroll();
   clearMemoDrop();
 });
 
 memoImages.addEventListener("dragleave", (event) => {
-  if (!memoImages.contains(event.relatedTarget)) clearMemoDrop();
+  if (!memoImages.contains(event.relatedTarget)) {
+    stopMemoDragScroll();
+    clearMemoDrop();
+  }
 });
 
 memoImages.addEventListener("dragover", (event) => {
-  if (!draggedMemoText || !event.dataTransfer.types.includes(memoBlockDragType)) return;
-  const target = memoDropPosition(event.target, event.clientY);
-  if (!target) return;
+  if (event.dataTransfer.types.includes("Files")) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = memo.readOnly || movingCapture ? "none" : "copy";
+    return;
+  }
+  const isCapture = event.dataTransfer.types.includes("application/x-memo-capture");
+  if (!isCapture && (!draggedMemoText || !event.dataTransfer.types.includes(memoBlockDragType))) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = "move";
-  showMemoDrop(target);
+  followMemoDrag(event);
 });
+
+// 파일은 놓은 글자 위치에 붙이고, 문단 밖이라면 가장 가까운 문단 경계를 사용한다.
+function dropMemoImageFiles(event) {
+  if (memo.readOnly || movingCapture) return;
+  const images = Array.from(event.dataTransfer.files).filter((file) =>
+    file.type.startsWith("image/") || (!file.type && /\.(png|jpe?g|gif|bmp|webp|avif)$/i.test(file.name)),
+  );
+  if (!images.length) return;
+  const target = memoDropPosition(event.target, event.clientY);
+  const paragraphs = memoStoredParagraphs();
+  const boundary = target?.boundary ?? paragraphs.length;
+  const range = document.caretRangeFromPoint(event.clientX, event.clientY);
+  const point = event.target.closest?.(".memo-paragraph") && range
+    ? memoPoint(range.startContainer, range.startOffset)
+    : null;
+  const index = Math.max(0, boundary - 1);
+  const position = point ?? { index, offset: boundary ? (paragraphs[index]?.length ?? 0) : 0 };
+  void (async () => {
+    for (const file of images) await handleImagePaste(file, position);
+  })();
+}
 
 // 잡은 문단이나 선택한 글자를 줄 사이에 독립된 문단으로 놓는다.
 memoImages.addEventListener("drop", (event) => {
   event.preventDefault();
+  if (event.dataTransfer.files.length) {
+    clearMemoDrop();
+    dropMemoImageFiles(event);
+    return;
+  }
+  stopMemoDragScroll();
+  const imageId = event.dataTransfer.getData("application/x-memo-capture");
+  if (imageId && capturePreviews.has(imageId)) {
+    const target = memoDropPosition(event.target, event.clientY);
+    clearMemoDrop();
+    if (target) void moveCapture(imageId, target.side === "merge" ? target.mergeIndex + 1 : target.boundary);
+    return;
+  }
   if (!event.dataTransfer.types.includes(memoBlockDragType)) return;
   const drag = draggedMemoText;
   draggedMemoText = null;
@@ -1131,7 +1290,7 @@ async function moveCapture(imageId, afterParagraph) {
     await saved;
 
     if (activeMemoId === memoId) {
-      rememberMemoChange("structure");
+      rememberMemoChange("image-move");
       imageLayout = nextLayout;
       renderMemoLayout();
     }
@@ -1149,7 +1308,7 @@ function isDeleteKey(event) {
     (event.key === "Backspace" || event.key === "Delete");
 }
 
-async function deleteCapture(imageId) {
+async function deleteCapture(imageId, cut = false) {
   if (memo.readOnly || movingCapture) return;
 
   const memoId = activeMemoId;
@@ -1157,13 +1316,17 @@ async function deleteCapture(imageId) {
   movingCapture = true;
   try {
     const saved = saveQueue.then(async () => {
-      await window.memoApi.deleteImage(memoId, imageId);
+      await window.memoApi.deleteImage(memoId, imageId, cut);
       if (activeMemoId === memoId) {
+        const source = captureSources.get(capturePreviews.get(imageId));
+        if (source) {
+          rememberMemoChange("image-delete", undefined, { deletedImage: { id: imageId, source } });
+        }
         capturePreviews.delete(imageId);
         imageLayout = nextLayout;
         renderMemoLayout();
         refreshCreatePageButton();
-        focusMemoParagraph(0);
+        memoImages.focus({ preventScroll: true });
       }
       await window.memoApi.saveImageLayout(memoId, nextLayout);
     });
@@ -1177,7 +1340,7 @@ async function deleteCapture(imageId) {
   }
 }
 
-function showImage(image, imageId) {
+function showImage(image, imageId, render = true) {
   //이미지 붙여넣기했을때 상태를불러옴
   const previewUrl = URL.createObjectURL(image);
   const preview = document.createElement("img");
@@ -1186,9 +1349,11 @@ function showImage(image, imageId) {
   preview.title = "선택 후 Delete 또는 Backspace로 삭제";
   preview.addEventListener("click", () => preview.focus());
   preview.addEventListener("keydown", (event) => {
-    if (!isDeleteKey(event) || memo.readOnly) return;
+    const cut = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
+      !event.isComposing && !event.repeat && event.key.toLowerCase() === "x";
+    if ((!cut && !isDeleteKey(event)) || memo.readOnly) return;
     event.preventDefault();
-    void deleteCapture(imageId);
+    void deleteCapture(imageId, cut);
   });
   //캡처를 끌어서 문단위, 아래에 놓고 바뀐위치저장
   preview.draggable = true;
@@ -1206,45 +1371,78 @@ function showImage(image, imageId) {
   });
 
   preview.src = previewUrl;
+  captureSources.set(preview, image);
   capturePreviews.set(imageId, preview);
-  renderMemoLayout();
-  refreshCreatePageButton();
+  if (render) {
+    renderMemoLayout();
+    refreshCreatePageButton();
+  }
 }
 
-//이미지 캡쳐
-//새 문단에서 Ctrl+V로 캡처를 붙여넣고, 기존 입력칸은 화면에서 숨김
-async function handleImagePaste(event, afterParagraph) {
-  //paste 붙여넣기 이벤트
-  const image = Array.from(event.clipboardData?.files ?? []).find((file) =>
-    file.type.startsWith("image/"),
-  );
-  if (!image) return;
+// 커서 양쪽을 두 문단으로 나누고 글자 서식도 각 문단에 보존한다.
+function splitMemoFormatting(index, offset, text) {
+  return memoFormatting.flatMap((item) => {
+    if (item.index !== index) {
+      return [{ ...item, index: item.index > index ? item.index + 1 : item.index }];
+    }
+    return [[0, offset], [offset, text.length]].map(([start, end], part) => ({
+      ...item,
+      index: index + part,
+      text: text.slice(start, end),
+      ranges: item.ranges.flatMap((range) => {
+        const from = Math.max(start, range.start);
+        const to = Math.min(end, range.end);
+        return from < to ? [{ ...range, start: from - start, end: to - start }] : [];
+      }),
+    }));
+  });
+}
 
-  event.preventDefault();
-  if (memo.readOnly) return;
+async function handleImagePaste(image, { index, offset }) {
+  if (memo.readOnly || movingCapture) return;
+
   const memoId = activeMemoId;
-  //미리보기
+  const originalText = memo.value;
+  const paragraphs = memoStoredParagraphs();
+  const text = paragraphs[index] ?? "";
+  const split = offset > 0 && offset < text.length;
+  const boundary = Math.min(index + (offset > 0 ? 1 : 0), paragraphs.length);
   const status = document.getElementById("memo-status");
   status.textContent = "";
-
-  let imageId;
-
+  movingCapture = true;
   try {
-    //Uint8Array 바이트 하나식읽음
     const saved = saveQueue.then(async () => {
       const bytes = new Uint8Array(await image.arrayBuffer());
       return window.memoApi.saveImage(bytes, memoId);
     });
     saveQueue = saved.catch(() => {});
-    imageId = await saved;
+    const imageId = await saved;
+    if (memoId !== activeMemoId) return;
+
+    const layout = pinnedMemoImageLayout(paragraphs.length);
+    // 문단 경계에 붙여넣을 때도 이미지 추가를 실행 취소할 수 있어야 한다.
+    rememberMemoChange("image-paste", { index, offset }, { addedImageId: imageId });
+    // 이미 붙어 있던 캡처는 원래 따라가던 문단의 뒤에 둔다.
+    if (split && memo.value === originalText) {
+      memoFormatting = splitMemoFormatting(index, offset, text);
+      paragraphs.splice(index, 1, text.slice(0, offset), text.slice(offset));
+      for (const item of layout) {
+        if (item.afterParagraph >= boundary) item.afterParagraph++;
+      }
+    }
+
+    showImage(image, imageId, false);
+    persistMemoContent(
+      split && memo.value === originalText ? paragraphs.join("\n\n") : memo.value,
+      [...layout, { imageId, afterParagraph: boundary }],
+    );
+    renderMemoLayout();
+    refreshCreatePageButton();
+    focusMemoParagraph(boundary, 0, false);
   } catch {
     status.textContent = "캡처를 저장하지 못했습니다.";
-    return;
-  }
-
-  if (memoId === activeMemoId) {
-    showImage(image, imageId); // 이미지id를 같게해줌
-    await moveCapture(imageId, afterParagraph);
+  } finally {
+    movingCapture = false;
   }
 }
 
@@ -1762,7 +1960,7 @@ async function selectRemainingMemo(previousId, index = 0) {
 }
 
 async function openMemo(id) {
-  if (memo.readOnly || id === activeMemoId) return;
+  if (memo.readOnly || movingCapture || id === activeMemoId) return;
 
   setMemoReadOnly(true);
   await saveQueue;

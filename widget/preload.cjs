@@ -50,7 +50,8 @@ contextBridge.exposeInMainWorld("memoApi", {
   deleteTab: (memoId) => ipcRenderer.invoke("memo:tab-delete", memoId),
   saveImage: (bytes, memoId) =>
     ipcRenderer.invoke("memo:image-save", bytes, memoId),
-  deleteImage: (memoId, imageId) => ipcRenderer.invoke("memo:image-delete", memoId, imageId),
+  deleteImage: (memoId, imageId, copyToClipboard = false) =>
+    ipcRenderer.invoke("memo:image-delete", memoId, imageId, copyToClipboard),
   loadImages: (memoId) => ipcRenderer.invoke("memo:image-load", memoId),
   loadImageLayout: (memoId) =>
     ipcRenderer.invoke("memo:image-layout-load", memoId),
