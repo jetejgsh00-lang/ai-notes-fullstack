@@ -15,6 +15,8 @@ import java.net.URI;
 import java.net.URLConnection;
 import java.util.UUID;
 import java.security.Principal;
+import org.cloud.notes.service.GeminiUsageService;
+import org.springframework.beans.factory.annotation.Value;
 import java.util.List;
 
 import org.cloud.notes.dto.NoteCategoryDto;
@@ -54,6 +56,16 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/api/notes")
 // 개인 노트, 이미지, 카테고리, 휴지통과 AI 요청을 연결한다.
 public class NoteController {
+    private final GeminiUsageService geminiUsageService;
+
+    @Value("${ai.gemini.text-model:gemini-3.5-flash-lite}")
+    private String usageGeminiModel;
+
+    @GetMapping("/ai-usage/gemini")
+    public List<GeminiUsageService.ModelUsage> geminiUsage(Principal principal) {
+        return geminiUsageService.read(currentUserId(principal), usageGeminiModel);
+    }
+
 
 	private final NoteService noteService;
 	//노트요약ai

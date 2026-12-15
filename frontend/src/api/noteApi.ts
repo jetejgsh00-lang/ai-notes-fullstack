@@ -222,6 +222,11 @@ export type AiTokenUsage = {
   outputTokens: number | null;
   outputLimit: number | null;
   imageInputTokens?: number | null;
+  rateLimit?: {
+    tokenLimit: number | null;
+    remainingTokens: number | null;
+    resetAfter: string | null;
+  } | null; //토큰게이지
 };
 
 export type WidgetSummaryResult = {
@@ -246,7 +251,8 @@ export async function summarizeWidgetDraft(
 
   for (const [index, image] of images.entries()) {
     // PNG 데이터 URL을 요청에 첨부할 Blob으로 읽는다.
-    const blob = typeof image === "string" ? await (await fetch(image)).blob() : image;
+    const blob =
+      typeof image === "string" ? await (await fetch(image)).blob() : image;
     form.append("images", blob, `capture-${index + 1}.png`);
   }
 
@@ -392,4 +398,16 @@ export async function deleteNoteCategory(categoryId: number): Promise<void> {
   await api.delete(`/notes/categories/${categoryId}`, {
     headers: await noteCsrfHeaders(),
   });
+}
+
+export type GeminiModelUsage = {
+  model: string;
+  requests: number;
+  inputTokens: number;
+  resetAt: number;
+};
+
+export async function fetchGeminiUsage(signal: AbortSignal) {
+  const { data } = await api.get<GeminiModelUsage[]>("/notes/ai-usage/gemini", { signal });
+  return data;
 }

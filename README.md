@@ -217,6 +217,7 @@ ALTER TABLE chat_rooms ADD COLUMN source VARCHAR(30) DEFAULT NULL COMMENT '대�
 
 ## Gemini와 Groq 설정
 
+- 기존 DB에 Gemini 사용량 집계를 추가할 때는 [사용량 테이블 마이그레이션](backend/db/add_gemini_usage_events.sql)을 한 번 실행합니다. AI 사용량 화면에서 Google AI Studio에 표시된 모델별 한도를 입력합니다.
 - 기존 DB에서 Groq를 처음 추가할 때는 [Groq 마이그레이션](backend/db/add_groq_ai_key_provider.sql)을 한 번 실행합니다. 새 DB는 전체 스키마에 포함되어 있습니다.
 - **환경설정 → AI 노트**에서 사용할 서비스의 API 키를 등록합니다. 등록한 키는 서버의 기존 암호화 설정으로 저장됩니다.
 - AI 노트의 텍스트 질문과 요약에서는 Gemini 또는 Groq를 선택할 수 있습니다. 페이지 초안, 노트 편집 제안, 퀴즈는 Gemini를 사용합니다.

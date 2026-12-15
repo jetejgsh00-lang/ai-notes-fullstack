@@ -54,6 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 public class AiServiceImpl implements AiService{
+    private final GeminiUsageService geminiUsageService;
     private static final Logger log = LoggerFactory.getLogger(AiServiceImpl.class);
 
     private static final String SPEC = loadSpec();
@@ -155,7 +156,7 @@ public class AiServiceImpl implements AiService{
 			//공통 요청을 사용자가 요청한 곳에만 전송
 			answer =  useGroq
 					?  requestGroqText(apiKey, message)
-					: readGeminiSummary(requestGemini(apiKey, List.of(Map.of("text", message))));
+					: readGeminiSummary(requestGemini(userId, apiKey, List.of(Map.of("text", message))));
 		} catch (RestClientResponseException e) {
 			int status = e.getStatusCode().value();
 			log.warn("AI text request failed: provider={}, status={}", selectedProvider, status);
@@ -257,7 +258,7 @@ public class AiServiceImpl implements AiService{
 		try {
 			//Gemini 답변은 summary에 담고, 사진별 설명은 없어서 List.of()로 빈 목록을 보냄
 			Integer outputLimit = images.isEmpty() ? null : widgetCaptureLimit(images.size());
-			JsonNode response = requestGemini(apiKey, parts, outputLimit, false);
+			JsonNode response = requestGemini(userid, apiKey, parts, outputLimit, false);
 			addGeminiUsage(usage, response, outputLimit);
 			return new WidgetSummaryDto(readGeminiSummary(response), List.of(), List.copyOf(usage));
 
@@ -330,14 +331,14 @@ public class AiServiceImpl implements AiService{
 		}
 
 		String request = focus.isEmpty() ? "캡처마다 보이는 핵심 내용을 짧게 확인해 주세요." : focus;
-		JsonNode evidence = extractCaptureEvidence(apiKey, request, images, usage);
+		JsonNode evidence = extractCaptureEvidence(userId, apiKey, request, images, usage);
 		captureEvidenceCache.put(key, new CachedCaptureEvidence(evidence, System.currentTimeMillis() + 600_000));
 		return evidence;
 	}
 
 	//Gemini에서 사용자 요청과 관련된 캡처 근거만 가져온다.
 	private JsonNode extractCaptureEvidence(
-			String geminiKey, String userRequest, List<MultipartFile> images,
+			Long userId, String geminiKey, String userRequest, List<MultipartFile> images,
 			List<WidgetSummaryDto.TokenUsage> usage) {
 
 		List<Map<String, Object>> parts = new ArrayList<>();
@@ -350,7 +351,7 @@ public class AiServiceImpl implements AiService{
 		appendWidgetCaptures(parts, images);
 
 		int outputLimit = widgetCaptureLimit(images.size());
-		JsonNode response = requestGemini(geminiKey, parts, outputLimit, true);
+		JsonNode response = requestGemini(userId, geminiKey, parts, outputLimit, true);
 		addGeminiUsage(usage, response, outputLimit);
 		String answer = readGeminiSummary(response);
 		String json = answer.replaceFirst("^\\s*`{3}(?:json)?\\s*", "")//서버가 AI 답변을 JSON으로 읽기 쉽게 정리하는 코드
@@ -523,7 +524,7 @@ public class AiServiceImpl implements AiService{
         AiPageDraftDto draft;
         try {
             String answer = readGeminiSummary(requestGeminiSummary(
-                    apiKey, note.getTitle(), text, instruction, null, hasSelection));
+                    userId, apiKey, note.getTitle(), text, instruction, null, hasSelection));
             String json = answer.replaceFirst("^ *[`]{3}(?:json)?\\s*", "")
                     .replaceFirst("\\s*[`]{3}$", "");
             JsonNode data = objectMapper.readTree(json);
@@ -704,14 +705,14 @@ public class AiServiceImpl implements AiService{
 
 	//요청
 	private JsonNode requestGeminiSummary(
-	        String apiKey, String noteTitle, String summaryInput,
+	        Long userId, String apiKey, String noteTitle, String summaryInput,
 	        String prompt, String previousAnswer, boolean hasSelection) {
 
 	    String message = buildTextRequest(
 	            noteTitle, summaryInput, prompt, previousAnswer, hasSelection
 	    );
 
-	    return requestGemini(apiKey, List.of(Map.of("text", message)));
+	    return requestGemini(userId, apiKey, List.of(Map.of("text", message)));
 	}
 
 	// 두 AI가 같은 요청 규칙과 선택 범위를 사용하도록 문장을 만든다.
@@ -749,8 +750,8 @@ public class AiServiceImpl implements AiService{
 	}
 
 
-	private JsonNode requestGemini(String apiKey, List<Map<String, Object>> parts) {
-		return requestGemini(apiKey, parts, null, false);
+	private JsonNode requestGemini(Long userId, String apiKey, List<Map<String, Object>> parts) {
+		return requestGemini(userId, apiKey, parts, null, false);
 	}
 
 	// 캡처 정리 요청에만 이미지 수에 비례한 출력 한도를 설정한다.
@@ -758,7 +759,7 @@ public class AiServiceImpl implements AiService{
 		return Math.min(count, 8) * 256;
 	}
 
-	private JsonNode requestGemini(String apiKey, List<Map<String, Object>> parts,
+	private JsonNode requestGemini(Long userId, String apiKey, List<Map<String, Object>> parts,
 			Integer outputLimit, boolean jsonResponse) {
 		Map<String, Object> requestBody = new java.util.LinkedHashMap<>();
 		requestBody.put("contents", List.of(Map.of("parts", parts)));
@@ -775,6 +776,8 @@ public class AiServiceImpl implements AiService{
 				.body(requestBody)
 				.retrieve()
 				.body(JsonNode.class));
+        Integer inputTokens = response == null ? null : tokenCount(response.path("usageMetadata").path("promptTokenCount"));
+        geminiUsageService.record(userId, geminiTextModel, inputTokens);
         // 요청 원문 없이 모델 토큰 수와 응답 시간을 남긴다.
         if (response != null) {
             int chars = parts.stream().map(part -> part.get("text")).filter(String.class::isInstance)
@@ -789,6 +792,7 @@ public class AiServiceImpl implements AiService{
 
 	//Groq에 텍스트 요청을 보내고 첫번째 답변을 읽음
 	private String requestGroqText(String apiKey, String message) {
+
 		return requestGroqText(apiKey, message, false, null);
 	}
 
@@ -829,21 +833,36 @@ public class AiServiceImpl implements AiService{
 		//토큰과 응답시간 로그
 		long started = System.nanoTime();
 
-
-		JsonNode response = groqClient.post()
+		//그록 응답해더읽기
+		var groqResponse = groqClient.post()
 				.uri("/openai/v1/chat/completions")
 				.headers(headers -> headers.setBearerAuth(apiKey))
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(requestBody)
 				.retrieve()
-				.body(JsonNode.class);
+				.toEntity(JsonNode.class);
+
+		JsonNode response = groqResponse.getBody();
 		//요청내용과 API 키를 남기지않고 토큰수와 소요 시간만 기록
 		if (response != null) {
 			JsonNode usage = response.path("usage");
 			if (tokenUsage != null) {
-				tokenUsage.add(new WidgetSummaryDto.TokenUsage("Groq",
-						tokenCount(usage.path("prompt_tokens")), tokenCount(usage.path("completion_tokens")),
-						jsonResponse ? WIDGET_CAPTURE_OUTPUT_LIMIT : null, null));
+				var headers = groqResponse.getHeaders();
+
+				var rateLimit = new WidgetSummaryDto.GroqRateLimit(
+						readLimitHeader(headers.getFirst("x-ratelimit-limit-tokens")),
+						readLimitHeader(headers.getFirst("x-ratelimit-remaining-tokens")),
+						headers.getFirst("x-ratelimit-reset-tokens")
+					);
+
+				tokenUsage.add(new WidgetSummaryDto.TokenUsage(
+						"Groq",
+						tokenCount(usage.path("prompt_tokens")),
+						tokenCount(usage.path("completion_tokens")),
+						jsonResponse ? WIDGET_CAPTURE_OUTPUT_LIMIT : null,
+								null,
+								rateLimit
+						));
 			}
 			long elapsedMs = (System.nanoTime() - started) / 1_000_000;
 
@@ -867,7 +886,15 @@ public class AiServiceImpl implements AiService{
 	return answer;
 	}
 
+	private Long readLimitHeader(String value) {
+	    if (value == null) return null;
 
+	    try {
+	        return Long.valueOf(value);
+	    } catch (NumberFormatException e) {
+	        return null;
+	    }
+	}
 
 
     private JsonNode retryGeminiUnavailable(Supplier<JsonNode> request) {
