@@ -4,6 +4,7 @@ import org.cloud.notes.dto.AiContextScope;
 import java.util.Map;
 
 import org.cloud.notes.service.AiService;
+import org.cloud.notes.dto.ImageGenerateRequestDto;
 import org.cloud.notes.service.ImageStorageService;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -16,7 +17,6 @@ import java.net.URLConnection;
 import java.util.UUID;
 import java.security.Principal;
 import org.cloud.notes.service.GeminiUsageService;
-import org.springframework.beans.factory.annotation.Value;
 import java.util.List;
 
 import org.cloud.notes.dto.NoteCategoryDto;
@@ -58,12 +58,9 @@ import lombok.RequiredArgsConstructor;
 public class NoteController {
     private final GeminiUsageService geminiUsageService;
 
-    @Value("${ai.gemini.text-model:gemini-3.5-flash-lite}")
-    private String usageGeminiModel;
-
     @GetMapping("/ai-usage/gemini")
     public List<GeminiUsageService.ModelUsage> geminiUsage(Principal principal) {
-        return geminiUsageService.read(currentUserId(principal), usageGeminiModel);
+        return geminiUsageService.read(currentUserId(principal));
     }
 
 
@@ -118,9 +115,9 @@ public class NoteController {
     //하위 페이지를 내자료의 카테고리로 옮김
     @PatchMapping("/{id}/move-to-category")
     public ResponseEntity<Void> moveChildNoteToCategory(
-		@PathVariable("id") Long noteId,
-		@RequestBody NoteCategoryRequest request,
-		Principal principal) {
+            @PathVariable("id") Long noteId,
+            @RequestBody NoteCategoryRequest request,
+            Principal principal) {
 		noteService.moveChildNoteToCategory(noteId, currentUserId(principal), request.categoryId());
 		return ResponseEntity.noContent().build();
 	}
@@ -359,6 +356,15 @@ public class NoteController {
 
 	}
 
+
+    // 미리보기만 반환하고 본문에는 사용자가 넣기를 선택할 때 저장한다.
+    @PostMapping("/{id}/ai-image")
+    public ResponseEntity<AiService.AiPageImage> generateImage(
+            @PathVariable("id") @Positive Long noteId,
+            @Valid @RequestBody ImageGenerateRequestDto request, Principal principal) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(aiService.generateImage(currentUserId(principal), noteId, request));
+    }
 
     // 제안과 실제 저장을 분리해 사용자가 대상 페이지를 확인할 수 있게 한다.
     @PostMapping("/{id}/ai-page-draft")

@@ -128,7 +128,8 @@ Java 소스는 [backend/src/main/java/org/cloud/notes](backend/src/main/java/org
 | `AinoteProjectApplication.java` | Spring Boot 애플리케이션을 시작합니다. |
 | `config/DatabaseConfig.java` | 데이터 소스와 MyBatis 세션·매퍼 XML을 연결합니다. |
 | `config/SecurityConfig.java` | 로그인 세션, 접근 권한, CSRF와 비밀번호 인코더를 설정합니다. |
-| `config/AiConfig.java`, `WebMvcConfig.java` | 각각 AI 연동 설정과 웹 MVC 설정을 위한 빈 클래스입니다. |
+| `config/AiConfig.java` | Gemini·Groq 클라이언트와 모델, 요청 길이 및 캡처 분석 출력 한도를 설정합니다. |
+| `config/WebMvcConfig.java` | Spring MVC 공통 설정을 위한 클래스입니다. |
 | `application.properties` | DB 연결, MyBatis 및 Spring 실행 속성을 설정합니다. |
 | `build.gradle`, `settings.gradle` | 각각 Gradle 의존성·빌드 작업과 프로젝트 이름을 설정합니다. |
 | `gradlew`, `gradlew.bat`, `gradle-wrapper.jar`, `gradle-wrapper.properties` | 각각 Unix·Windows 실행 스크립트, 래퍼 실행 코드, Gradle 버전 설정입니다. |
@@ -146,10 +147,10 @@ Java 소스는 [backend/src/main/java/org/cloud/notes](backend/src/main/java/org
 | `SettingsController.java`, `SettingsService.java`, `SettingsServiceImpl.java` | 환경설정 API와 회원별 설정 조회·저장 로직을 담당합니다. |
 | `ChatController.java`, `ChatService.java`, `ChatServiceImpl.java` | 대화방과 메시지 이력을 조회·관리합니다. AI 메시지 전송은 준비 중입니다. |
 | `NoteBlockValidator.java` | 노트 블록 검증을 위한 인터페이스입니다. |
-| `AiKeyController.java`, `AiKeyService.java` | AI 키 관리 API와 서비스 구현을 위한 빈 클래스입니다. |
-| `AiService.java`, `AiServiceImpl.java` | AI 연동 인터페이스와 구현을 위한 파일입니다. |
+| `AiKeyController.java`, `AiKeyService.java` | 회원별 Gemini·Groq API 키의 등록, 암호화 저장, 상태 확인 및 삭제를 처리합니다. |
+| `AiService.java`, `AiServiceImpl.java` | 노트 요약, 페이지 초안과 이미지 생성, 포스트잇 정리 요청을 처리합니다. |
 | `ImageStorageService.java`, `ImageStorageServiceImpl.java` | 노트 이미지 저장·조회, 다른 자료와 게시글에 사진 복사, 롤백이나 게시글 삭제 시 복사본 정리를 담당합니다. |
-| `RecordCleanupJob.java`, `RecordRetentionService.java` | 오래된 기록의 정기 정리를 위한 빈 클래스입니다. |
+| `RecordCleanupJob.java` | 매일 한국 시간 오전 3시에 마지막 활동 후 30일이 지난 AI 노트 프롬프트 기록을 삭제합니다. |
 
 ### DTO
 
@@ -162,7 +163,7 @@ Java 소스는 [backend/src/main/java/org/cloud/notes](backend/src/main/java/org
 | `PostDto.java`, `SearchHistoryDto.java`, `UserSettingsDto.java` | 각각 게시글, 검색 기록, 회원별 환경설정 데이터입니다. |
 | `ChatRoomDto.java`, `ChatMessageDto.java` | 각각 AI 대화방과 개별 메시지 데이터입니다. |
 | `ChatRequestDto.java`, `ChatResponseDto.java` | 각각 AI 대화 요청과 응답에 사용하는 데이터입니다. |
-| `AiKeyRequestDto.java`, `AiKeyStatusDto.java`, `ImageGenerateRequestDto.java` | 각각 AI 키 등록 요청, 키 상태 응답, 이미지 생성 요청을 위한 파일입니다. |
+| `AiKeyRequestDto.java`, `AiKeyStatusDto.java`, `ImageGenerateRequestDto.java` | API 키 등록과 상태 확인, 이미지 생성에 필요한 설명·스타일·비율을 전달합니다. |
 
 ### MyBatis 매퍼
 
@@ -221,6 +222,7 @@ ALTER TABLE chat_rooms ADD COLUMN source VARCHAR(30) DEFAULT NULL COMMENT '대�
 - 기존 DB에서 Groq를 처음 추가할 때는 [Groq 마이그레이션](backend/db/add_groq_ai_key_provider.sql)을 한 번 실행합니다. 새 DB는 전체 스키마에 포함되어 있습니다.
 - **환경설정 → AI 노트**에서 사용할 서비스의 API 키를 등록합니다. 등록한 키는 서버의 기존 암호화 설정으로 저장됩니다.
 - AI 노트의 텍스트 질문과 요약에서는 Gemini 또는 Groq를 선택할 수 있습니다. 페이지 초안, 노트 편집 제안, 퀴즈는 Gemini를 사용합니다.
+- **AI 노트 → 이미지**에서 설명과 스타일, 화면 비율을 선택해 Gemini로 한 장을 생성합니다. 생성과 재생성은 유료이며 노트 본문은 전송하지 않습니다. 미리보기에서 **본문 끝에 넣기**를 누르면 추가 생성 없이 이미지 블록으로 삽입합니다.
 - 포스트잇의 **Gemini와 Groq 함께 사용**을 켜면 Gemini가 캡처의 내용을 읽고 Groq가 메모와 함께 정리합니다. 사진 아래에 해당 설명이 붙은 상태로 미리보거나 저장할 수 있습니다. 텍스트만 있으면 Groq로 정리할 수 있습니다.
 
 ## 외부 자료와 파일 첨부

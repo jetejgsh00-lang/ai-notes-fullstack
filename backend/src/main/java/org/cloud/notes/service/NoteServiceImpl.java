@@ -176,46 +176,46 @@ public class NoteServiceImpl implements NoteService {
     @Transactional//부모 본문 저장이 실패하면 카테고리 이동도 함께 취소(이동과 수정을 한번에 묶음)
     public void moveChildNoteToCategory(Long noteId, Long userId, Long categoryId) {
 
-	if (categoryId == null) {
+        if (categoryId == null) {
 			throw new ResponseStatusException(
 					HttpStatus.BAD_REQUEST, "옮길 카테고리를 선택해 주세요.");
 		}
 
-	NoteDto current = noteMapper.selectNoteById(noteId, userId);
-	if (current == null) {
+        NoteDto current = noteMapper.selectNoteById(noteId, userId);
+        if (current == null) {
 			throw new ResponseStatusException(
 					HttpStatus.NOT_FOUND, "옮길 자료를 찾을 수 없습니다.");
 		}
 
-	Long parentId = current.getParentNoteId();
-	if (parentId == null) {
+        Long parentId = current.getParentNoteId();
+        if (parentId == null) {
 			throw new ResponseStatusException(
 					HttpStatus.CONFLICT, "이미 최상위 자료입니다.");
 		}
 
-	//기존 블록 이동과 같은 순서로 두 자료를 잠근다.
-	Long firstId = Math.min(noteId, parentId);
-	Long secondId = Math.max(noteId, parentId);
-	NoteDto first = noteMapper.selectNoteByIdForUpdate(firstId, userId);
-	NoteDto second = noteMapper.selectNoteByIdForUpdate(secondId, userId);
-	NoteDto child = noteId.equals(firstId) ? first : second;
-	NoteDto parent = parentId.equals(firstId) ? first : second;
+        //기존 블록 이동과 같은 순서로 두 자료를 잠근다.
+        Long firstId = Math.min(noteId, parentId);
+        Long secondId = Math.max(noteId, parentId);
+        NoteDto first = noteMapper.selectNoteByIdForUpdate(firstId, userId);
+        NoteDto second = noteMapper.selectNoteByIdForUpdate(secondId, userId);
+        NoteDto child = noteId.equals(firstId) ? first : second;
+        NoteDto parent = parentId.equals(firstId) ? first : second;
 
-	if (child == null || parent == null || !parentId.equals(child.getParentNoteId())) {
+        if (child == null || parent == null || !parentId.equals(child.getParentNoteId())) {
 			throw new ResponseStatusException(
 					HttpStatus.CONFLICT, "자료의 위치가 바뀌었습니다. 새로고침 후 다시시도 해주세요.");
 		}
 
-	if (noteMapper.moveChildNoteToCategory(noteId, userId, categoryId) != 1) {
+        if (noteMapper.moveChildNoteToCategory(noteId, userId, categoryId) != 1) {
 			throw new ResponseStatusException(
 					HttpStatus.NOT_FOUND, "옮길 카테고리를 찾을수 없습니다.");
 		}
 
-	// 부모본문에서 기존 하위 페이지블록을 제거한다.
-	ArrayNode blocks = readAppendTarget(parent);
-	boolean removed = false;
+        // 부모본문에서 기존 하위 페이지블록을 제거한다.
+        ArrayNode blocks = readAppendTarget(parent);
+        boolean removed = false;
 
-	for (int index = blocks.size() - 1; index >= 0; index--) {
+        for (int index = blocks.size() - 1; index >= 0; index--) {
 			var block = blocks.get(index);
 			if ("PAGE".equals(block.path("type").asText())
 					&& block.path("pageId").asLong() == noteId
@@ -225,7 +225,7 @@ public class NoteServiceImpl implements NoteService {
 			}
 		}
 
-	if (removed) {
+        if (removed) {
 			parent.setContent(objectMapper.writeValueAsString(blocks));
 			if (noteMapper.updateNote(parent) != 1) {
 				throw new ResponseStatusException(

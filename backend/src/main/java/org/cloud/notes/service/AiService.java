@@ -1,6 +1,7 @@
 package org.cloud.notes.service;
 
 import org.cloud.notes.dto.AiContextScope;
+import org.cloud.notes.dto.ImageGenerateRequestDto;
 
 import java.util.List;
 
@@ -10,6 +11,7 @@ import org.cloud.notes.dto.WidgetSummaryDto;
 import org.springframework.web.multipart.MultipartFile;
 
 public interface AiService {
+    AiPageImage generateImage(Long userId, Long noteId, ImageGenerateRequestDto request);
     AiPageProposal proposePage(Long userId, Long noteId, String prompt, String selectedText, AiContextScope scope);
     Long saveProposedPage(Long userId, Long parentId, String title, String content, MultipartFile image);
 

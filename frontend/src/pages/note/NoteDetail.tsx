@@ -761,7 +761,7 @@ function NoteEditor({
     }
   }
 
-  async function attachImage(file: File, target?: { id: string; after: boolean }) {
+  async function attachImage(file: File, target?: { id: string; after: boolean } | "end") {
     setImageUploadError("");
 
     try {
@@ -774,6 +774,13 @@ function NoteEditor({
       };
       // 나란히 놓인 블록은 한 줄로 유지하고 이미지가 그 줄 앞이나 뒤에 오게 한다.
       commitBlockChange((previous) => {
+        // 생성 중 글을 더 썼어도 최신 본문의 마지막 빈 입력칸 앞에 삽입한다.
+        if (target === "end") {
+          const last = previous.at(-1);
+          return last?.type === "TEXT" && !last.text && !last.rowId
+            ? [...previous.slice(0, -1), imageBlock, last]
+            : [...previous, imageBlock];
+        }
         const index = target ? previous.findIndex((block) => block.id === target.id) : -1;
         if (index < 0 || !target) return [...previous, imageBlock];
         const rowId = previous[index].rowId;
@@ -1742,6 +1749,7 @@ function NoteEditor({
       {onOpenSummary && onCloseSummary && (
         <AiNotePanel
           onAttachFile={attachFile}
+          onAttachImage={(file) => attachImage(file, "end")}
           memberId={note.userId}
           noteId={noteId}
           summaryHost={summaryHost}

@@ -40,7 +40,7 @@
 
     <select id="selectNoteByIdForUpdate" resultType="NoteDto">
 	    SELECT id, user_id AS userId, parent_note_id AS parentNoteId, content
-		FROM notes
+           FROM notes
 	    WHERE id = #{id}
 	      AND user_id = #{userId}
 	      AND deleted_at IS NULL

@@ -1,6 +1,7 @@
 package org.cloud.notes.service;
 
 import org.cloud.notes.dto.AiContextScope;
+import org.cloud.notes.dto.ImageGenerateRequestDto;
 
 import java.io.IOException;
 import java.security.MessageDigest;
@@ -31,11 +32,10 @@ import org.cloud.notes.dto.ChatRoomDto;
 import org.cloud.notes.dto.ChatMessageDto;
 import org.cloud.notes.dto.NoteDto;
 import org.cloud.notes.dto.WidgetSummaryDto;
-import org.springframework.beans.factory.annotation.Value;
+import org.cloud.notes.config.AiConfig;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.multipart.MultipartFile;
@@ -50,7 +50,7 @@ import lombok.RequiredArgsConstructor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-// 저장된 노트와 위젯의 메모·캡처를 Gemini로 정리한다.
+// 노트와 포스트잇의 AI 요청을 구성하고 응답을 처리한다.
 @Service
 @RequiredArgsConstructor
 public class AiServiceImpl implements AiService{
@@ -68,7 +68,7 @@ public class AiServiceImpl implements AiService{
         }
     }
 
-    // 작업에 해당하는 섹션만 Gemini에 보낸다.
+    // 선택한 작업의 프롬프트 규칙만 읽는다.
     private static String rules(String task) {
         return SPEC.split("## " + task + "\n", 2)[1].split("\n## ", 2)[0].strip();
     }
@@ -84,25 +84,9 @@ public class AiServiceImpl implements AiService{
 	private final ChatMessageMapper chatMessageMapper;
 	private final TransactionTemplate transactionTemplate;
 
-	// Gemini 요청에 사용할 HTTP 클라이언트다.
-    @Value("${ai.gemini.text-model:gemini-3.5-flash-lite}")
-    private String geminiTextModel = "gemini-3.5-flash-lite";
-
-    @Value("${ai.gemini.max-text-request-characters:48000}")
-    private int maxTextRequestCharacters = 48_000;
-
-	private final RestClient geminiClient = RestClient.builder()
-			.baseUrl("https://generativelanguage.googleapis.com")
-			.build();
-
-
-	// Groq 텍스트 모델과 API 주소를 설정한다.
-	@Value("${ai.groq.text-model:openai/gpt-oss-20b}")
-	private String groqTextModel;
-
-	private final RestClient groqClient = RestClient.builder()
-		.baseUrl("https://api.groq.com")
-		.build();
+    private final AiConfig.Gemini gemini;
+    private final AiConfig.Groq groq;
+    private final AiConfig.Limits aiLimits;
 
 	@Override
 	public String summarizeNote(Long userId, Long noteId, String prompt, String previousAnswer, String selectedText, String task, AiContextScope scope, String provider) {
@@ -124,9 +108,8 @@ public class AiServiceImpl implements AiService{
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "요약할 텍스트가 없습니다.");
 		}
 
-		// 요청한 회원의 Gemini 키를 불러온다.
-		//기존요청에 provider 가 없다면 Gemini를 사용
-		//summarizeNote()에서 선택한 AI를 실제로 호출하는 단계
+		// 요청마다 로그인한 회원의 키를 선택해 사용한다.
+		// 제공사를 생략한 기존 요청은 Gemini로 처리한다.
 		String selectedProvider = provider == null || provider.isBlank()
 				? "gemini"
 				: provider.strip();
@@ -257,7 +240,7 @@ public class AiServiceImpl implements AiService{
 
 		try {
 			//Gemini 답변은 summary에 담고, 사진별 설명은 없어서 List.of()로 빈 목록을 보냄
-			Integer outputLimit = images.isEmpty() ? null : widgetCaptureLimit(images.size());
+			Integer outputLimit = images.isEmpty() ? null : aiLimits.geminiCaptureOutputTokens(images.size());
 			JsonNode response = requestGemini(userid, apiKey, parts, outputLimit, false);
 			addGeminiUsage(usage, response, outputLimit);
 			return new WidgetSummaryDto(readGeminiSummary(response), List.of(), List.copyOf(usage));
@@ -323,10 +306,10 @@ public class AiServiceImpl implements AiService{
 			throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "캡처를 읽지 못했습니다.", e);
 		}
 
-		CaptureEvidenceKey key = new CaptureEvidenceKey(userId, geminiTextModel, focus, List.copyOf(hashes));
+		CaptureEvidenceKey key = new CaptureEvidenceKey(userId, gemini.textModel(), focus, List.copyOf(hashes));
 		CachedCaptureEvidence cached = captureEvidenceCache.get(key);
 		if (cached != null && cached.expiresAt() > System.currentTimeMillis()) {
-			usage.add(new WidgetSummaryDto.TokenUsage("Gemini", 0, 0, widgetCaptureLimit(images.size()), 0));
+			usage.add(new WidgetSummaryDto.TokenUsage("Gemini", 0, 0, aiLimits.geminiCaptureOutputTokens(images.size()), 0));
 			return cached.evidence();
 		}
 
@@ -350,7 +333,7 @@ public class AiServiceImpl implements AiService{
 				));
 		appendWidgetCaptures(parts, images);
 
-		int outputLimit = widgetCaptureLimit(images.size());
+		int outputLimit = aiLimits.geminiCaptureOutputTokens(images.size());
 		JsonNode response = requestGemini(userId, geminiKey, parts, outputLimit, true);
 		addGeminiUsage(usage, response, outputLimit);
 		String answer = readGeminiSummary(response);
@@ -581,18 +564,53 @@ public class AiServiceImpl implements AiService{
                 Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(prompt).find();
     }
 
+    @Override
+    public AiPageImage generateImage(Long userId, Long noteId, ImageGenerateRequestDto request) {
+        // 소유권만 확인하고 개인 노트의 제목이나 본문은 모델에 보내지 않는다.
+        if (noteService.selectNoteById(noteId, userId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "노트를 찾을 수 없습니다.");
+        }
+        String apiKey = aiKeyService.requireGeminiKey(userId);
+        String instruction = "다음 설명에 맞는 이미지 한 장을 만드세요.\n" + request.prompt().strip();
+        if (request.style() != null && !request.style().isBlank()) {
+            instruction += "\n화풍: " + request.style().strip();
+        }
+        try {
+            return requestGeminiImage(apiKey, instruction, Map.of("type", "image",
+                    "aspect_ratio", request.ratio(), "image_size", "1K", "mime_type", "image/png"));
+        } catch (RestClientResponseException e) {
+            int status = e.getStatusCode().value();
+            log.warn("Gemini image request rejected with HTTP {}", status);
+            throw switch (status) {
+                case 401, 402, 403 -> new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
+                        "Gemini 키의 이미지 모델 접근 권한과 결제 설정을 확인해 주세요.");
+                case 429 -> new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "이미지 생성 한도를 확인해 주세요.");
+                case 503 -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "이미지 모델이 일시적으로 혼잡합니다.");
+                default -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "이미지 생성 요청에 실패했습니다.");
+            };
+        } catch (RestClientException e) {
+            log.warn("Gemini image request failed ({})", e.getClass().getSimpleName());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "이미지 생성 서버에 연결하지 못했습니다.");
+        }
+    }
+
     private AiPageImage generatePageImage(String apiKey, String prompt, AiPageDraftDto draft) {
         String content = draft.content();
         String instruction = "아래 사용자 요청과 페이지 주제에 맞는 교육용 삽화 한 장을 생성하세요.\n"
                 + "요청: " + prompt + "\n제목: " + draft.title() + "\n본문: "
                 + content.substring(0, content.offsetByCodePoints(0,
                         Math.min(2500, content.codePointCount(0, content.length()))));
+        return requestGeminiImage(apiKey, instruction, Map.of("type", "image"));
+    }
+
+    // 페이지 삽화와 단독 이미지 생성에 같은 Gemini 응답 처리를 사용한다.
+    private AiPageImage requestGeminiImage(String apiKey, String instruction, Map<String, String> format) {
         var payload = Map.of(
-                "model", "gemini-3.1-flash-lite-image",
+                "model", gemini.imageModel(),
                 "input", instruction,
                 "store", false,
-                "response_format", Map.of("type", "image"));
-        JsonNode response = geminiClient.post()
+                "response_format", format);
+        JsonNode response = gemini.client().post()
                 .uri("/v1beta/interactions")
                 .header("x-goog-api-key", apiKey)
                 .header("Api-Revision", "2026-05-20")
@@ -739,7 +757,7 @@ public class AiServiceImpl implements AiService{
 	                .append(previousAnswer.strip());
 	    }
 
-	    if (message.codePointCount(0, message.length()) > maxTextRequestCharacters) {
+	    if (message.codePointCount(0, message.length()) > aiLimits.maxTextRequestCharacters()) {
 	        throw new ResponseStatusException(
 	                HttpStatus.PAYLOAD_TOO_LARGE,
 	                "보낼 내용이 너무 깁니다. 범위를 줄여 주세요."
@@ -754,11 +772,6 @@ public class AiServiceImpl implements AiService{
 		return requestGemini(userId, apiKey, parts, null, false);
 	}
 
-	// 캡처 정리 요청에만 이미지 수에 비례한 출력 한도를 설정한다.
-	private int widgetCaptureLimit(int count) {
-		return Math.min(count, 8) * 256;
-	}
-
 	private JsonNode requestGemini(Long userId, String apiKey, List<Map<String, Object>> parts,
 			Integer outputLimit, boolean jsonResponse) {
 		Map<String, Object> requestBody = new java.util.LinkedHashMap<>();
@@ -769,20 +782,20 @@ public class AiServiceImpl implements AiService{
 					: Map.of("maxOutputTokens", outputLimit));
 		}
 		long start = System.nanoTime();
-        JsonNode response = retryGeminiUnavailable(() -> geminiClient.post()
-                .uri("/v1beta/models/{model}:generateContent", geminiTextModel)
+        JsonNode response = retryGeminiUnavailable(() -> gemini.client().post()
+                .uri("/v1beta/models/{model}:generateContent", gemini.textModel())
 				.header("x-goog-api-key", apiKey)
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(requestBody)
 				.retrieve()
 				.body(JsonNode.class));
         Integer inputTokens = response == null ? null : tokenCount(response.path("usageMetadata").path("promptTokenCount"));
-        geminiUsageService.record(userId, geminiTextModel, inputTokens);
+        geminiUsageService.record(userId, inputTokens);
         // 요청 원문 없이 모델 토큰 수와 응답 시간을 남긴다.
         if (response != null) {
             int chars = parts.stream().map(part -> part.get("text")).filter(String.class::isInstance)
                     .mapToInt(value -> ((String) value).length()).sum();
-            log.info("Gemini model={} inputChars={} inputTokens={} finishReason={} elapsedMs={}", geminiTextModel, chars,
+            log.info("Gemini model={} inputChars={} inputTokens={} finishReason={} elapsedMs={}", gemini.textModel(), chars,
                     response.path("usageMetadata").path("promptTokenCount").asInt(-1),
                     response.path("candidates").path(0).path("finishReason").asText("unknown"),
                     (System.nanoTime() - start) / 1_000_000);
@@ -795,8 +808,6 @@ public class AiServiceImpl implements AiService{
 
 		return requestGroqText(apiKey, message, false, null);
 	}
-
-	private static final int WIDGET_CAPTURE_OUTPUT_LIMIT = 3072;
 
 	private void addGeminiUsage(List<WidgetSummaryDto.TokenUsage> usage, JsonNode response, Integer outputLimit) {
 		if (response == null) return;
@@ -823,18 +834,18 @@ public class AiServiceImpl implements AiService{
 	private String requestGroqText(String apiKey, String message, boolean jsonResponse,
 			List<WidgetSummaryDto.TokenUsage> tokenUsage) {
 		Map<String, Object> requestBody = new java.util.LinkedHashMap<>();
-		requestBody.put("model", groqTextModel);
+		requestBody.put("model", groq.textModel());
 		requestBody.put("messages", List.of(Map.of("role", "user", "content", message)));
 		// 사진별 설명을 읽는 요청은 Groq의 JSON 응답 모드를 사용한다.
 		if (jsonResponse) {
 			requestBody.put("response_format", Map.of("type", "json_object"));
-			requestBody.put("max_completion_tokens", WIDGET_CAPTURE_OUTPUT_LIMIT);
+			requestBody.put("max_completion_tokens", aiLimits.groqCaptureOutputTokens());
 		}
 		//토큰과 응답시간 로그
 		long started = System.nanoTime();
 
 		//그록 응답해더읽기
-		var groqResponse = groqClient.post()
+		var groqResponse = groq.client().post()
 				.uri("/openai/v1/chat/completions")
 				.headers(headers -> headers.setBearerAuth(apiKey))
 				.contentType(MediaType.APPLICATION_JSON)
@@ -859,7 +870,7 @@ public class AiServiceImpl implements AiService{
 						"Groq",
 						tokenCount(usage.path("prompt_tokens")),
 						tokenCount(usage.path("completion_tokens")),
-						jsonResponse ? WIDGET_CAPTURE_OUTPUT_LIMIT : null,
+						jsonResponse ? aiLimits.groqCaptureOutputTokens() : null,
 								null,
 								rateLimit
 						));
@@ -867,7 +878,7 @@ public class AiServiceImpl implements AiService{
 			long elapsedMs = (System.nanoTime() - started) / 1_000_000;
 
 			log.info("Groq model={} inputToken={} outputTokens={} finishReason={} elapsedMs={}",
-					groqTextModel,
+					groq.textModel(),
 					usage.path("prompt_tokens").asInt(-1),
 					usage.path("completion_tokens").asInt(-1),
 					response.path("choices").path(0).path("finish_reason").asText("unknown"),
@@ -905,11 +916,11 @@ public class AiServiceImpl implements AiService{
             } catch (RestClientResponseException error) {
                 if (error.getStatusCode().value() != 503) throw error;
                 if (attempt == 2) {
-                    log.warn("Gemini model={} unavailable after {} attempts", geminiTextModel, attempt + 1);
+                    log.warn("Gemini model={} unavailable after {} attempts", gemini.textModel(), attempt + 1);
                     throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, GEMINI_UNAVAILABLE);
                 }
                 long delay = (350L << attempt) + ThreadLocalRandom.current().nextLong(100);
-                log.warn("Gemini model={} returned 503; retry {} in {} ms", geminiTextModel, attempt + 1, delay);
+                log.warn("Gemini model={} returned 503; retry {} in {} ms", gemini.textModel(), attempt + 1, delay);
                 try {
                     Thread.sleep(delay);
                 } catch (InterruptedException interrupted) {

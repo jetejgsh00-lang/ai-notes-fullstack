@@ -159,6 +159,26 @@ export interface AiPageImage {
   data: string;
 }
 
+// 생성 요청은 버튼을 눌렀을 때만 보낸다. 삽입할 때는 받은 파일을 재사용한다.
+export async function generateNoteImage(
+  noteId: string,
+  request: { prompt: string; style: string; ratio: string },
+  signal: AbortSignal,
+): Promise<AiPageImage> {
+  const { data } = await api.post<AiPageImage>(
+    `/notes/${noteId}/ai-image`,
+    request,
+    { headers: await noteCsrfHeaders(), signal },
+  );
+  return data;
+}
+
+export function aiImageFile(image: AiPageImage): File {
+  const bytes = Uint8Array.from(atob(image.data), (char) => char.charCodeAt(0));
+  const name = image.mimeType === "image/png" ? "illustration.png" : "illustration.jpg";
+  return new File([bytes], name, { type: image.mimeType });
+}
+
 export interface AiPageProposal {
   draft: { title: string; content: string; parentPath: string[] };
   candidates: AiPageCandidate[];
@@ -191,20 +211,12 @@ export async function saveAiPage(
   let body: { title: string; content: string } | FormData = { title, content };
   if (image) {
     // 미리보기와 같은 이미지 바이트를 본문과 함께 전송한다.
-    const binary = atob(image.data);
-    const bytes = Uint8Array.from(binary, (character) =>
-      character.charCodeAt(0),
-    );
     const form = new FormData();
     form.append(
       "draft",
       new Blob([JSON.stringify(body)], { type: "application/json" }),
     );
-    form.append(
-      "image",
-      new Blob([bytes], { type: image.mimeType }),
-      image.mimeType === "image/png" ? "illustration.png" : "illustration.jpg",
-    );
+    form.append("image", aiImageFile(image));
     body = form;
   }
 

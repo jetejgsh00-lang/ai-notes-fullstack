@@ -7,6 +7,7 @@ import {
   type AiNoteEditTarget,
 } from "../../utils/aiNoteEdit";
 import ReadOnlyNoteBody from "./ReadOnlyNoteBody";
+import AiImageGenerator from "./AiImageGenerator";
 import AiSavedPromptHistory from "./AiSavedPromptHistory";
 import ExternalNoteSource, { type ExternalReference } from "./ExternalNoteSource";
 import AnimatedNoteLogo from "../AnimatedNoteLogo";
@@ -76,10 +77,26 @@ function pageOptions(notes: Note[]): AiPageCandidate[] {
   });
 }
 
+// 요청을 보낸 시점부터 답변이 화면에 그려질 때까지의 시간을 잰다.
+function startAnswerTimer(task: string, signal: AbortSignal) {
+  const started = performance.now();
+  return () => {
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (signal.aborted) return;
+        const name = "AI Notes " + task + " first answer";
+        performance.clearMeasures(name);
+        performance.measure(name, { start: started });
+      }),
+    );
+  };
+}
+
 const aiNoteModes = [
   { id: "question", label: "요약·질문" },
   { id: "edit", label: "노트 편집" },
   { id: "quiz", label: "퀴즈" },
+  { id: "image", label: "이미지" },
 ] as const;
 
 type AiNoteMode = (typeof aiNoteModes)[number]["id"];
@@ -160,6 +177,7 @@ export default function AiNotePanel({
   onCreatePage,
   onReplaceBody,
   onAttachFile,
+  onAttachImage,
 }: {
   noteId: string;
   memberId: number;
@@ -187,6 +205,7 @@ export default function AiNotePanel({
   ) => Promise<string>;
   onReplaceBody: (summary: string) => boolean;
   onAttachFile: (file: File) => Promise<void>;
+  onAttachImage: (file: File) => Promise<string | undefined>;
 }) {
   // AI 응답을 받는 동안 본문이 바뀌면 최신 편집 함수가 적용을 막는다.
   const applyLatestEdit = useRef(onApplyEdit);
@@ -229,7 +248,8 @@ export default function AiNotePanel({
     question: "",
     edit: "",
   });
-  const prompt = mode === "quiz" ? "" : drafts[mode];
+  const [imageBusy, setImageBusy] = useState(false);
+  const prompt = mode === "quiz" || mode === "image" ? "" : drafts[mode];
   const [scopeChoice, setScopeChoice] = useState("auto");
   const [external, setExternal] = useState<(ExternalReference & { noteId: string }) | null>(null);
   const externalSource = mode === "question" && external?.noteId === noteId ? external : null;
@@ -419,7 +439,7 @@ export default function AiNotePanel({
   }
 
   function setPrompt(value: string) {
-    if (mode === "quiz") return;
+    if (mode === "quiz" || mode === "image") return;
     setDrafts((previous) => ({ ...previous, [mode]: value }));
   }
 
@@ -550,22 +570,6 @@ export default function AiNotePanel({
     setSummarizing(false);
   }
 
-  // 응답이 실제로 화면에 반영되기까지 걸린 시간을 브라우저 성능 도구에 남긴다.
-  function measureFirstAnswer(
-    task: string,
-    started: number,
-    signal: AbortSignal,
-  ) {
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (signal.aborted) return;
-        const name = "AI Notes " + task + " first answer";
-        performance.clearMeasures(name);
-        performance.measure(name, { start: started });
-      }),
-    );
-  }
-
   async function handlePageDraft() {
     if (blocked || activeRequest.current || creatingPage || !prompt.trim()) return;
     // 페이지 초안은 별도의 Gemini 기능이므로 Gemini 키를 확인한다.
@@ -598,7 +602,7 @@ export default function AiNotePanel({
     rememberPrompt(prompt, "question");
 
     try {
-      const started = performance.now();
+      const measureFirstAnswer = startAnswerTimer("page", request.signal);
       const next = await proposeAiPage(
         noteId,
         prompt.trim(),
@@ -614,7 +618,7 @@ export default function AiNotePanel({
         scopeLabel: requestScope.label,
         draft: { ...next.draft, title: title || next.draft.title },
       });
-      measureFirstAnswer("page", started, request.signal);
+      measureFirstAnswer();
       setSavedDraftPage("");
       setManualPages(null);
       setDestinationQuery("");
@@ -728,7 +732,7 @@ export default function AiNotePanel({
 
     rememberPrompt(prompt, "question");
     try {
-      const started = performance.now();
+      const measureFirstAnswer = startAnswerTimer("summary", request.signal);
       const nextSummary = await summarizeNote(
         noteId,
         prompt.trim(),
@@ -744,7 +748,7 @@ export default function AiNotePanel({
       if (request.signal.aborted) return;
 
       setSummary(nextSummary);
-      measureFirstAnswer("summary", started, request.signal);
+      measureFirstAnswer();
       setSummaryTitle(getAiPageTitle(nextSummary, prompt));
       setPrompt(""); //이어서 질문
       setPreviewScrollEnabled(false);
@@ -1046,14 +1050,14 @@ export default function AiNotePanel({
               key={id}
               type="button"
               aria-pressed={mode === id}
-              disabled={summarizing || creatingPage}
+              disabled={summarizing || creatingPage || imageBusy}
               onClick={() => changeMode(id)}
             >
               {label}
             </button>
           ))}
         </div>
-        {open && <AiSavedPromptHistory key={noteId} noteId={noteId} />}
+        {open && mode !== "image" && <AiSavedPromptHistory key={noteId} noteId={noteId} />}
         {mode === "question" && summary && (
           <details className="ai-note-preview" open>
             <summary>AI 답변 미리보기</summary>
@@ -1313,7 +1317,7 @@ export default function AiNotePanel({
           </p>
         )}
         {keyStatus === "registered" && blocked && (
-          <p>현재 노트가 저장되면 요약할 수 있어요.</p>
+          <p>현재 노트가 저장되면 요청할 수 있어요.</p>
         )}
         {mode === "edit" && pageChoice && (
           <section className="ai-note-preview" aria-label="페이지 삽입 방식">
@@ -1579,7 +1583,15 @@ export default function AiNotePanel({
             disabled={blocked || summarizing || creatingPage}
           />
         )}
-        {keyStatus === "registered" && (
+        <AiImageGenerator
+          key={noteId}
+          noteId={noteId}
+          active={mode === "image" && keyStatus === "registered"}
+          blocked={blocked}
+          onAttach={onAttachImage}
+          onBusyChange={setImageBusy}
+        />
+        {keyStatus === "registered" && mode !== "image" && (
           <form
             className="ai-note-prompt"
             onSubmit={(event) => {
