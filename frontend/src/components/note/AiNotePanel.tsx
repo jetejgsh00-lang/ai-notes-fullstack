@@ -1057,7 +1057,7 @@ export default function AiNotePanel({
             </button>
           ))}
         </div>
-        {open && mode !== "image" && <AiSavedPromptHistory key={noteId} noteId={noteId} />}
+        {open && mode !== "image" && <AiSavedPromptHistory key={`history-${noteId}`} noteId={noteId} />}
         {mode === "question" && summary && (
           <details className="ai-note-preview" open>
             <summary>AI 답변 미리보기</summary>
@@ -1576,7 +1576,7 @@ export default function AiNotePanel({
         )}
         {open && mode === "question" && (
           <ExternalNoteSource
-            key={noteId}
+            key={`external-${noteId}`}
             reference={externalSource}
             onReferenceChange={(value) => setExternal(value ? { ...value, noteId } : null)}
             onAttach={onAttachFile}
@@ -1584,7 +1584,7 @@ export default function AiNotePanel({
           />
         )}
         <AiImageGenerator
-          key={noteId}
+          key={`image-${noteId}`}
           noteId={noteId}
           active={mode === "image" && keyStatus === "registered"}
           blocked={blocked}
