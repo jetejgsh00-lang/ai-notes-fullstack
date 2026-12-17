@@ -1,0 +1,44 @@
+dialog.confirm-action-dialog[open] {
+  inline-size: min(28rem, calc(100% - 2rem));
+  max-block-size: 85dvh;
+  padding: 1.4rem;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  overflow: auto;
+}
+
+dialog.confirm-action-dialog::backdrop {
+  background: rgb(22 27 38 / 45%);
+}
+
+.confirm-action-dialog h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.confirm-action-dialog p {
+  margin-block-start: 0.45rem;
+  color: var(--text);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.confirm-action-dialog .confirm-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-block: 1.25rem 0;
+}
+
+.confirm-action-buttons > button {
+  min-block-size: 40px;
+}
+
+.confirm-action-buttons > button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}

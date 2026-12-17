@@ -1,0 +1,2256 @@
+.trash-page {
+  width: min(100%, 56rem);
+  margin-inline: auto;
+}
+
+.trash-page h1,
+.trash-toolbar,
+.trash-select-all,
+.trash-row,
+.trash-row-details a,
+.trash-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.trash-page h1 svg {
+  inline-size: 1.65rem;
+  block-size: 1.65rem;
+}
+
+.trash-toolbar,
+.trash-row,
+.trash-row-actions {
+  flex-wrap: wrap;
+}
+
+.trash-toolbar {
+  margin-block: 1rem;
+}
+
+.trash-selection-count,
+.trash-row-details time {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
+.trash-selection-count {
+  flex: 1;
+}
+
+.trash-list {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.trash-list > li {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+}
+
+.trash-row-details {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+}
+
+.trash-row-details a {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.trash-preview {
+  margin-block-start: 0.65rem;
+  padding: 0.75rem;
+  background: var(--surface-muted);
+  border-radius: 0.5rem;
+}
+
+/* 노트 편집기와 검색 창 */
+
+[data-block-id] {
+  padding: 0.45rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.note-rich-input {
+  min-width: 0;
+  min-height: calc(1lh + 20px);
+  padding: 10px;
+  border-radius: 7px;
+  color: var(--text-h);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.note-rich-input[data-empty="true"]:focus::before {
+  content: attr(aria-placeholder);
+  color: var(--ink-muted);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+[data-block-id] > button {
+  margin: 0 0.3rem 0.3rem 0;
+  font-size: 0.8rem;
+}
+
+[data-block-id] img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+[data-block-id] table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.workspace-content dialog {
+  width: min(50rem, calc(100% - 2rem));
+  max-height: 85dvh;
+  padding: 1rem;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: auto;
+}
+
+.workspace-content dialog::backdrop {
+  background: rgb(22 27 38 / 45%);
+}
+
+.workspace-content dialog > label {
+  margin-inline-end: 0.35rem;
+}
+
+.workspace-content dialog > input {
+  width: 100%;
+}
+
+.workspace-content dialog > :is(input, select, button, section, div) {
+  margin-block: 0.4rem;
+}
+
+.workspace-content dialog ul {
+  padding-inline-start: 1.2rem;
+}
+
+.workspace-content dialog [aria-label="자료 미리보기"] {
+  min-width: 0;
+  padding: 0.75rem;
+  background: var(--surface-muted);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-content .note-search-dialog {
+  box-sizing: border-box;
+  width: 74vw;
+  height: 78dvh;
+  max-height: 88dvh;
+}
+
+.note-search-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.note-search-dialog > :not(.note-search-results) {
+  flex: none;
+}
+
+.note-search-list-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.note-search-list-pane > [aria-label="최근 검색어"] {
+  flex: none;
+  max-height: 16dvh;
+  overflow: auto;
+}
+
+.note-search-list-pane > [aria-label="최근 검색어"] button {
+  padding: 0.15rem 0.4rem;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  border-radius: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.note-search-dialog > .note-search-results {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 5rem;
+}
+
+.note-search-list-pane > h2 {
+  flex: none;
+}
+
+.note-search-columns {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.note-search-columns > section,
+.note-search-items > ul {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
+}
+
+.note-search-items > ul {
+  flex: 1;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.note-search-columns > section .note-sized-table :is(th, td) {
+  padding-inline: 0.2rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .note-search-columns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .note-search-columns[data-preview="false"] {
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+.workspace-content .note-category-dialog {
+  width: min(30rem, calc(100% - 2rem));
+  padding: 1.25rem;
+}
+
+.note-category-dialog header,
+.note-category-fields,
+.note-category-items li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.note-category-dialog header {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.note-category-dialog h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.note-category-fields {
+  margin-top: 0.35rem;
+}
+
+.note-category-fields input,
+.note-category-items span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace-content .note-category-items {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+
+.note-category-items li {
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.note-category-items li[data-pinned] {
+  background: color-mix(in srgb, var(--accent-bg), var(--accent) 22%);
+  border-color: var(--accent-border);
+}
+
+.note-category-items li[data-pinned] > span {
+  font-weight: 600;
+}
+
+.note-category-items button[aria-pressed="true"] {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+
+.note-list-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.375rem;
+  margin-block: 1rem;
+}
+
+.note-list-pagination button {
+  min-width: 2rem;
+}
+
+.note-list-pagination button[aria-current="page"] {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  font-weight: 700;
+}
+
+.note-list-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+
+.note-list-updated {
+  margin-inline: 0.65rem;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.note-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 0.75rem 1rem;
+}
+
+.note-slash-menu {
+  position: absolute;
+  z-index: var(--z-dropdown);
+  inset-block-start: calc(100% + 0.35rem);
+  inset-inline-end: 0;
+  display: grid;
+  gap: 0.15rem;
+  width: min(14rem, calc(100vw - 2rem));
+  max-height: 16rem;
+  overflow-y: auto;
+  padding: 0.4rem;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.note-slash-menu[data-beside="true"] {
+  inset-block-start: 0;
+  inset-inline-start: calc(100% + 0.4rem);
+  inset-inline-end: auto;
+}
+
+.note-slash-menu strong {
+  padding: 0.3rem 0.55rem;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
+.note-slash-menu button > svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.note-slash-menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.42rem 0.55rem;
+  text-align: start;
+  font-size: 0.88rem;
+  background: transparent;
+  border: 0;
+}
+
+.note-slash-menu button:is(:focus-visible) {
+  background: var(--surface-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-slash-menu button:is(:hover, :focus-visible) {
+    background: var(--surface-hover);
+  }
+}
+
+@media (max-width: 640px) {
+  .note-slash-menu[data-beside="true"] {
+    inset-block-start: calc(100% + 0.35rem);
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+  }
+}
+
+.note-editor-drop-tail {
+  block-size: clamp(9rem, 30dvh, 18rem);
+}
+
+.note-divider {
+  inline-size: 100%;
+  margin: 0.85rem 0;
+  border: 0;
+  border-block-start: 1px solid var(--ink-muted);
+  opacity: 0.35;
+}
+
+[data-block-id] > .note-block-handle {
+  position: absolute;
+  inset-block-start: 0.45rem;
+  inset-inline-end: 100%;
+  z-index: var(--z-raised);
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  min-height: 1.65rem;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+[data-block-selected="true"] > .note-block-handle,
+.note-block-handle:focus-visible {
+  opacity: 0.55;
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-block-id]:hover > .note-block-handle {
+    opacity: 0.55;
+    pointer-events: auto;
+  }
+}
+
+[data-block-id] > .note-block-handle:is(:focus-visible) {
+  opacity: 0.85;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-block-id] > .note-block-handle:is(:hover, :focus-visible) {
+    opacity: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-block-handle {
+    transition: none;
+  }
+}
+
+[data-block-id] > textarea {
+  resize: none;
+}
+
+.note-image-resize {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  width: min(400px, 100%);
+  min-width: min(5rem, 100%);
+  min-height: 4rem;
+  max-width: 100%;
+  overflow: hidden;
+  resize: both;
+  border-radius: 6px;
+}
+
+[data-block-id] .note-image-resize img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: top left;
+}
+
+.workspace-content > .note-split-view {
+  width: 100%;
+  max-width: 84rem;
+  margin-inline: auto;
+}
+
+.note-workspace-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--z-floating);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0;
+  border-block-end: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.note-header-share {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.note-header-share > button {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .note-workspace-header {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .note-header-path {
+    grid-column: 1 / -1;
+  }
+}
+
+.note-breadcrumb,
+.note-breadcrumb-segment {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.note-save-status {
+  min-block-size: 1em;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
+.note-save-status [role="alert"] {
+  color: var(--danger);
+}
+
+.note-breadcrumb {
+  position: relative;
+}
+
+.note-breadcrumb > a {
+  flex: none;
+}
+
+.note-breadcrumb :is(a, summary) {
+  color: var(--text-h);
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.note-breadcrumb :is(a, summary):is(:focus-visible, :active),
+.note-breadcrumb details[open] > summary {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-breadcrumb :is(a, summary):is(:hover, :focus-visible, :active) {
+    opacity: 1;
+  }
+}
+
+.note-breadcrumb :is(a, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.note-breadcrumb [aria-current="page"] {
+  color: var(--text-h);
+  font-weight: 650;
+}
+
+.note-breadcrumb-segment :is(a, [aria-current="page"]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-split-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.note-split-trigger {
+  anchor-name: --note-split-trigger;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  width: min(9rem, 26vw);
+  padding-block: 0.3rem;
+  border-radius: 0.55rem;
+}
+
+.note-split-trigger > span:first-child,
+.note-split-picker button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-split-chevron {
+  flex: none;
+  inline-size: 0.4rem;
+  block-size: 0.4rem;
+  border-inline-end: 1px solid currentColor;
+  border-block-end: 1px solid currentColor;
+  transform: translateY(-0.1rem) rotate(45deg);
+}
+
+/* 분할자료 버튼 아래에 목록을 띄워 긴 제목이 도구줄을 밀지 않게 한다. */
+
+.note-split-picker {
+  position-anchor: --note-split-trigger;
+  position-try-fallbacks: flip-inline;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  margin: 0.35rem 0 0;
+  box-sizing: border-box;
+  inline-size: min(17rem, 58vw);
+  max-block-size: min(18rem, 55dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--dropdown-radius);
+  background: var(--bg);
+  color: var(--text-h);
+  box-shadow: var(--shadow);
+}
+
+.note-split-picker button {
+  display: block;
+  width: 100%;
+  text-align: start;
+  padding: 0.4rem 0.55rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+}
+
+.note-split-picker button:is(:focus-visible, [aria-pressed="true"]) {
+  background: var(--accent-bg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-split-picker button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+    background: var(--accent-bg);
+  }
+}
+
+.note-split-picker p {
+  padding: 0.4rem 0.55rem;
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+}
+
+.note-split-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.note-split-panes[data-split="true"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.workspace-content > .note-split-view[data-split="true"] {
+  display: flex;
+  flex-direction: column;
+  block-size: calc(100dvh - 2 * clamp(1rem, 3vw, 2.5rem));
+  min-block-size: 20rem;
+}
+
+.note-split-view[data-split="true"] > .note-split-panes {
+  flex: 1;
+  min-block-size: 0;
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.note-split-panes[data-split="true"] > .note-detail-page {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding-inline-end: 0.5rem;
+}
+
+.note-detail-page {
+  min-width: 0;
+  padding-block: 1rem;
+}
+
+.note-login-notice {
+  max-width: 28rem;
+  margin: clamp(1rem, 6vw, 4rem) auto;
+  text-align: center;
+}
+
+.note-login-notice h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.note-login-notice p {
+  margin: 0.5rem 0 1.25rem;
+  color: var(--ink-muted);
+}
+
+.note-login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.note-login-actions a {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+  text-underline-offset: 0.2em;
+}
+
+.note-login-actions a:first-child {
+  color: var(--primary);
+  font-weight: 650;
+}
+
+.note-split-panes[data-split="true"] > .note-detail-page + .note-detail-page {
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--border);
+}
+
+@media (max-width: 1024px) {
+  .note-split-panes[data-split="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .note-split-panes[data-split="true"] > .note-detail-page + .note-detail-page {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+  }
+}
+
+.note-title-heading {
+  margin-block: 1.25rem 1rem;
+}
+
+.note-title-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  field-sizing: content;
+  min-block-size: calc(1.2em + 0.4rem);
+  resize: none;
+  overflow-wrap: anywhere;
+  padding: 0.2rem 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: inherit;
+}
+
+.note-title-input:focus {
+  outline: none;
+}
+
+.note-title-input::placeholder {
+  color: var(--ink-muted);
+  opacity: 0.65;
+}
+
+:root {
+  --note-code-font: "Cascadia Code", "D2Coding", Consolas, monospace;
+}
+
+.note-selection-menu {
+  position: fixed;
+  inset: auto;
+  z-index: var(--z-editor-toolbar);
+  width: min(16rem, calc(100vw - 1rem));
+}
+
+.note-selection-menu:not([data-offscreen="false"]) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.note-selection-menu[data-above="true"] {
+  transform: translateY(-100%);
+}
+
+.note-table-editor {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) auto;
+  align-items: stretch;
+  justify-content: start;
+  max-width: 100%;
+}
+
+.note-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.note-sized-table,
+[data-block-id] .note-table-editor table {
+  display: table;
+  table-layout: fixed;
+  border-collapse: collapse;
+  max-width: none;
+}
+
+.note-sized-table :is(td, th) {
+  position: relative;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.note-sized-table th {
+  text-align: start;
+  background: light-dark(#e2eaf5, #303d55);
+  font-weight: 700;
+}
+
+.note-table-editor :is(td, th) {
+  padding: 0;
+}
+
+.note-table-editor :is(td, th) :is(input, textarea) {
+  display: block;
+  width: 100%;
+  max-width: none;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font-weight: inherit;
+}
+
+.note-table-editor tr:first-child :is(input, textarea) {
+  padding-inline-end: 2rem;
+}
+
+.note-table-editor :is(td, th) :is(input, textarea):focus-visible {
+  outline-offset: -2px;
+}
+
+.note-table-editor [data-column-target="true"] {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+.note-table-editor .note-table-column-move,
+.note-table-editor .note-table-column-resize {
+  position: absolute;
+  z-index: var(--z-control);
+  inset-block-start: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  opacity: 0;
+}
+
+.note-table-editor .note-table-column-move {
+  inset-inline-end: 0.45rem;
+  width: 1.3rem;
+  background: transparent;
+  cursor: grab;
+}
+
+.note-table-editor .note-table-column-resize {
+  inset-inline-end: 0;
+  width: 0.4rem;
+  background: var(--primary);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.note-table-editor:focus-within .note-table-column-move,
+.note-table-editor
+  :is(.note-table-column-move, .note-table-column-resize):focus-visible {
+  opacity: 0.75;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-table-editor:hover .note-table-column-move,
+  .note-table-editor .note-table-column-resize:hover {
+    opacity: 0.75;
+  }
+}
+
+.note-table-row-actions,
+.note-table-add-column {
+  visibility: hidden;
+}
+
+[data-block-selected="true"]
+  > .note-table-editor
+  > :is(.note-table-row-actions, .note-table-add-column),
+.note-table-editor:focus-within
+  > :is(.note-table-row-actions, .note-table-add-column) {
+  visibility: visible;
+}
+
+.note-table-row-actions {
+  display: contents;
+}
+
+.note-table-add-column {
+  grid-row: 1;
+  grid-column: 2;
+  margin-inline-start: 0.3rem;
+}
+
+.note-table-add-row {
+  grid-row: 2;
+  grid-column: 1;
+  margin-block-start: 0.3rem;
+}
+
+.note-block-options {
+  inset-block-start: 0.45rem;
+  inset-inline: 0 auto;
+}
+
+.note-block-options button {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.note-block-options button[aria-pressed="true"] {
+  background: var(--accent-bg);
+}
+
+.note-table-editor
+  :is(.note-table-add-row, .note-table-add-column, .note-table-resize) {
+  opacity: 0.55;
+}
+
+.note-table-editor
+  :is(.note-table-add-row, .note-table-add-column, .note-table-resize):is(:focus-visible, :active) {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-table-editor
+  :is(.note-table-add-row, .note-table-add-column, .note-table-resize):is(
+    :hover,
+    :focus-visible,
+    :active
+  ) {
+    opacity: 1;
+  }
+}
+
+.note-table-editor :is(.note-table-add-row, .note-table-add-column) {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-block-size: 1.1rem;
+  min-inline-size: 1.1rem;
+  border-radius: 0.25rem;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.note-table-row-actions .note-table-resize {
+  grid-row: 2;
+  grid-column: 2;
+  margin-block-start: 0.3rem;
+  margin-inline-start: 0.3rem;
+  padding: 0.1rem;
+  font-size: 0.8rem;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+[data-block-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-raised);
+  border-radius: inherit;
+  background: rgb(45 125 220 / 16%);
+  pointer-events: none;
+}
+
+.note-selection-format {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+.note-selection-format label {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.note-selection-format select {
+  padding: 0.25rem 0.35rem;
+}
+
+.note-selection-format .note-selection-bold {
+  display: flex;
+  align-items: center;
+}
+
+.note-selection-format button {
+  background: var(--surface-muted);
+}
+
+.note-slash-menu button[data-active="true"] {
+  background: var(--accent-bg);
+}
+
+.note-block-heading {
+  margin: 0;
+  color: var(--text-h);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+input.note-block-heading {
+  width: 100%;
+  padding: 0.35rem 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+input.note-block-heading:focus-visible {
+  background: var(--surface-muted);
+}
+
+.note-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 1.25rem 1rem;
+}
+
+.note-title-row .note-title-heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.note-favorite-toggle {
+  flex: none;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.note-favorite-toggle[aria-pressed="true"] {
+  color: light-dark(#795200, #ffda74);
+}
+
+/* 보기와 편집에 같은 크기를 써서 전환할 때 블록이 커지지 않게 한다. */
+
+.note-code-body {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 7rem;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: light-dark(#f7f6f1, #252630);
+  color: var(--text-h);
+  overflow: auto;
+  font-family: var(--note-code-font, monospace);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+textarea.note-code-body {
+  resize: none;
+}
+
+.note-code-body:focus {
+  outline: none;
+}
+
+.note-code-body[data-block-drag] {
+  cursor: grab;
+}
+
+.note-block-drag-surface {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-control);
+  cursor: grab;
+}
+
+.note-block-drag-surface:active {
+  cursor: grabbing;
+}
+
+.note-outline-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.note-outline-layout [data-block-id] {
+  scroll-margin-block-start: 6rem;
+}
+
+/* 즐겨찾기와 목차를 노트 본문을 스크롤하는 동안 함께 고정한다. */
+
+.note-side-tools {
+  position: sticky;
+  inset-block-start: min(30vh, 14rem);
+  align-self: start;
+  z-index: var(--z-sticky);
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+}
+
+.note-outline {
+  position: relative;
+}
+
+.note-outline summary {
+  display: grid;
+  justify-items: end;
+  gap: 0.38rem;
+  max-height: min(12rem, 36vh);
+  overflow: hidden;
+  padding: 0.5rem 0.35rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.note-outline summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-outline summary:focus-visible {
+  outline: 2px solid var(--primary);
+}
+
+.note-outline summary span {
+  width: 0.7rem;
+  height: 1px;
+  background: var(--border);
+}
+
+.note-outline summary span[data-active="true"] {
+  width: 0.95rem;
+  height: 2px;
+  background: var(--text-h);
+}
+
+.note-outline nav {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 100%;
+  width: min(14rem, calc(100vw - 2rem));
+  max-height: min(24rem, 55vh);
+  overflow: auto;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--dropdown-radius);
+  background: var(--bg);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+}
+
+.note-outline ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-outline li[data-level="2"] {
+  padding-inline-start: 0.45rem;
+}
+
+.note-outline li[data-level="3"] {
+  padding-inline-start: 0.9rem;
+}
+
+.note-outline li[data-level="4"] {
+  padding-inline-start: 1.35rem;
+}
+
+.note-outline li[data-level="5"] {
+  padding-inline-start: 1.8rem;
+}
+
+.note-outline button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 0.3rem 0.45rem;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+}
+
+.note-outline button[aria-current="location"] {
+  background: var(--accent-bg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-outline button:hover {
+    background: var(--accent-bg);
+  }
+}
+
+/* 박스로 선택하면 편집기에 키보드 포커스는 두고 바깥 테두리만 숨긴다. */
+
+[data-note-editor]:focus {
+  outline: none;
+}
+
+.note-page-block-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 2rem;
+  box-sizing: border-box;
+  padding: 0.15rem 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--text-h);
+  font: 500 1rem/1.4 "NanumSquareRound", "Segoe UI", "Malgun Gothic", var(--sans);
+  text-align: start;
+  text-decoration: none;
+  vertical-align: middle;
+  opacity: 0.88;
+}
+
+:is(a, button).note-page-block-link:is(:focus-visible) {
+  color: var(--text-h);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(a, button).note-page-block-link:is(:hover, :focus-visible) {
+    color: var(--text-h);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    opacity: 1;
+  }
+}
+
+.note-page-block-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.note-page-icon-picker {
+  flex: none;
+  inline-size: 2.35rem;
+  block-size: 2.35rem;
+  padding: 0.15rem;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  text-align: center;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-title-row .note-page-icon-picker[data-default="true"] {
+    opacity: 0;
+  }
+
+  .note-title-row:is(:hover, :focus-within) .note-page-icon-picker {
+    opacity: 1;
+  }
+}
+
+.note-page-icon-picker:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.note-page-emoji {
+  flex: none;
+  line-height: 1;
+}
+
+.note-page-block-icon {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  align-self: center;
+  width: 0.77rem;
+  height: 0.98rem;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  color: var(--ink-muted, var(--text));
+}
+
+.note-page-block-icon::before {
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline-end: -1px;
+  width: 0.28rem;
+  height: 0.28rem;
+  border-block-end: 1px solid currentColor;
+  border-inline-start: 1px solid currentColor;
+  border-end-start-radius: 2px;
+  background: var(--bg);
+  content: "";
+}
+
+.note-page-block-icon[data-has-content="true"]::after {
+  position: absolute;
+  inset: auto 2px 2px;
+  height: 5px;
+  background: repeating-linear-gradient(
+    to bottom,
+    currentColor 0 1px,
+    transparent 1px 2px
+  );
+  content: "";
+}
+
+.note-breadcrumb-overflow {
+  position: relative;
+}
+
+.note-breadcrumb-overflow summary {
+  min-width: 1.5rem;
+  border-radius: 4px;
+  list-style: none;
+  text-align: center;
+  cursor: pointer;
+}
+
+.note-breadcrumb-overflow summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-breadcrumb-overflow[open] summary {
+  background: var(--accent-bg);
+}
+
+.note-breadcrumb-overflow ol {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  z-index: var(--z-raised);
+  width: min(21rem, 62vw);
+  max-height: 55vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0.45rem 0.65rem 0.45rem 1.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--dropdown-radius);
+  background: var(--bg);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 10%);
+  white-space: normal;
+}
+
+.note-breadcrumb-overflow li {
+  padding-block: 0.2rem;
+}
+
+.note-breadcrumb-overflow li a {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .note-search-results {
+    animation: note-search-reveal 160ms ease-out;
+  }
+}
+
+@keyframes note-search-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.note-search-columns[data-preview="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.note-search-filters,
+.note-search-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.note-search-results[data-recent="true"] .note-search-items > ul {
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
+  padding-block: 0.25rem;
+}
+
+.note-search-dialog {
+  --note-search-ui-font: system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
+}
+
+.note-search-dialog :is(.note-search-label, .note-search-filters label) {
+  color: var(--ink-muted);
+  font: 600 0.8rem/1.4 var(--note-search-ui-font);
+}
+
+.note-search-dialog
+  :is(
+    .note-search-filters select,
+    .note-search-filters input,
+    .note-search-filters button,
+    .note-search-preview-actions button,
+    .note-search-preview-actions a
+  ) {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+  padding: 0.35rem 0.55rem;
+  font: 600 0.8rem/1.35 var(--note-search-ui-font);
+}
+
+.note-search-preview-actions {
+  margin-block-end: 0.55rem;
+}
+
+.note-search-preview-actions a {
+  display: inline-block;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-search-dialog :is(.note-search-preview-actions a, button):hover {
+    background: var(--accent-bg);
+  }
+}
+
+.note-search-result-title {
+  color: var(--text-h);
+  font-size: 0.96rem;
+  font-weight: 680;
+  text-decoration: none;
+}
+
+.note-search-result-title:is(:focus-visible) {
+  text-decoration: underline;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-search-result-title:is(:hover, :focus-visible) {
+    text-decoration: underline;
+  }
+}
+
+.note-search-columns small {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
+.note-search-preview-title {
+  margin-block: 0 0.15rem;
+  font-size: 1.2rem;
+  font-weight: 720;
+}
+
+/* 제목은 한 줄로 줄이고 전체 제목은 title 속성에서 표시한다. */
+
+.note-title-ellipsis {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: min(100%, 32ch);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.note-search-items > ul > li {
+  display: grid;
+  grid-template-columns: 0.55rem minmax(0, 1fr);
+  column-gap: 0.4rem;
+  min-inline-size: 0;
+}
+
+.note-search-items > ul > li::before {
+  content: "";
+  inline-size: 0.25rem;
+  block-size: 0.25rem;
+  justify-self: center;
+  margin-block-start: 0.65em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.note-search-items > ul > li > * {
+  grid-column: 2;
+}
+
+@media (max-height: 560px) {
+  .workspace-content .note-search-dialog {
+    height: 90dvh;
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+
+  .note-search-dialog > .note-search-results {
+    min-height: 11rem;
+  }
+}
+
+.note-list-title,
+.note-page-block-link {
+  max-inline-size: 100%;
+}
+
+.note-selection-menu svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.note-split-panes > .note-detail-page[hidden] {
+  display: none;
+}
+
+[data-note-editor] > [data-text-row]:has(+ [data-text-row]) > [data-block-id] {
+  --note-block-margin-end: 2px;
+}
+
+[data-note-editor] > [data-text-row] + [data-text-row] > [data-block-id] {
+  --note-block-margin-start: 2px;
+}
+
+[data-note-editor] [data-list-number] {
+  padding-inline-start: 3rem;
+}
+
+[data-note-editor] [data-list-number]::before {
+  content: attr(data-list-number) ".";
+  position: absolute;
+  inset-inline-start: 0.85rem;
+  inset-block-start: calc(0.45rem + 11px);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  user-select: none;
+  pointer-events: none;
+}
+
+.note-list-marker {
+  user-select: none;
+}
+
+[data-note-editor] [data-list-item] {
+  --note-block-margin-start: 1px;
+  --note-block-margin-end: 1px;
+  padding-block: 0;
+}
+
+[data-note-editor] [data-list-item] > .note-rich-input {
+  min-height: 40px;
+  padding-block: 9px;
+  line-height: 21px;
+}
+
+[data-note-editor] [data-list-item][data-list-number]::before {
+  inset-block-start: 9px;
+  line-height: 21px;
+}
+
+.note-print-sheet {
+  display: none;
+}
+
+@media print {
+  body > :not(.note-print-sheet) {
+    display: none !important;
+  }
+
+  body > .note-print-sheet {
+    display: block;
+    color: var(--print-ink);
+    background: var(--print-bg);
+  }
+
+  .note-print-sheet img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .note-print-sheet pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .note-print-sheet tr {
+    break-inside: avoid;
+  }
+}
+
+.note-category-groups {
+  display: grid;
+  gap: 1rem;
+  margin-block: 0.9rem;
+}
+
+.note-category-group {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  overflow: hidden;
+}
+
+.note-category-group h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.note-category-group .note-category-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface-muted, var(--social-bg));
+  color: var(--text-h);
+  font: inherit;
+  font-weight: 650;
+  text-align: start;
+}
+
+.note-category-group[data-pinned] .note-category-toggle {
+  background: color-mix(in srgb, var(--accent-bg), var(--accent) 22%);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-category-group .note-category-toggle:hover:enabled {
+    background: var(--accent-bg);
+  }
+}
+
+.note-category-group .note-category-toggle:focus-visible {
+  outline-offset: -3px;
+}
+
+.note-category-group .note-category-toggle:disabled {
+  opacity: 1;
+}
+
+.note-category-chevron {
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-block-end: 1px solid currentColor;
+  border-inline-end: 1px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.note-category-toggle[aria-expanded="true"] .note-category-chevron {
+  transform: rotate(45deg);
+}
+
+.note-category-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note-category-count {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.note-category-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-category-group li {
+  padding: 0.55rem 0.75rem;
+  border-block-start: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.note-category-picker form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.note-category-picker form > label {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.note-category-picker .note-category-fields {
+  justify-content: flex-end;
+}
+
+.note-table-editor :is(td, th) textarea {
+  field-sizing: content;
+  min-height: 2rem;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+
+.note-pane-actions {
+  position: relative;
+  flex: none;
+  z-index: var(--z-floating);
+}
+
+.note-pane-actions > summary {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  cursor: pointer;
+  list-style: none;
+}
+
+.note-pane-actions > summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-pane-actions > summary svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.note-pane-actions-list {
+  position: absolute;
+  inset-block-start: calc(100% + 0.3rem);
+  inset-inline-end: 0;
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.4rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  box-shadow: var(--shadow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .note-pane-actions[open] > .note-pane-actions-list {
+    animation: note-pane-actions-open 500ms ease-out both;
+  }
+
+  .note-pane-actions::details-content {
+    transition: content-visibility 500ms allow-discrete;
+  }
+
+  .note-pane-actions[open]::details-content {
+    transition-duration: 0s;
+  }
+
+  .note-pane-actions:not([open]) > .note-pane-actions-list {
+    pointer-events: none;
+    animation: note-pane-actions-open 500ms ease-in reverse both;
+  }
+
+  @keyframes note-pane-actions-open {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+.note-format-picker-field {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.note-format-picker {
+  position: relative;
+}
+
+.note-format-picker > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  padding: 0.25rem 0.4rem;
+  list-style: none;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--surface-muted);
+}
+
+.note-format-picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-format-options {
+  position: absolute;
+  z-index: var(--z-control);
+  inset-block-start: calc(100% + 0.25rem);
+  inset-inline-start: 0;
+  min-inline-size: 8.5rem;
+  max-block-size: min(16rem, 45dvh);
+  overflow: auto;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.note-selection-format .note-format-options button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.3rem 0.45rem;
+  border-color: transparent;
+  background: transparent;
+}
+
+.note-selection-format .note-format-options button:is([aria-pressed="true"]) {
+  background: var(--surface-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-selection-format .note-format-options button:is(:hover, [aria-pressed="true"]) {
+    background: var(--surface-hover);
+  }
+}
+
+.note-font-sample {
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.note-color-swatch {
+  display: inline-block;
+  flex: none;
+  inline-size: 0.8rem;
+  block-size: 0.8rem;
+  border-radius: 50%;
+}
+
+.note-code-area {
+  position: relative;
+}
+
+.note-code-area[data-compact] {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.note-code-area[data-compact] .note-code-body {
+  width: fit-content;
+  min-width: min(8rem, 100%);
+  max-width: 100%;
+  height: auto;
+  min-height: 2rem;
+  padding: 0.35rem 1.8rem 0.35rem 0.55rem;
+}
+
+.note-code-area[data-compact] textarea.note-code-body {
+  field-sizing: content;
+}
+
+.note-inline-code {
+  padding-inline: 0.25em;
+  border-radius: 0.2em;
+  background: light-dark(#f1f0ef, #333640);
+  color: light-dark(#a62b37, #ff9ca6);
+  font-family: var(--note-code-font, var(--mono));
+  font-size: 0.9em;
+  box-decoration-break: clone;
+}
+
+::highlight(note-cross-selection) {
+  background-color: var(--selection-bg);
+  color: var(--selection-ink);
+}
+
+.trash-list > li[data-selected] {
+  background: var(--accent-bg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .trash-list > li {
+    transition: background-color 150ms ease;
+  }
+}
+
+.note-selection-format .note-format-options button:has(.note-font-sample) {
+  justify-content: flex-start;
+  gap: 0.75rem;
+}
+
+.note-selection-format .note-font-sample {
+  order: -1;
+  min-inline-size: 2rem;
+  font-size: 0.85rem;
+}
+
+.note-sticky-status {
+  max-inline-size: 10rem;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.note-category-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.note-category-row .note-list-title {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.note-category-row .note-title-ellipsis {
+  max-inline-size: none;
+}
+
+.note-category-row .note-list-title > :not(.note-title-ellipsis),
+.note-category-row .note-list-updated {
+  flex: none;
+}
+
+.note-category-row .note-list-updated {
+  margin-inline: 0;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.note-category-row > select {
+  max-inline-size: 38%;
+}
+
+@media (max-width: 480px) {
+  .note-category-row { flex-wrap: wrap; }
+  .note-category-row > select { flex-basis: 100%; max-inline-size: 100%; }
+}
+
+.note-search-fold-heading {
+  margin-block: 0.35rem;
+}
+
+.note-search-fold-heading button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.35rem 0.55rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: var(--surface-muted, var(--social-bg));
+  color: var(--text-h);
+  font-size: 0.88rem;
+  font-weight: 650;
+  text-align: start;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-search-fold-heading button:hover {
+    background: var(--accent-bg);
+  }
+}
+
+.note-search-fold-heading button[aria-expanded="true"] .note-category-chevron {
+  transform: rotate(45deg);
+}
+
+.note-search-items:not([hidden]) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.note-category-drop-hint {
+  padding: 0.7rem;
+  border-block-start: 1px dashed var(--border);
+}
+
+.note-category-row[draggable="true"] .note-category-drag-grip { cursor: grab; }
+
+.note-category-drag-grip { flex: none; color: var(--ink-muted); }
+
+.note-category-row[data-dragging] { opacity: 0.55; }
+
+.note-category-group[data-drop-target] {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+
+.note-category-group[data-drop-target] .note-category-toggle,
+.note-category-group[data-drop-target] .note-category-drop-hint {
+  background: var(--accent-bg);
+}
+
+.note-list-page[data-classifying] {
+  min-block-size: calc(100dvh - 6rem);
+}
+
+.note-list-page[data-classifying] .note-category-groups {
+  padding-inline: clamp(0.8rem, 2.5vw, 1.5rem);
+}
+
+.note-category-row[data-selected] {
+  background: var(--accent-bg);
+}
+
+.note-category-selection-box {
+  position: fixed;
+  z-index: var(--z-selection);
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  border-radius: 0.2rem;
+  background: var(--accent-bg);
+}
+
+.note-site-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.note-site-link > svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  align-self: center;
+}
+
+.note-breadcrumb :is(a, [aria-current="page"]):has(.note-breadcrumb-title) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+}
+
+.note-breadcrumb-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-breadcrumb :is(.note-page-block-icon, .note-page-emoji) {
+  flex-shrink: 0;
+  font-size: 0.9em;
+}
+
+/* 문서 본문의 여백과 테두리는 공통으로 사용하고 색은 테마에서 고른다. */
+
+@media screen {
+  :is([data-note-editor], .note-reading-surface) {
+    color: var(--text-h);
+    background-color: var(--reading-background, var(--bg));
+    border-radius: 0.65rem;
+    padding-block: 0.85rem;
+    box-shadow: inset 0 0 0 1px var(--reading-border, var(--border));
+  }
+
+  .note-title-row {
+    margin-block-end: 1.5rem;
+  }
+
+  /* 테마 표시선과 블록 이동 손잡이에 각각 여백을 둔다. */
+  [data-note-editor] {
+    padding-inline: 3.25rem 0.85rem;
+    background-image: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--reading-guide, #bdccdc80) 18%, transparent) 0 0.85rem,
+      var(--reading-guide, #bdccdc80) 0.85rem 0.92rem,
+      transparent 0.92rem
+    );
+  }
+
+  .note-reading-surface {
+    padding-inline: 0.85rem;
+  }
+
+  [data-note-editor] .note-slash-menu {
+    color: var(--text-h);
+  }
+}
+
+.note-file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  max-width: 100%;
+  padding: .55rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: .7rem;
+  background: var(--surface-muted);
+  color: var(--text-h);
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-file-link:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.note-file-link svg { width: 1.1rem; height: 1.1rem; flex: none; }
+
+.note-file-link span { overflow-wrap: anywhere; }
+
+/* 포인터 없이 편집기를 이동해도 현재 조작할 위치를 확인할 수 있다. */
+
+.note-rich-input:focus-visible,
+.note-code-body:focus-visible,
+[data-note-editor]:focus-visible,
+input.note-block-heading:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.note-rich-input,
+.note-reading-surface,
+.note-print-sheet {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.note-code-body,
+.note-print-sheet pre,
+:is(.note-reading-surface, .note-rich-input, .note-print-sheet) :is(a, code, pre) {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.note-selection-label,
+.note-selection-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* 터치에서도 블록 메뉴를 찾을 수 있게 손잡이와 버튼을 넓힌다. */
+
+@media (pointer: coarse) {
+  [data-block-id] > .note-block-handle {
+    width: 2.5rem;
+    min-height: 2.5rem;
+    opacity: 0.75;
+    pointer-events: auto;
+  }
+
+  .note-block-options button {
+    min-block-size: 2.5rem;
+  }
+
+  /* 표 테두리의 굵기는 유지하고 손가락이 닿는 범위를 넓힌다. */
+  .note-table-editor .note-table-column-resize {
+    width: 1.5rem;
+    background: transparent;
+    opacity: 0.5;
+  }
+
+  .note-table-editor .note-table-column-resize::after {
+    position: absolute;
+    inset-block: 0.4rem;
+    inset-inline-end: 0.15rem;
+    width: 0.2rem;
+    border-radius: 1rem;
+    background: var(--primary);
+    content: "";
+  }
+
+  .note-table-editor .note-table-column-resize:is(:active, :focus-visible) {
+    opacity: 1;
+  }
+
+  .note-table-editor .note-table-column-move {
+    inset-inline-end: 1.5rem;
+  }
+
+  .note-table-editor :is(td, th) textarea {
+    padding-inline-end: 1.5rem;
+  }
+
+  .note-table-editor tr:first-child :is(td, th) textarea {
+    padding-inline-end: 2.9rem;
+  }
+}

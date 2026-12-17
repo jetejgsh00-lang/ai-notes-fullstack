@@ -1,3 +1,4 @@
+import "../../settings.css";
 import { Link, useOutletContext } from "react-router-dom";
 import { ActionIcon } from "../../components/IconButton";
 import { fetchGeminiUsage, type GeminiModelUsage } from "../../api/noteApi";

@@ -1,3 +1,4 @@
+import "../../note-editor.css";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { fetchNotes } from "../../api/noteApi";

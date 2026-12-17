@@ -55,7 +55,9 @@
     transition: transform 260ms ease;
   }
 
-  .workspace-brand:hover {
-    transform: translateY(-2px);
+  @media (hover: hover) and (pointer: fine) {
+    .workspace-brand:hover {
+      transform: translateY(-2px);
+    }
   }
 }

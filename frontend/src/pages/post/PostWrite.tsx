@@ -1,3 +1,4 @@
+import "../../board.css";
 import { boardRooms, findBoardRoom, type BoardRoomId } from "../../utils/boardRooms";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useOutletContext } from "react-router-dom";

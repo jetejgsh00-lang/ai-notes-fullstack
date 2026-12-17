@@ -1,3 +1,4 @@
+import "../../note-editor.css";
 import { isAxiosError } from "axios";
 import { useEffect, useRef, useState } from "react"; //useRef 렌더링이 일어나도 같은값을 보관하는훅
 import type { Dispatch, FormEvent, PointerEvent, SetStateAction } from "react";

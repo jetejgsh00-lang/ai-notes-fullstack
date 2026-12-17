@@ -1,3 +1,4 @@
+import "../../auth.css";
 import useWidgetNavigation from "../../hooks/useWidgetNavigation";
 import BoardTransitionLink from "../../components/BoardTransitionLink";
 import AuthLogoTransition from "../../components/AuthLogoTransition";
@@ -18,7 +19,6 @@ import { ActionIcon } from "../../components/IconButton";
 import { fetchNote } from "../../api/noteApi";
 import { fetchSettings, syncWidgetTheme } from "../../api/settingsApi";
 import { readRecentNote, readStartScreen } from "../../utils/startScreen";
-import "../../App.css";
 
 async function resolveStartPath(memberId: number) {
   const screen = readStartScreen(memberId);

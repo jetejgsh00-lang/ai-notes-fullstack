@@ -1,3 +1,4 @@
+import "../../note-editor.css";
 import { ActionIcon } from "../IconButton";
 import {
   noteHeadingLevels,
@@ -27,7 +28,7 @@ import NoteTableEditor from "./NoteTableEditor";
 import NotePageIcon from "./NotePageIcon";
 import SiteLink from "./SiteLink";
 import NoteFileLink from "./NoteFileLink";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import type { Note } from "../../types/Note";
@@ -154,13 +155,15 @@ export default function NoteEditor({
 }: NoteEditorProps) {
   const [editingCodeId, setEditingCodeId] = useState<string | null>(null);
   const [paragraphTitleId, setParagraphTitleId] = useState<string | null>(null);
-  const [tableMenuId, setTableMenuId] = useState<string | null>(null);
-  const tableMenu = useRef<HTMLDivElement>(null);
+  const [blockMenuId, setBlockMenuId] = useState<string | null>(null);
+  const blockMenuControlId = useId();
+  const blockMenu = useRef<HTMLDivElement>(null);
+  const movedBlockHandleId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!tableMenuId) return;
+    if (!blockMenuId) return;
     function closeOnOutsidePointer(event: PointerEvent) {
-      const menu = tableMenu.current;
+      const menu = blockMenu.current;
       if (
         event.target instanceof Node &&
         (menu?.contains(event.target) ||
@@ -169,12 +172,12 @@ export default function NoteEditor({
             ?.contains(event.target))
       )
         return;
-      setTableMenuId(null);
+      setBlockMenuId(null);
     }
     document.addEventListener("pointerdown", closeOnOutsidePointer);
     return () =>
       document.removeEventListener("pointerdown", closeOnOutsidePointer);
-  }, [tableMenuId]);
+  }, [blockMenuId]);
 
   //dropTarget은 블록 위치를 옮길위치 표시,처음은 null
   const [dropTarget, setDropTarget] = useState<{
@@ -512,6 +515,19 @@ export default function NoteEditor({
     focusNoteBlock(editor.current, id, nextBlockCaret.current);
     nextBlockCaret.current = 0;
   }, [blocks]);
+
+  useLayoutEffect(() => {
+    const id = movedBlockHandleId.current;
+    if (!id) return;
+    movedBlockHandleId.current = null;
+    // 행이 새로 렌더링된 뒤 이동한 블록의 손잡이에 포커스를 돌려준다.
+    editor.current
+      ?.querySelector<HTMLButtonElement>(
+        `[data-block-id="${CSS.escape(id)}"] > .note-block-handle`,
+      )
+      ?.focus();
+  }, [blocks, blockMenuId]);
+
   const [selectedBlockIds, setSelectedBlockIds] = useState<string[]>([]);
   const [dragRect, setDragRect] = useState<{
     left: number;
@@ -918,7 +934,7 @@ export default function NoteEditor({
 
   // 블록 좌우 가장자리는 나란히 배치하고, 가운데는 위아래로 배치한다.
   function startBlockDrag(event: DragEvent<HTMLElement>, blockId: string) {
-    setTableMenuId(null);
+    setBlockMenuId(null);
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", blockId);
     // 선택한 블록에서 드래그를 시작하면 선택 전체를 함께 이동한다.
@@ -965,6 +981,24 @@ export default function NoteEditor({
     left: "inset 3px 0 #2563eb",
     right: "inset -3px 0 #2563eb",
   };
+
+  const rows = groupNoteRows(blocks);
+  const lastRow = rows.at(-1);
+  const lastBlock = lastRow?.length === 1 ? lastRow[0] : undefined;
+  const trailingInputId =
+    lastBlock?.type === "TEXT" && !lastBlock.text.trim() ? lastBlock.id : null;
+
+  function moveBlockFromMenu(
+    blockId: string,
+    targetId: string | undefined,
+    position: "before" | "after",
+  ) {
+    if (!targetId) return;
+    movedBlockHandleId.current = blockId;
+    setBlockMenuId(null);
+    setSelectedBlockIds([]);
+    onMoveBlock(blockId, targetId, position);
+  }
 
   return (
     <div
@@ -1072,7 +1106,7 @@ export default function NoteEditor({
       }}
       onPasteCapture={handlePasteBlocks}
     >
-      {groupNoteRows(blocks).map((row) => (
+      {rows.map((row, rowIndex) => (
         <div
           key={row[0].id}
           data-text-row={
@@ -1089,8 +1123,12 @@ export default function NoteEditor({
             // 현재 블록에 메뉴를 표시할지 확인한다.
             const menu = slashMenu?.blockId === block.id ? slashMenu : null;
             const selectedByBox = selectedBlockIds.includes(block.id);
-            const tableMenuOpen =
-              block.type === "TABLE" && tableMenuId === block.id;
+            const blockMenuOpen = blockMenuId === block.id;
+            // 이웃 행을 이동 기준으로 사용하고 맨 끝 빈 입력칸은 그대로 둔다.
+            const previousRowId =
+              block.id === trailingInputId ? undefined : rows[rowIndex - 1]?.[0]?.id;
+            const nextRow = rows[rowIndex + 1]?.[0];
+            const nextRowId = nextRow?.id === trailingInputId ? undefined : nextRow?.id;
             // 박스로 선택한 코드 블록도 몸통에서 이동할 수 있다.
             const selectedForMove = block.type === "CODE" && selectedByBox;
             const linkedPage =
@@ -1121,6 +1159,11 @@ export default function NoteEditor({
                   block.type === "IMAGE" || block.type === "DIVIDER" ? 0 : -1
                 }
                 data-block-selected={selectedByBox || undefined}
+                onBlur={(event) => {
+                  if (blockMenuOpen && !event.currentTarget.contains(event.relatedTarget)) {
+                    setBlockMenuId(null);
+                  }
+                }}
                 onKeyDown={(event) => {
                   if (
                     !event.defaultPrevented &&
@@ -1136,9 +1179,10 @@ export default function NoteEditor({
                     advanceFromBlock(block);
                     return;
                   }
-                  if (!tableMenuOpen || event.key !== "Escape") return;
+                  if (!blockMenuOpen || event.key !== "Escape") return;
+                  event.preventDefault();
                   event.stopPropagation();
-                  setTableMenuId(null);
+                  setBlockMenuId(null);
                   event.currentTarget
                     .querySelector<HTMLButtonElement>(".note-block-handle")
                     ?.focus();
@@ -1217,64 +1261,76 @@ export default function NoteEditor({
                     block.type === "TABLE"
                       ? "표 옵션 및 이동 손잡이"
                       : block.type === "TEXT"
-                        ? "문단 제목 추가 및 이동 손잡이"
-                        : "블록 이동 손잡이"
+                        ? "문단 옵션 및 이동 손잡이"
+                        : "블록 옵션 및 이동 손잡이"
                   }
-                  aria-expanded={
-                    block.type === "TABLE"
-                      ? tableMenuOpen
-                      : block.type === "TEXT" ? paragraphTitleId === block.id : undefined
+                  aria-expanded={blockMenuOpen}
+                  aria-controls={blockMenuOpen ? blockMenuControlId : undefined}
+                  onClick={() =>
+                    setBlockMenuId((previous) => previous === block.id ? null : block.id)
                   }
-                  onClick={
-                    block.type === "TABLE"
-                      ? () =>
-                          setTableMenuId((previous) =>
-                            previous === block.id ? null : block.id,
-                          )
-                      : block.type === "TEXT"
-                        ? () => setParagraphTitleId(block.id)
-                        : undefined
-                  }
-                  title={block.type === "TEXT" ? "클릭해서 문단 제목 추가 · 드래그해서 이동" : undefined}
+                  title="블록 옵션 열기 또는 드래그해서 이동"
                   style={{ cursor: "grab" }}
                   onDragStart={(event) => startBlockDrag(event, block.id)}
                   onDragEnd={finishBlockDrag}
                 >
                   ⁝⁝
                 </button>
-                {tableMenuOpen && (
+                {blockMenuOpen && (
                   <div
-                    ref={tableMenu}
-                    className="note-slash-menu note-table-options"
+                    id={blockMenuControlId}
+                    ref={blockMenu}
+                    className="note-slash-menu note-block-options"
                     role="group"
-                    aria-label="표 옵션"
+                    aria-label="블록 옵션"
                   >
                     <button
                       type="button"
-                      aria-pressed={block.headerRow === true}
-                      onClick={() =>
-                        onBlockChange({
-                          ...block,
-                          headerRow: block.headerRow !== true,
-                        })
-                      }
+                      disabled={!previousRowId}
+                      onClick={() => moveBlockFromMenu(block.id, previousRowId, "before")}
                     >
-                      제목 행
-                      {block.headerRow && <span aria-hidden="true">✓</span>}
+                      위로 이동
                     </button>
                     <button
                       type="button"
-                      aria-pressed={block.headerColumn === true}
-                      onClick={() =>
-                        onBlockChange({
-                          ...block,
-                          headerColumn: block.headerColumn !== true,
-                        })
-                      }
+                      disabled={!nextRowId}
+                      onClick={() => moveBlockFromMenu(block.id, nextRowId, "after")}
                     >
-                      제목 열
-                      {block.headerColumn && <span aria-hidden="true">✓</span>}
+                      아래로 이동
                     </button>
+                    {block.type === "TEXT" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBlockMenuId(null);
+                          setParagraphTitleId(block.id);
+                        }}
+                      >
+                        문단 제목 추가
+                      </button>
+                    )}
+                    {block.type === "TABLE" && (
+                      <>
+                        <button
+                          type="button"
+                          aria-pressed={block.headerRow === true}
+                          onClick={() => onBlockChange({ ...block, headerRow: !block.headerRow })}
+                        >
+                          제목 행
+                          {block.headerRow && <span aria-hidden="true">✓</span>}
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={block.headerColumn === true}
+                          onClick={() =>
+                            onBlockChange({ ...block, headerColumn: !block.headerColumn })
+                          }
+                        >
+                          제목 열
+                          {block.headerColumn && <span aria-hidden="true">✓</span>}
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
 

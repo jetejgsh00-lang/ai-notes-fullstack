@@ -1,3 +1,4 @@
+import "../../board.css";
 import { ActionIcon } from "../../components/IconButton";
 import { boardRooms, findBoardRoom } from "../../utils/boardRooms";
 import { useEffect, useState } from "react";
@@ -6,7 +7,6 @@ import { fetchPost } from "../../api/postApi";
 import type { PostPage } from "../../api/postApi";
 import { getCurrentMember } from "../../api/memberApi";
 import PostHashtags from "./PostHashtags";
-import "../../App.css";
 
 const PAGE_LINK_COUNT = 5;
 

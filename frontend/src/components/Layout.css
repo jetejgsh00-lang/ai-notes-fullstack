@@ -1,3 +1,8 @@
+#root:has(> .workspace-layout) {
+  /* 사이드바와 고정 메뉴 버튼이 화면 왼쪽을 같은 기준으로 사용한다. */
+  width: 100%;
+}
+
 .workspace-layout {
   --sidebar-width: 13rem;
   display: grid;
@@ -26,7 +31,7 @@
   align-self: start;
   box-sizing: border-box;
   min-block-size: 100dvh;
-  z-index: 5;
+  z-index: var(--z-sidebar);
   transition: transform 240ms ease, visibility 0s;
 }
 
@@ -71,10 +76,15 @@
   block-size: 1.05rem;
 }
 
-.workspace-sidebar a:hover,
-.workspace-sidebar .workspace-logout:hover:enabled,
 .workspace-sidebar a[aria-current="page"] {
   background: var(--accent-bg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .workspace-sidebar a:hover,
+  .workspace-sidebar .workspace-logout:hover:enabled {
+    background: var(--accent-bg);
+  }
 }
 
 .workspace-sidebar a[aria-current="page"] {
@@ -139,7 +149,7 @@
   position: fixed;
   inset-block-start: 0.85rem;
   inset-inline-start: 0.85rem;
-  z-index: 6;
+  z-index: var(--z-sidebar-overlay);
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 0.4rem;
@@ -178,12 +188,22 @@
     visibility 0s 780ms;
 }
 
-.sidebar-menu-trigger:is(:hover, :has(:focus-visible)) > .sidebar-menu-reveal {
+.sidebar-menu-trigger:is(:has(:focus-visible)) > .sidebar-menu-reveal {
   grid-template-rows: 1fr;
   opacity: 1;
   visibility: visible;
   transition: grid-template-rows 260ms ease 100ms, opacity 220ms ease 100ms,
     visibility 0s 100ms;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-menu-trigger:is(:hover, :has(:focus-visible)) > .sidebar-menu-reveal {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition: grid-template-rows 260ms ease 100ms, opacity 220ms ease 100ms,
+    visibility 0s 100ms;
+  }
 }
 
 .sidebar-menu-reveal:has(a[aria-current="page"]) {
@@ -197,7 +217,6 @@
   transition-delay: 0s;
 }
 
-
 .workspace-sidebar :is(.sidebar-notes, .sidebar-rooms) {
   min-block-size: 0;
   overflow: hidden;
@@ -210,7 +229,12 @@
   .workspace-content,
   .workspace-sidebar { transition: none; }
   .sidebar-menu-reveal { transition: grid-template-rows 0s 500ms, opacity 0s 500ms, visibility 0s 500ms; }
-  .sidebar-menu-trigger:is(:hover, :has(:focus-visible)) > .sidebar-menu-reveal { transition: none; }
+  .sidebar-menu-trigger:is(:has(:focus-visible)) > .sidebar-menu-reveal { transition: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .sidebar-menu-trigger:is(:hover, :has(:focus-visible)) > .sidebar-menu-reveal {
+      transition: none;
+    }
+  }
 }
 
 .workspace-sidebar :is(.sidebar-notes, .sidebar-rooms) li {
@@ -234,7 +258,7 @@
   display: block;
   padding: 0.35rem 0.55rem 0.2rem;
   color: var(--ink-muted, var(--text));
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   font-weight: 650;
 }
 
@@ -254,7 +278,7 @@
 
 .sidebar-note-title-preview {
   position: fixed;
-  z-index: 20;
+  z-index: var(--z-dropdown);
   box-sizing: border-box;
   transform: translateY(-50%);
   padding: 0.45rem 0.65rem;

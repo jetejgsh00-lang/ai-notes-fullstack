@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import "../../note-editor.css";
+import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import {
@@ -12,6 +13,11 @@ import type { Note } from "../../types/Note";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
 import NotePageIcon from "../../components/note/NotePageIcon";
 import { ActionIcon } from "../../components/IconButton";
+import ConfirmActionDialog from "../../components/ConfirmActionDialog";
+
+type TrashConfirmation =
+  | { kind: "delete"; ids: number[]; trigger: HTMLButtonElement }
+  | { kind: "empty"; trigger: HTMLButtonElement };
 
 // 휴지통 자료를 선택해 복원하거나 영구 삭제한다.
 export default function NoteTrash() {
@@ -25,6 +31,8 @@ export default function NoteTrash() {
   const [previewId, setPreviewId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false); //휴지통에서 상세보기
   const [restoring, setRestoring] = useState(false);
+  const [confirmation, setConfirmation] = useState<TrashConfirmation | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const busy = deleting || restoring; // 복원 과 삭제가 동시에 안되도록 처리
   const noteCount = notes?.length ?? 0;
   const allSelected = noteCount > 0 && selectedIds.length === noteCount;
@@ -47,12 +55,6 @@ export default function NoteTrash() {
 
   async function handlePermanentDelete(ids: number[]) {
     if (busy || ids.length === 0) return;
-    if (
-      !window.confirm(
-        `자료 ${ids.length}개를 영구 삭제할까요? 삭제한 자료는 복원할 수 없습니다.`,
-      )
-    )
-      return;
 
     setDeleting(true);
     setDeleteError("");
@@ -81,11 +83,7 @@ export default function NoteTrash() {
   //휴지통 비우기
   async function handleEmptyTrash() {
     if (busy || !notes?.length) return;
-    if (
-      !window.confirm("휴지통을 비울까요? [삭제한 자료는 복원할 수 없습니다.]")
-    ) {
-      return;
-    }
+
     setDeleting(true);
     setDeleteError("");
 
@@ -126,7 +124,7 @@ export default function NoteTrash() {
   }
   return (
     <main className="trash-page">
-      <h1 className="feature-page-title"><ActionIcon icon="trash" />휴지통</h1>
+      <h1 ref={heading} tabIndex={-1} className="feature-page-title"><ActionIcon icon="trash" />휴지통</h1>
 
       {noteCount > 0 && (
         <div className="trash-toolbar">
@@ -151,13 +149,22 @@ export default function NoteTrash() {
             type="button"
             className="feature-action trash-action-danger"
             disabled={busy || selectedIds.length === 0}
-            onClick={() => void handlePermanentDelete(selectedIds)}
+            onClick={(event) => setConfirmation({
+              kind: "delete",
+              ids: selectedIds,
+              trigger: event.currentTarget,
+            })}
           >
             <ActionIcon icon="selectTrash" />
             {deleting ? "삭제 중…" : "선택 영구 삭제"}
           </button>
 
-          <button type="button" className="feature-action trash-action-danger" disabled={busy} onClick={handleEmptyTrash}>
+          <button
+            type="button"
+            className="feature-action trash-action-danger"
+            disabled={busy}
+            onClick={(event) => setConfirmation({ kind: "empty", trigger: event.currentTarget })}
+          >
             <ActionIcon icon="trash" />
             휴지통 비우기
           </button>
@@ -227,7 +234,11 @@ export default function NoteTrash() {
                     type="button"
                     className="feature-action trash-action-danger"
                     disabled={busy}
-                    onClick={() => void handlePermanentDelete([note.id])}
+                    onClick={(event) => setConfirmation({
+                      kind: "delete",
+                      ids: [note.id],
+                      trigger: event.currentTarget,
+                    })}
                   >
                     <ActionIcon icon="trash" />
                     영구 삭제
@@ -242,6 +253,22 @@ export default function NoteTrash() {
             </li>
           ))}
         </ul>
+      )}
+      {confirmation && (
+        <ConfirmActionDialog
+          title={confirmation.kind === "empty"
+            ? "휴지통을 비울까요?"
+            : `자료 ${confirmation.ids.length}개를 영구 삭제할까요?`}
+          description="삭제한 자료는 복원할 수 없습니다."
+          confirmLabel={confirmation.kind === "empty" ? "휴지통 비우기" : "영구 삭제"}
+          pendingLabel="삭제 중…"
+          trigger={confirmation.trigger}
+          getFallbackFocus={() => heading.current}
+          onConfirm={() => confirmation.kind === "empty"
+            ? handleEmptyTrash()
+            : handlePermanentDelete(confirmation.ids)}
+          onDismiss={() => setConfirmation(null)}
+        />
       )}
     </main>
   );

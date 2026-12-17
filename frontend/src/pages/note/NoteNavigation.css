@@ -1,0 +1,15 @@
+.note-navigation-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: var(--surface-muted);
+}
+
+.note-navigation-status > p {
+  flex: 1 1 14rem;
+  margin: 0;
+}

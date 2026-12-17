@@ -1,5 +1,6 @@
 import { ActionIcon } from "../../components/IconButton";
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import ConfirmActionDialog from "../../components/ConfirmActionDialog";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   fetchNotes,
   fetchTrashDetail,
@@ -22,6 +23,11 @@ export default function NoteTrashDetail() {
 
   const [action, setAction] = useState<"restore" | "delete" | null>(null);
   const [actionError, setActionError] = useState("");
+  const [confirmation, setConfirmation] = useState<{
+    noteId: number;
+    trigger: HTMLButtonElement;
+  } | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [result, setResult] = useState<{
     noteId: string;
     note: Note | null;
@@ -56,15 +62,6 @@ export default function NoteTrashDetail() {
     if (!note?.deletedAt || action) return;
 
     const deleting = nextAction === "delete";
-    if (
-      deleting &&
-      !window.confirm(
-        "이 자료를 영구 삭제할까요? 삭제한 자료는 복원할 수 없습니다.",
-      )
-    ) {
-      return;
-    }
-
     setAction(nextAction);
     setActionError("");
     try {
@@ -93,7 +90,7 @@ export default function NoteTrashDetail() {
 
   return (
     <main>
-      <h1 className="feature-page-title"><ActionIcon icon="trash" />휴지통 자료 상세</h1>
+      <h1 ref={heading} tabIndex={-1} className="feature-page-title"><ActionIcon icon="trash" />휴지통 자료 상세</h1>
       {current?.error ? (
         <p role="alert">{current.error}</p>
       ) : !current ? (
@@ -118,7 +115,7 @@ export default function NoteTrashDetail() {
               <button
                 type="button"
                 disabled={action !== null}
-                onClick={() => void handleAction("delete")}
+                onClick={(event) => setConfirmation({ noteId: note.id, trigger: event.currentTarget })}
               >
                 {action === "delete" ? "삭제 중…" : "영구 삭제"}
               </button>
@@ -130,6 +127,18 @@ export default function NoteTrashDetail() {
         <p>휴지통에서 해당 자료를 찾을 수 없습니다.</p>
       )}
       <Link to="/mypage/trash">휴지통으로 돌아가기</Link>
+      {confirmation && note?.id === confirmation.noteId && (
+        <ConfirmActionDialog
+          title="이 자료를 영구 삭제할까요?"
+          description="삭제한 자료는 복원할 수 없습니다."
+          confirmLabel="영구 삭제"
+          pendingLabel="삭제 중…"
+          trigger={confirmation.trigger}
+          getFallbackFocus={() => heading.current}
+          onConfirm={() => handleAction("delete")}
+          onDismiss={() => setConfirmation(null)}
+        />
+      )}
     </main>
   );
 }

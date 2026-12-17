@@ -1,4 +1,173 @@
+.post-detail {
+  max-width: 760px;
+  color: var(--text-h);
+  overflow-wrap: anywhere;
+}
 
+.post-blocks > div {
+  display: grid;
+  gap: 0.85rem;
+  overflow-x: auto;
+}
+
+.post-blocks :is(h3, h4, h5) {
+  margin: 0.4rem 0 0;
+}
+
+.post-blocks table {
+  justify-self: start;
+  border-collapse: collapse;
+}
+
+.post-blocks td {
+  min-width: 3rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border);
+}
+
+.post-blocks tr:nth-child(even) {
+  background: var(--social-bg);
+}
+
+.post-blocks img {
+  height: auto;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+.post-edit-form {
+  display: grid;
+  gap: 0.65rem;
+  margin-block: 0.75rem;
+}
+
+.post-edit-form button {
+  justify-self: start;
+}
+
+.post-edit-form :is(input, textarea) {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.post-comments {
+  display: grid;
+  gap: 0.9rem;
+  margin-block: 1.75rem 1rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+
+.post-comments h2 {
+  margin: 0;
+}
+
+.post-comments form {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.post-comments label,
+.post-comments time {
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.post-comments textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 5rem;
+  padding: 0.65rem 0.75rem;
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.post-comments button {
+  justify-self: start;
+  padding: 0.4rem 0.8rem;
+  font: inherit;
+  color: inherit;
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+}
+
+.post-comments :is(textarea, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.post-comments button:disabled {
+  opacity: 0.55;
+}
+
+.post-comments ul {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.post-comments li {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.65rem 0.8rem;
+  background: var(--social-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.workspace-content .post-list {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.post-titles > li > a {
+  font-weight: 650;
+}
+
+.post-titles .post-meta {
+  margin: 0.2rem 0 0;
+}
+
+.post-detail {
+  max-width: 100%;
+}
+
+.post-detail h1 + .post-meta {
+  margin-bottom: 1.15rem;
+}
+
+.post-comments {
+  max-width: 48rem;
+}
+
+/* 원본 자료가 길어도 등록 버튼을 작성 화면 하단에 유지한다. */
+
+.post-write-actions {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: var(--z-control);
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-block-start: 0.75rem;
+  padding: 0.55rem 0;
+  border-block-start: 1px solid var(--border);
+  background: var(--bg);
+}
 
 .post-pagination {
   display: flex;
@@ -19,10 +188,16 @@
   border-radius: 5px;
 }
 
-.post-pagination a:hover,
 .post-pagination a[aria-current="page"] {
   background: var(--accent-bg);
   border-color: var(--accent-border);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .post-pagination a:hover {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+  }
 }
 
 .post-pagination a[aria-current="page"] {
@@ -64,7 +239,7 @@
 
 .post-search input { flex: 1; width: 100%; }
 
-@media (max-width: 520px) {
+@media (max-width: 640px) {
   .post-list-toolbar { align-items: flex-start; }
 
   .post-search {
@@ -75,7 +250,6 @@
   .post-search input { grid-column: 1 / -1; }
 }
 
-
 .post-meta {
   display: flex;
   flex-wrap: wrap;
@@ -83,12 +257,6 @@
   margin-block: 0.3rem 0.7rem;
   color: var(--text);
   font-size: 0.85rem;
-}
-
-.login-brand {
-  display: flex;
-  justify-content: center;
-  margin-block-end: 0.5rem;
 }
 
 .board-room-tabs {
@@ -107,9 +275,16 @@
   font-size: 0.88rem;
 }
 
-.board-room-tabs a:is(:hover, [aria-current="page"]) {
+.board-room-tabs a:is([aria-current="page"]) {
   background: var(--accent-bg);
   border-color: var(--accent-border);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .board-room-tabs a:is(:hover, [aria-current="page"]) {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+  }
 }
 
 .board-room-description {
@@ -162,15 +337,24 @@
   border-radius: 10px;
 }
 
-.post-list .post-titles > li:hover,
 .post-list .post-titles > li:focus-within { background: var(--social-bg); }
+
+@media (hover: hover) and (pointer: fine) {
+  .post-list .post-titles > li:hover {
+    background: var(--social-bg);
+  }
+}
 
 .post-list .post-titles > li > a {
   color: var(--text-h);
   text-decoration: none;
 }
 
-.post-list .post-titles > li > a:hover { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) {
+  .post-list .post-titles > li > a:hover {
+    text-decoration: underline;
+  }
+}
 
 .post-hashtag {
   color: light-dark(#145abd, #92c2ff);
@@ -204,7 +388,7 @@
   border: 1px solid var(--border);
   border-radius: 0.3rem;
   color: var(--ink-muted);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   line-height: 1.5;
   vertical-align: 0.08em;
 }
@@ -217,14 +401,20 @@
   border-radius: 0.35rem;
   background: transparent;
   color: var(--ink-muted);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
 }
 
-.post-comments .post-reply-toggle:is(:hover:enabled, [aria-expanded="true"]) {
+.post-comments .post-reply-toggle:is([aria-expanded="true"]) {
   background: var(--accent-bg);
   color: var(--text-h);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .post-comments .post-reply-toggle:is(:hover:enabled, [aria-expanded="true"]) {
+    background: var(--accent-bg);
+    color: var(--text-h);
+  }
+}
 
 .post-reply-form {
   display: grid;
@@ -265,7 +455,7 @@
 .post-detail-actions .post-action-button {
   min-block-size: 24px;
   padding: 0.15rem 0.45rem;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   white-space: nowrap;
 }
 
@@ -320,6 +510,7 @@
 }
 
 /* 깊은 답글도 모바일에서 읽을 폭을 확보한다. */
+
 .post-replies .post-replies .post-replies > li {
   padding-inline-end: 0;
 }
@@ -331,4 +522,27 @@
 
 .post-replies .post-replies .post-replies .post-reply-arrow {
   inset-inline-start: -0.5rem;
+}
+
+.post-detail,
+.post-edit-form textarea,
+.post-comments :is(p, textarea) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.post-detail :is(a, code, pre) {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .board-room-tabs a,
+  .post-pagination a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 40px;
+    min-inline-size: 40px;
+  }
 }

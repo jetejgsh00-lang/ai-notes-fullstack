@@ -1,3 +1,4 @@
+import "../../note-editor.css";
 import { noteHeadingLevels, noteTextFonts } from "../../types/NoteBlock";
 import { getTableColumnWidths, getTableRowHeight } from "../../utils/noteBlocks";
 import FormattedNoteText from "./FormattedNoteText";

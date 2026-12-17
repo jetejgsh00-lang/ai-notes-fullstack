@@ -1,3 +1,4 @@
+import "../../board.css";
 import PostHashtags from "./PostHashtags";
 import { findBoardRoom } from "../../utils/boardRooms";
 import { isAxiosError } from "axios";

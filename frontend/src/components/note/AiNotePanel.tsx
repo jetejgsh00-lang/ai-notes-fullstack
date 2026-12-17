@@ -1,3 +1,4 @@
+import "../../note-ai.css";
 import {
   getAiPageTitle,
   getRequestedAiPageTitle,

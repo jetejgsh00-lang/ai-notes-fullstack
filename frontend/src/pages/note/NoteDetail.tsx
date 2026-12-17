@@ -22,9 +22,11 @@ import type { Dispatch, SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import {
   Link,
+  useBlocker,
   useNavigate,
   useParams,
   useOutletContext,
+  type BlockerFunction,
 } from "react-router-dom";
 import { trashNote } from "../../api/noteApi";
 
@@ -61,10 +63,23 @@ import {
   summaryBlocks,
   type BlockDropPosition,
 } from "../../utils/noteBlocks";
+import "./NoteNavigation.css";
 
 type DetailResult =
   | { noteId: string; note: Note }
   | { noteId: string; status?: number };
+
+type SaveStatus = "ready" | "pending" | "failed";
+
+type SplitChange =
+  | { type: "open"; from: string; next: string }
+  | { type: "swap"; from: string; next: string };
+
+type NavigationSave = {
+  urgent: boolean;
+  retry: number;
+  onStatus: (status: SaveStatus) => void;
+};
 
 type SplitBlockDrag = {
   applyMovedNote: (note: Note) => void;
@@ -107,28 +122,57 @@ export default function NoteDetail() {
     setSecondNoteId(pendingRoleSwap.previousPrimary);
     setPendingRoleSwap(null);
   }
-  const splitPending = useRef(false);
-  const primaryPending = useRef(false);
-  const setPrimaryPending = useCallback((pending: boolean) => {
-    primaryPending.current = pending;
-  }, []);
-  const setSplitPending = useCallback((pending: boolean) => {
-    splitPending.current = pending;
-  }, []);
+  const [primarySave, setPrimarySave] = useState<SaveStatus>("ready");
+  const [splitSave, setSplitSave] = useState<SaveStatus>("ready");
+  const [queuedSplitChange, setQueuedSplitChange] = useState<SplitChange | null>(null);
+  const [retrySave, setRetrySave] = useState({ primary: 0, split: 0 });
+  const splitNoteId = secondNoteId === noteId ? "" : secondNoteId;
+  const splitChange = queuedSplitChange?.from === noteId ? queuedSplitChange : null;
+  const primaryReady = primarySave === "ready";
+  const splitReady = !splitNoteId || splitSave === "ready";
+  const blockNavigation = useCallback<BlockerFunction>(
+    ({ currentLocation, nextLocation }) =>
+      currentLocation.pathname !== nextLocation.pathname && (!primaryReady || !splitReady),
+    [primaryReady, splitReady],
+  );
+  const blocker = useBlocker(blockNavigation);
+  const routeWaiting = blocker.state === "blocked";
+  const savePrimary = routeWaiting || splitChange?.type === "swap";
+  const saveSplit = routeWaiting || splitChange !== null;
+  const saveFailed = (savePrimary && primarySave === "failed") ||
+    (saveSplit && Boolean(splitNoteId) && splitSave === "failed");
 
-  function changeSplitNote(nextId: string) {
-    if (nextId === secondNoteId) return;
-    if (
-      splitPending.current &&
-      !window.confirm(
-        "분할로 연 자료에 저장되지 않은 변경 내용이 있습니다. 이 자료를 닫을까요?",
-      )
-    ) {
-      return;
-    }
-    splitPending.current = false;
+  const showSplitNote = useCallback((nextId: string) => {
+    setSplitSave("ready");
     setSplitNavigationMessage("");
     setSecondNoteId(nextId);
+  }, []);
+
+  const swapPanes = useCallback((previousPrimary: string, nextPrimary: string) => {
+    setSplitNavigationMessage("");
+    setPendingRoleSwap({ previousPrimary, nextPrimary });
+    void navigate(`/mypage/${nextPrimary}`, { replace: true });
+  }, [navigate]);
+
+  useEffect(() => {
+    if (blocker.state === "proceeding" || !splitReady) return;
+    if (blocker.state === "blocked" ? !primaryReady
+      : !splitChange || (splitChange.type === "swap" && !primaryReady)) return;
+
+    // 저장된 상태가 반영된 뒤 이동한다. 그 사이 새 입력이 생기면 다시 기다린다.
+    const frame = window.requestAnimationFrame(() => {
+      setQueuedSplitChange(null);
+      if (blocker.state === "blocked") blocker.proceed();
+      else if (splitChange?.type === "swap") swapPanes(splitChange.from, splitChange.next);
+      else if (splitChange) showSplitNote(splitChange.next);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [blocker, primaryReady, splitReady, splitChange, showSplitNote, swapPanes]);
+
+  function changeSplitNote(nextId: string) {
+    if (!noteId || nextId === splitNoteId || routeWaiting) return;
+    if (splitReady) showSplitNote(nextId);
+    else setQueuedSplitChange({ type: "open", from: noteId, next: nextId });
   }
 
   function openSplitAncestor(id: number, secondary: boolean) {
@@ -144,27 +188,14 @@ export default function NoteDetail() {
       return;
     }
 
-    if (
-      primaryPending.current &&
-      !window.confirm(
-        "저장되지 않은 변경 내용이 있습니다. 상위 페이지로 이동할까요?",
-      )
-    )
-      return;
-
-    primaryPending.current = false;
     setSplitNavigationMessage("");
-    navigate(`/mypage/${nextId}`);
+    void navigate(`/mypage/${nextId}`);
   }
 
-  //자료 선택 메유, 두번째 편집화면울 붙이는단계(분할)
-  const splitNoteId = secondNoteId === noteId ? "" : secondNoteId;
   function swapPrimaryNote() {
-    if (!noteId || !splitNoteId || pendingRoleSwap) return;
-
-    setSplitNavigationMessage("");
-    setPendingRoleSwap({ previousPrimary: noteId, nextPrimary: splitNoteId });
-    navigate(`/mypage/${splitNoteId}`, { replace: true });
+    if (!noteId || !splitNoteId || pendingRoleSwap || routeWaiting) return;
+    if (primaryReady && splitReady) swapPanes(noteId, splitNoteId);
+    else setQueuedSplitChange({ type: "swap", from: noteId, next: splitNoteId });
   }
 
   const secondPane = splitNoteId ? (
@@ -173,7 +204,7 @@ export default function NoteDetail() {
       noteId={splitNoteId}
       hidden={summaryOpen}
       scrollLabel="분할 자료"
-      onPendingChange={setSplitPending}
+      navigationSave={{ urgent: saveSplit, retry: retrySave.split, onStatus: setSplitSave }}
       onOpenAncestor={(id) => openSplitAncestor(id, true)}
     />
   ) : null;
@@ -193,7 +224,7 @@ export default function NoteDetail() {
       pathHost={pathHost}
       shareHost={shareHost}
       favoriteHost={favoriteHost}
-      onPendingChange={setPrimaryPending}
+      navigationSave={{ urgent: savePrimary, retry: retrySave.primary, onStatus: setPrimarySave }}
       onOpenAncestor={
         splitNoteId ? (id) => openSplitAncestor(id, false) : undefined
       }
@@ -260,12 +291,13 @@ export default function NoteDetail() {
               <IconButton
                 icon="switchBase"
                 label="기준 자료 바꾸기"
-                disabled={pendingRoleSwap !== null}
+                disabled={pendingRoleSwap !== null || routeWaiting || splitChange !== null}
                 onClick={swapPrimaryNote}
               />
               <IconButton
                 icon="closeSplit"
                 label="분할 보기 닫기"
+                disabled={routeWaiting || splitChange !== null}
                 onClick={() => changeSplitNote("")}
               />
             </>
@@ -273,6 +305,25 @@ export default function NoteDetail() {
         </div>
         <div className="note-header-favorite" ref={setFavoriteHost} />
       </header>
+      {(routeWaiting || splitChange) && (
+        <div className="note-navigation-status">
+          {saveFailed ? (
+            <>
+              <p role="alert">자료를 저장하지 못했어요. 저장을 다시 시도하거나 이동을 취소할 수 있어요.</p>
+              <button type="button" onClick={() => setRetrySave((previous) => ({
+                primary: previous.primary + Number(savePrimary && primarySave === "failed"),
+                split: previous.split + Number(saveSplit && splitSave === "failed"),
+              }))}>다시 저장</button>
+            </>
+          ) : (
+            <p role="status">변경 내용을 저장한 뒤 이동합니다.</p>
+          )}
+          <button type="button" onClick={() => {
+            setQueuedSplitChange(null);
+            if (blocker.state === "blocked") blocker.reset();
+          }}>이동 취소</button>
+        </div>
+      )}
       {splitNoteId && splitNavigationMessage && (
         <p role="status">{splitNavigationMessage}</p>
       )}
@@ -309,7 +360,7 @@ function NoteDetailPane({
   pathHost,
   favoriteHost,
   shareHost,
-  onPendingChange,
+  navigationSave,
   onOpenAncestor,
 }: {
   rememberVisit?: boolean;
@@ -322,7 +373,7 @@ function NoteDetailPane({
   pathHost?: HTMLDivElement | null;
   favoriteHost?: HTMLDivElement | null;
   shareHost?: HTMLDivElement | null;
-  onPendingChange?: (pending: boolean) => void;
+  navigationSave: NavigationSave;
   onOpenAncestor?: (id: number) => void;
 }) {
   const [result, setResult] = useState<DetailResult | null>(null);
@@ -400,7 +451,7 @@ function NoteDetailPane({
             key={current.noteId}
             noteId={current.noteId}
             note={current.note}
-            onPendingChange={onPendingChange}
+            navigationSave={navigationSave}
             childNotes={childNotes}
             pageNotes={notes}
             ancestors={ancestors}
@@ -485,7 +536,7 @@ function NoteEditor({
   pathHost,
   favoriteHost,
   shareHost,
-  onPendingChange,
+  navigationSave: { urgent: saveBeforeLeaving, retry: retryNavigationSave, onStatus: reportSaveStatus },
 }: {
   summaryHost?: HTMLDivElement | null;
   onOpenSummary?: (noteId: string) => void;
@@ -501,7 +552,7 @@ function NoteEditor({
   pathHost?: HTMLDivElement | null;
   favoriteHost?: HTMLDivElement | null;
   shareHost?: HTMLDivElement | null;
-  onPendingChange?: (pending: boolean) => void;
+  navigationSave: NavigationSave;
 }) {
   const navigate = useNavigate();
   const splitBlockDragRef = useContext(SplitBlockDragContext);
@@ -680,11 +731,16 @@ function NoteEditor({
     hasUnsavedChanges.current = dirty || saving || composing;
   }, [dirty, saving, composing]);
 
-  useEffect(() => {
-    onPendingChange?.(dirty || saving);
-  }, [dirty, saving, onPendingChange]);
   const failedDraft =
     failed?.title === persistedTitle && failed.content === content;
+  const saveBusy = saving || composing || movingBlock || creating || trashing;
+  const saveStatus: SaveStatus = saveBusy ? "pending"
+    : failedDraft ? "failed" : dirty ? "pending" : "ready";
+  const handledRetry = useRef(retryNavigationSave);
+
+  useLayoutEffect(() => {
+    reportSaveStatus(saveStatus);
+  }, [reportSaveStatus, saveStatus]);
 
   //블록 추가함수
   function handleBlockChange(nextBlock: NoteBlock) {
@@ -1254,13 +1310,19 @@ function NoteEditor({
   }, [noteId, persistedTitle, content, dirty, blocks]);
 
   useEffect(() => {
-    if (!dirty || saving || composing || failedDraft || movingBlock) return;
-    const timeout = window.setTimeout(() => void save(), 700);
+    if (!dirty || saveBusy) return;
+    const retry = handledRetry.current !== retryNavigationSave;
+    if (failedDraft && (!saveBeforeLeaving || !retry)) return;
+    // 이동 요청이 있으면 평소의 700ms 입력 대기를 건너뛴다.
+    const timeout = window.setTimeout(() => {
+      handledRetry.current = retryNavigationSave;
+      void save();
+    }, saveBeforeLeaving ? 0 : 700);
     return () => window.clearTimeout(timeout);
-  }, [dirty, saving, composing, failedDraft, movingBlock, save]);
+  }, [dirty, saveBusy, failedDraft, saveBeforeLeaving, retryNavigationSave, save]);
 
   useEffect(() => {
-    if (!dirty && !saving && !movingBlock) return;
+    if (!dirty && !saveBusy) return;
 
     function warnBeforeLeaving(event: BeforeUnloadEvent) {
       event.preventDefault();
@@ -1269,7 +1331,7 @@ function NoteEditor({
 
     window.addEventListener("beforeunload", warnBeforeLeaving);
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
-  }, [dirty, saving, movingBlock]);
+  }, [dirty, saveBusy]);
 
   //
   function handleShareToBoard() {

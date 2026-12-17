@@ -200,7 +200,8 @@ export default function NoteTableEditor({
                           aria-label={`${rowIndex + 1}행 ${column + 1}열 너비 조절`}
                           title="드래그하거나 좌우 화살표로 너비 조절"
                           onPointerDown={(event) => {
-                            if (event.button !== 0) return;
+                            // 여러 손가락이 닿더라도 처음 누른 손잡이의 이동을 추적한다.
+                            if (event.button !== 0 || resize.current || tableResize.current) return;
                             event.currentTarget.setPointerCapture(
                               event.pointerId,
                             );
@@ -236,7 +237,8 @@ export default function NoteTableEditor({
                               });
                             }
                           }}
-                          onLostPointerCapture={() => {
+                          onLostPointerCapture={(event) => {
+                            if (resize.current?.pointerId !== event.pointerId) return;
                             resize.current = null;
                             setPreview(null);
                           }}
@@ -290,7 +292,7 @@ export default function NoteTableEditor({
             aria-label="표 전체 크기 조절"
             title="드래그하거나 화살표로 표 전체 크기 조절"
             onPointerDown={(event) => {
-              if (event.button !== 0 || tableResize.current) return;
+              if (event.button !== 0 || tableResize.current || resize.current) return;
               event.currentTarget.focus();
               event.currentTarget.setPointerCapture(event.pointerId);
               tableResize.current = {

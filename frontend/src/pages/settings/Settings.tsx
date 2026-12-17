@@ -1,3 +1,4 @@
+import "../../settings.css";
 import { isAxiosError } from "axios";
 import { fetchSettings, saveSettings, syncWidgetTheme } from "../../api/settingsApi";
 import {

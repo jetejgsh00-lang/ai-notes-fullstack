@@ -1,3 +1,5 @@
+import "../settings.css";
+import "../help.css";
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ActionIcon } from "../components/IconButton";
