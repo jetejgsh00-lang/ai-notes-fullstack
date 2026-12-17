@@ -1,11 +1,17 @@
 package org.cloud.notes.config;
 
+import java.time.Clock;
+import java.util.Locale;
+
 import org.cloud.notes.dto.UserDto;
 import org.cloud.notes.mapper.UserMapper;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -40,8 +46,23 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        http.authorizeHttpRequests(auth -> auth
+    public LoginAttemptLimiter loginAttemptLimiter() {
+        return new LoginAttemptLimiter(Clock.systemUTC());
+    }
+
+    @Bean
+    public SecurityFilterChain filterChain(HttpSecurity http, UserDetailsService users,
+            PasswordEncoder encoder, LoginAttemptLimiter loginAttempts) throws Exception {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(users);
+        provider.setPasswordEncoder(encoder);
+        ProviderManager passwordAuthentication = new ProviderManager(provider);
+
+        http.authenticationManager(authentication -> {
+                String loginId = attemptKey(users, authentication.getName());
+                return loginAttempts.authenticate(loginId,
+                        () -> passwordAuthentication.authenticate(authentication));
+            })
+            .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, "/api/users/csrf").permitAll()//로그인없이 접근가능규칙
                 .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/{id}").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/posts/{id}/images/{imageId}").permitAll()//이미지 조회공개
@@ -69,5 +90,16 @@ public class SecurityConfig {
                     response.setStatus(HttpStatus.NO_CONTENT.value())));
 
         return http.build();//실제로 적용SecurityFilterChain(보안필터)만들어반환
+    }
+
+    private String attemptKey(UserDetailsService users, String submittedId) {
+        try {
+            // MySQL이 같은 계정으로 찾는 입력은 저장된 아이디 하나로 횟수를 센다.
+            return users.loadUserByUsername(submittedId).getUsername();
+        } catch (UsernameNotFoundException notFound) {
+            return submittedId.toLowerCase(Locale.ROOT);
+        } catch (RuntimeException failure) {
+            throw new InternalAuthenticationServiceException("회원 정보를 조회하지 못했습니다.", failure);
+        }
     }
 }
