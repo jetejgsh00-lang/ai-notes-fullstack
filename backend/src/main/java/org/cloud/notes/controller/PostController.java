@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -47,8 +48,12 @@ public class PostController {
     private final PostCommentService postCommentService;
 
     @GetMapping
-    public List<PostDto> list() {
-        return postService.selectPosts();
+    public PostService.PostPage list(
+            @RequestParam(name = "page", defaultValue = "1") int page,
+            @RequestParam(name = "room", required = false) String room,
+            @RequestParam(name = "field", defaultValue = "all") String field,
+            @RequestParam(name = "q", defaultValue = "") String q) {
+        return postService.selectPosts(page, room, field, q);
     }
 
     @GetMapping("/{id}")
@@ -157,8 +162,10 @@ public class PostController {
 
     public record PostWriteRequest(
             @NotBlank @Size(max = 200) String title,
-            @NotBlank String content,
-            String contentBlocks,
+            // MySQL TEXT 용량을 넘지 않도록 일반 본문을 제한한다.
+            @NotBlank @Size(max = 16_000, message = "본문은 16,000자 이하여야 합니다.") String content,
+            // 편집기 블록은 서식을 포함한 JSON 문자열 전체 길이를 검사한다.
+            @Size(max = 262_144, message = "편집기 본문 데이터가 너무 큽니다.") String contentBlocks,
             @Size(max = 50) String category,
             @Size(max = 24) String roomId
     ) {}

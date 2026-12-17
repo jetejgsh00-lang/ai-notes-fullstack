@@ -3,10 +3,13 @@ package org.cloud.notes.service;
 import java.util.List;
 
 import org.cloud.notes.dto.PostDto;
+import org.cloud.notes.dto.PostSummaryDto;
 
 public interface PostService {
 
-    List<PostDto> selectPosts();
+    PostPage selectPosts(int page, String room, String field, String keyword);
+
+    record PostPage(List<PostSummaryDto> items, int page, int totalPages) {}
 
     PostDto selectPostById(Long id);
 

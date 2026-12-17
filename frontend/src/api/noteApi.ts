@@ -1,4 +1,4 @@
-import api from "./axios";
+import api, { csrfHeaders } from "./axios";
 
 import type { AiKeyProvider } from "./aiKeyApi"; //ai선택값
 import type { NoteCategory } from "../types/NoteCategory";
@@ -17,7 +17,7 @@ export async function createNote(
   const response = await api.post(
     "/notes",
     { title, content, parentNoteId },
-    { headers: await noteCsrfHeaders() },
+    { headers: await csrfHeaders() },
   );
 
   const location = response.headers.location;
@@ -40,14 +40,6 @@ export async function fetchNote(
   return response.data;
 }
 
-// 상태 변경 요청에 사용할 CSRF 헤더를 서버에서 받아 구성한다.
-async function noteCsrfHeaders(): Promise<Record<string, string>> {
-  const { data } = await api.get<{ headerName: string; token: string }>(
-    "/users/csrf",
-  );
-  return { [data.headerName]: data.token };
-}
-//사진을 서버로 보냄
 // 원본 파일은 AI 요청과 별도로 현재 계정에 첨부한다.
 export async function uploadNoteFile(
   noteId: string,
@@ -58,7 +50,7 @@ export async function uploadNoteFile(
   const { data } = await api.post<{ fileId: string; name: string }>(
     `/notes/${noteId}/files`,
     form,
-    { headers: await noteCsrfHeaders() },
+    { headers: await csrfHeaders() },
   );
   return data;
 }
@@ -73,7 +65,7 @@ export async function uploadNoteImage(
   const { data } = await api.post<{ src: string }>(
     `/notes/${noteId}/images`,
     formData,
-    { headers: await noteCsrfHeaders() },
+    { headers: await csrfHeaders() },
   );
   return data.src;
 }
@@ -87,7 +79,7 @@ export async function updateNote(
     `/notes/${noteId}`,
     { title, content },
     {
-      headers: await noteCsrfHeaders(),
+      headers: await csrfHeaders(),
     },
   );
 }
@@ -117,7 +109,7 @@ export async function summarizeNote(
   const { data } = await api.post<{ summary: string }>(
     `/notes/${noteId}/ai-summary`,
     { prompt, previousAnswer, selectedText, task, scope, provider },
-    { headers: await noteCsrfHeaders(), signal },
+    { headers: await csrfHeaders(), signal },
   );
   return data.summary;
 }
@@ -168,7 +160,7 @@ export async function generateNoteImage(
   const { data } = await api.post<AiPageImage>(
     `/notes/${noteId}/ai-image`,
     request,
-    { headers: await noteCsrfHeaders(), signal },
+    { headers: await csrfHeaders(), signal },
   );
   return data;
 }
@@ -197,7 +189,7 @@ export async function proposeAiPage(
   const { data } = await api.post<AiPageProposal>(
     `/notes/${noteId}/ai-page-draft`,
     { prompt, selectedText, scope },
-    { headers: await noteCsrfHeaders(), signal },
+    { headers: await csrfHeaders(), signal },
   );
   return data;
 }
@@ -223,7 +215,7 @@ export async function saveAiPage(
   const { data } = await api.post<{ pageId: number }>(
     `/notes/${parentId}/ai-page`,
     body,
-    { headers: await noteCsrfHeaders() },
+    { headers: await csrfHeaders() },
   );
   return String(data.pageId);
 }
@@ -271,7 +263,7 @@ export async function summarizeWidgetDraft(
   const { data } = await api.post<WidgetSummaryResult>( //정리결과를보냄
     "/notes/widget-summary",
     form,
-    { headers: await noteCsrfHeaders() }, //토큰만 넣기
+    { headers: await csrfHeaders() }, //토큰만 넣기
   );
 
   return data;
@@ -288,14 +280,14 @@ export async function moveNoteBlockBetweenNotes(
   await api.post(
     `/notes/${sourceNoteId}/blocks/move`,
     { targetNoteId: Number(targetNoteId), blockId, targetBlockId, position },
-    { headers: await noteCsrfHeaders() },
+    { headers: await csrfHeaders() },
   );
 }
 
 export async function trashNote(noteId: string): Promise<void> {
   //휴지통
   await api.delete(`/notes/${noteId}`, {
-    headers: await noteCsrfHeaders(),
+    headers: await csrfHeaders(),
   });
 }
 
@@ -307,20 +299,20 @@ export async function fetchTrashedNotes(signal?: AbortSignal): Promise<Note[]> {
 
 export async function permanentlyDeleteNote(noteId: number): Promise<void> {
   await api.delete(`/notes/trash/${noteId}`, {
-    headers: await noteCsrfHeaders(),
+    headers: await csrfHeaders(),
   });
 }
 
 export async function restoreNote(noteId: number): Promise<void> {
   await api.patch(`/notes/trash/${noteId}/restore`, null, {
-    headers: await noteCsrfHeaders(),
+    headers: await csrfHeaders(),
   }); //복원할 노트 번호를 url로 전달
 }
 
 //휴지통 전체 비우기
 export async function emptyTrash(): Promise<void> {
   await api.delete("/notes/trash", {
-    headers: await noteCsrfHeaders(),
+    headers: await csrfHeaders(),
   });
 }
 
@@ -342,13 +334,13 @@ export async function fetchFavoriteNotes(
 
 export async function addFavoriteNote(noteId: number): Promise<void> {
   await api.put(`/notes/${noteId}/favorite`, undefined, {
-    headers: await noteCsrfHeaders(),
+    headers: await csrfHeaders(),
   });
 }
 
 export async function removeFavoriteNote(noteId: number): Promise<void> {
   await api.delete(`/notes/${noteId}/favorite`, {
-    headers: await noteCsrfHeaders(),
+    headers: await csrfHeaders(),
   });
 }
 //카테고리 조회
@@ -365,7 +357,7 @@ export async function createNoteCategory(name: string): Promise<number> {
   const { data } = await api.post<number>(
     "/notes/categories",
     { name },
-    { headers: await noteCsrfHeaders() },
+    { headers: await csrfHeaders() },
   );
   return data;
 }
@@ -379,7 +371,7 @@ export async function changeNoteCategory(
   await api.patch(
     `/notes/${noteId}/category`,
     { categoryId },
-    { headers: await noteCsrfHeaders() },
+    { headers: await csrfHeaders() },
   );
 }
 // 하위 페이지를 내 자료의 카테고리로 옮긴다.
@@ -390,7 +382,7 @@ export async function moveChildNoteToCategory(
   await api.patch(
     `/notes/${noteId}/move-to-category`,
     { categoryId },
-    { headers: await noteCsrfHeaders() },
+    { headers: await csrfHeaders() },
   );
 }
 
@@ -402,13 +394,13 @@ export async function renameNoteCategory(
   await api.patch(
     `/notes/categories/${categoryId}`,
     { name },
-    { headers: await noteCsrfHeaders() },
+    { headers: await csrfHeaders() },
   );
 }
 
 export async function deleteNoteCategory(categoryId: number): Promise<void> {
   await api.delete(`/notes/categories/${categoryId}`, {
-    headers: await noteCsrfHeaders(),
+    headers: await csrfHeaders(),
   });
 }
 

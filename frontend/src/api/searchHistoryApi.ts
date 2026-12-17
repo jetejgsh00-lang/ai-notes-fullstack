@@ -1,5 +1,5 @@
 // 최근 검색어를 조회·기록·삭제한다.
-import api from "./axios";
+import api, { csrfHeaders } from "./axios";
 
 export interface SearchHistory {
   id: number;
@@ -13,22 +13,15 @@ export async function fetchSearchHistory(): Promise<SearchHistory[]> {
 }
 //검색어 저장
 export async function saveSearchHistory(keyword: string): Promise<void> {
-  const { data: csrf } = await api.get<{ headerName: string; token: string }>(
-    "/users/csrf",
-  );
-
   await api.post(
     "/search-history",
     { keyword },
-    { headers: { [csrf.headerName]: csrf.token } },
+    { headers: await csrfHeaders() },
   );
 }
 //검색 기록 삭제
 export async function deleteSearchHistory(id: number): Promise<void> {
-  const { data: csrf } = await api.get<{ headerName: string; token: string }>(
-    "/users/csrf",
-  );
   await api.delete(`/search-history/${id}`, {
-    headers: { [csrf.headerName]: csrf.token },
+    headers: await csrfHeaders(),
   });
 }

@@ -1,5 +1,6 @@
 import {
   BrowserRouter,
+  Link,
   Navigate,
   Route,
   Routes,
@@ -14,7 +15,6 @@ import Layout from "./components/Layout";
 import Settings from "./pages/settings/Settings";
 import AiUsage from "./pages/settings/AiUsage";
 import Help from "./pages/Help";
-import TiptapTest from "./components/note/TiptapTest";
 import NoteTrash from "./pages/note/NoteTrash";
 import NoteTrashDetail from "./pages/note/NoteTrashDetail";
 import PostWrite from "./pages/post/PostWrite";
@@ -59,7 +59,17 @@ function App() {
             <Route path="trash/:noteId" element={<NoteTrashDetail />} />
           </Route>
         </Route>
-        <Route path="/editor-test" element={<TiptapTest />} />
+        <Route
+          path="*"
+          element={
+            <main className="login-screen">
+              <section className="login-card">
+                <h1>페이지를 찾을 수 없어요</h1>
+                <Link to="/posts">게시판으로 이동</Link>
+              </section>
+            </main>
+          }
+        />
       </Routes>
       <SiteCopyright />
     </BrowserRouter>

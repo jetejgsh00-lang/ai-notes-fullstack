@@ -1,5 +1,5 @@
 // 회원가입, 로그인과 세션 관련 요청을 보낸다.
-import api from "./axios";
+import api, { csrfHeaders } from "./axios";
 
 export interface Member {
   id: number;
@@ -7,19 +7,9 @@ export interface Member {
   nickname: string;
 }
 
-interface CsrfResponse {
-  headerName: string;
-  token: string;
-}
-
 export async function getCurrentMember(signal?: AbortSignal): Promise<Member> {
   const response = await api.get<Member>("/users/me", { signal });
   return response.data;
-}
-
-async function csrfHeaders(): Promise<Record<string, string>> {
-  const { data } = await api.get<CsrfResponse>("/users/csrf");
-  return { [data.headerName]: data.token };
 }
 
 export async function register(details: {

@@ -522,6 +522,8 @@ app.whenReady().then(async () => {
         preload: path.join(__dirname, "preload.cjs"),
         contextIsolation: true,
         nodeIntegration: false,
+        // 포스트잇 화면을 그리는 프로세스의 운영체제 접근을 제한한다.
+        sandbox: true,
       },
     });
   }

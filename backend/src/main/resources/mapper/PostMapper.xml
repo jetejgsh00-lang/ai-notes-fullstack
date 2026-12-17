@@ -5,12 +5,62 @@
 
 <mapper namespace="org.cloud.notes.mapper.PostMapper">
 
-    <select id="selectPosts" resultType="PostDto">
-        SELECT p.id, p.user_id AS userId, p.title, p.content, p.category, p.room_id AS roomId,
-               u.nickname AS authorNickname, p.created_at AS createdAt, p.updated_at AS updatedAt
+    <!-- 화면에 표시하는 해시태그와 같이 구분자를 #으로, 태그 안의 공백을 _로 바꾼다. -->
+    <sql id="postHashtags">
+        NULLIF(LOWER(CONCAT('#', REPLACE(
+            REGEXP_REPLACE(
+                TRIM(BOTH ',' FROM REGEXP_REPLACE(TRIM(COALESCE(p.category, '')),
+                    '[[:space:]]*[,#]+[[:space:]]*', ',')),
+                '[[:space:]]+', '_'),
+            ',', ' #'))), '#')
+    </sql>
+
+    <sql id="postSearchFrom">
         FROM posts p
         JOIN users u ON u.id = p.user_id
+        <where>
+            <if test="room != null">
+                p.room_id = #{room}
+            </if>
+            <if test="query != ''">
+                <!-- LOCATE는 %와 _도 검색어에 입력한 문자 그대로 찾는다. -->
+                AND
+                <choose>
+                    <when test="field == 'title'">LOCATE(#{query}, LOWER(p.title)) &gt; 0</when>
+                    <when test="field == 'content'">LOCATE(#{query}, LOWER(p.content)) &gt; 0</when>
+                    <when test="field == 'author'">LOCATE(#{query}, LOWER(u.nickname)) &gt; 0</when>
+                    <when test="field == 'date'">DATE_FORMAT(p.created_at, '%Y-%m-%d') = #{query}</when>
+                    <when test="field == 'hashtag'">
+                        (LOCATE(#{query}, <include refid="postHashtags"/>) &gt; 0
+                         OR LOCATE(REGEXP_REPLACE(#{query}, '[[:space:]]+', '_'),
+                            <include refid="postHashtags"/>) &gt; 0)
+                    </when>
+                    <otherwise>
+                        (LOCATE(#{query}, LOWER(p.title)) &gt; 0
+                         OR LOCATE(#{query}, LOWER(p.content)) &gt; 0
+                         OR LOCATE(#{query}, LOWER(u.nickname)) &gt; 0
+                         OR LOCATE(#{query}, DATE_FORMAT(p.created_at, '%Y-%m-%d')) &gt; 0
+                         OR LOCATE(#{query}, <include refid="postHashtags"/>) &gt; 0
+                         OR LOCATE(REGEXP_REPLACE(#{query}, '[[:space:]]+', '_'),
+                            <include refid="postHashtags"/>) &gt; 0)
+                    </otherwise>
+                </choose>
+            </if>
+        </where>
+    </sql>
+
+    <!-- 목록과 전체 개수에 같은 검색 조건을 적용한다. -->
+    <select id="countPosts" resultType="long">
+        SELECT COUNT(*)
+        <include refid="postSearchFrom"/>
+    </select>
+
+    <select id="selectPosts" resultType="org.cloud.notes.dto.PostSummaryDto">
+        SELECT p.id, p.user_id AS userId, p.title, p.category, p.room_id AS roomId,
+               u.nickname AS authorNickname, p.created_at AS createdAt
+        <include refid="postSearchFrom"/>
         ORDER BY p.created_at DESC, p.id DESC
+        LIMIT #{limit} OFFSET #{offset}
     </select>
 
     <select id="selectPostById" resultType="PostDto">

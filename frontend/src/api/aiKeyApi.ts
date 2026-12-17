@@ -1,5 +1,5 @@
 // 서비스별 AI 키의 등록 상태를 조회하고 등록·삭제를 요청한다.
-import api from "./axios";
+import api, { csrfHeaders } from "./axios";
 
 //ai키 연결
 export interface AiKeyStatus {
@@ -19,26 +19,19 @@ export async function fetchAiKeyStatus(
   return data;
 }
 
-async function aiKeyCsrfHeaders(): Promise<Record<string, string>> {
-  const { data } = await api.get<{ headerName: string; token: string }>(
-    "/users/csrf",
-  );
-  return { [data.headerName]: data.token };
-}
-
 export async function saveAiKey(provider: AiKeyProvider, apiKey: string): Promise<void> {
   await api.put(
     aiKeyPath(provider),
     { apiKey },
     {
-      headers: await aiKeyCsrfHeaders(),
+      headers: await csrfHeaders(),
     },
   );
 }
 
 export async function deleteAiKey(provider: AiKeyProvider): Promise<void> {
   await api.delete(aiKeyPath(provider), {
-    headers: await aiKeyCsrfHeaders(),
+    headers: await csrfHeaders(),
   });
 }
 

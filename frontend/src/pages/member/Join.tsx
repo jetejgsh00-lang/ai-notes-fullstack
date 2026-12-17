@@ -19,6 +19,11 @@ export default function Join() {
     if (submitting) return;
 
     const values = new FormData(event.currentTarget);
+    const password = String(values.get("password"));
+    if (new TextEncoder().encode(password).byteLength > 72) {
+      setError("비밀번호는 UTF-8 기준 72바이트 이하여야 합니다.");
+      return;
+    }
     setSubmitting(true);
     setError("");
 
@@ -26,7 +31,7 @@ export default function Join() {
       await register({
         loginId: String(values.get("loginId")).trim(),
         email: String(values.get("email")).trim(),
-        password: String(values.get("password")),
+        password,
         nickname: String(values.get("nickname")).trim(),
       });
       setJoined(true);
@@ -61,7 +66,7 @@ export default function Join() {
             <label htmlFor="join-email">이메일</label>
             <input id="join-email" name="email" type="email" autoComplete="email" maxLength={255} required />
             <label htmlFor="join-password">비밀번호</label>
-            <input id="join-password" name="password" type="password" autoComplete="new-password" required />
+            <input id="join-password" name="password" type="password" autoComplete="new-password" minLength={8} maxLength={72} required />
             <label htmlFor="join-nickname">닉네임</label>
             <input id="join-nickname" name="nickname" autoComplete="nickname" maxLength={50} pattern=".*\S.*" required />
             {error && <p className="login-error" role="alert">{error}</p>}

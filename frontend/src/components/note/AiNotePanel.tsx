@@ -905,7 +905,6 @@ export default function AiNotePanel({
 
   // 퀴즈만들기
   async function handleCreateQuiz() {
-    console.log("퀴즈 버튼 클릭");
     if (
       keyStatus !== "registered" ||
       blocked ||

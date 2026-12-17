@@ -1,5 +1,6 @@
 package org.cloud.notes.controller;
 
+import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 
 import org.cloud.notes.dto.RegisterRequestDto;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -34,7 +36,10 @@ public class MemberController {
 	
 	@PostMapping("/join")
 	@ResponseStatus(HttpStatus.CREATED)
-	public void register(@RequestBody RegisterRequestDto request) {
+	public void register(@Valid @RequestBody RegisterRequestDto request) {
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호는 UTF-8 기준 72바이트 이하여야 합니다.");
+        }
 		try {
 			memberService.register(
 					request.loginId(),

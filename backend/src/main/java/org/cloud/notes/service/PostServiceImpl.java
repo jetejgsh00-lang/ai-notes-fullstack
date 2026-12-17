@@ -3,11 +3,13 @@ package org.cloud.notes.service;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 import org.cloud.notes.dto.PostDto;
+import org.cloud.notes.dto.PostSummaryDto;
 import org.cloud.notes.mapper.PostMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,9 @@ import tools.jackson.databind.node.ObjectNode;
 // 게시글과 공유 이미지 복사본의 저장·정리를 처리한다.
 public class PostServiceImpl implements PostService {
 
+    private static final int POSTS_PER_PAGE = 10;
+    private static final Set<String> SEARCH_FIELDS = Set.of(
+            "all", "title", "content", "author", "date", "hashtag");
     private static final Pattern NOTE_IMAGE_PATH = Pattern.compile(
             "/api/notes/([1-9][0-9]*)/images/([0-9a-fA-F-]{36})"
             ); //파일이름 범위
@@ -40,8 +45,20 @@ public class PostServiceImpl implements PostService {
     private final ImageStorageService imageStorageService;
 
     @Override
-    public List<PostDto> selectPosts() {
-        return postMapper.selectPosts();
+    @Transactional(readOnly = true)
+    public PostPage selectPosts(int page, String room, String field, String keyword) {
+        String roomFilter = room == null || room.isBlank() ? null : room;
+        String searchField = SEARCH_FIELDS.contains(field) ? field : "all";
+        String query = keyword.strip().toLowerCase(Locale.ROOT);
+        long total = postMapper.countPosts(roomFilter, searchField, query);
+
+        // 마지막 페이지의 글이 지워져도 존재하는 마지막 페이지를 보여준다.
+        int totalPages = (int) Math.max(1L, (total + POSTS_PER_PAGE - 1) / POSTS_PER_PAGE);
+        int currentPage = Math.min(Math.max(page, 1), totalPages);
+        long offset = (long) (currentPage - 1) * POSTS_PER_PAGE;
+        List<PostSummaryDto> items = total == 0 ? List.of()
+                : postMapper.selectPosts(roomFilter, searchField, query, POSTS_PER_PAGE, offset);
+        return new PostPage(items, currentPage, totalPages);
     }
 
     @Override

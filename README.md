@@ -8,12 +8,14 @@ React·TypeScript 프런트엔드와 Spring Boot·MyBatis·MySQL 백엔드로 �
 
 1. MySQL에 빈 DB를 만드는 경우 `ai_notes_db`를 선택한 뒤 `backend/db/schema.sql`을 한 번 실행합니다. 기존 DB에는 전체 스키마를 다시 실행하지 않습니다.
 2. `backend/ai-notes-local.properties.example`을 `backend/ai-notes-local.properties`로 복사하고 MySQL 접속 정보를 입력합니다. 실제 값이 들어가는 파일은 Git에서 제외됩니다.
-3. 백엔드 폴더를 작업 디렉터리로 설정하고 `.\gradlew.bat bootRun`을 실행합니다. Eclipse로 실행할 때도 Working directory를 `backend`로 설정합니다. 백엔드는 기본 포트 8080을 사용합니다.
+3. 백엔드 폴더에서 Windows는 `.\gradlew.bat bootRun`, macOS와 Linux는 `./gradlew bootRun`을 실행합니다. Eclipse로 실행할 때도 Working directory를 `backend`로 설정합니다. 백엔드는 기본 포트 8080을 사용합니다.
 4. `frontend`에서 `npm ci`로 의존성을 설치한 뒤 `npm run dev`로 실행합니다. 브라우저에서 [AI Notes](http://localhost:5173/)를 엽니다.
 
-Gemini API 키 저장에는 서버 암호화 키가 필요합니다. `AI_NOTES_KEY_ENCRYPTION_KEY`를 환경 변수나 로컬 설정 파일에 지정합니다. 값은 Base64로 인코딩한 32바이트 키입니다. 이미 저장된 Gemini 키가 있는 DB는 기존 암호화 키를 계속 사용합니다.
+백엔드를 시작하려면 AI API 키 저장에 사용할 서버 암호화 키가 필요합니다. `AI_NOTES_KEY_ENCRYPTION_KEY`를 환경 변수나 로컬 설정 파일에 지정합니다. 값은 Base64로 인코딩한 32바이트 키입니다. 새 키는 OpenSSL에서 `openssl rand -base64 32`로 만들 수 있습니다. 이미 저장된 Gemini 키가 있는 DB는 기존 암호화 키를 계속 사용합니다.
 
 ## Windows 포스트잇 위젯
+
+위젯은 로컬 실행용입니다. 웹 개발 서버는 5173번, Spring Boot는 8080번 포트를 사용합니다.
 
 Node.js와 npm이 필요합니다. 저장소 루트에서 터미널 두 개를 열어 각각 실행합니다.
 
@@ -230,3 +232,16 @@ ALTER TABLE chat_rooms ADD COLUMN source VARCHAR(30) DEFAULT NULL COMMENT '대�
 - **AI 노트 → 외부 자료와 파일**에서 공개 HTTPS 주소의 본문이나 텍스트 파일을 불러올 수 있습니다. AI 요청에는 화면에서 확인한 발췌문만 포함됩니다.
 - 외부 웹페이지는 브라우저 교차 출처 접근을 허용해야 합니다. 직접 가져올 수 없는 경우 원본을 열어 내려받은 뒤 파일을 선택할 수 있습니다.
 - 자료 제목 옆의 **파일 첨부** 버튼이나 본문 드래그 앤 드롭으로 최대 10MB의 파일을 첨부합니다. 파일 블록으로 다운로드할 수 있으며, 서버에서는 계정별로 저장합니다.
+
+## 파일 첨부와 위젯 코드
+
+| 파일 | 역할 |
+| --- | --- |
+| `NoteFileController.java` | 계정별 첨부파일 업로드와 다운로드 |
+| `WidgetMemoSyncController.java`, `WidgetMemoSyncService.java` | 서버 메모 저장·조회와 버전 확인 |
+| `WidgetAccountLinkService.java` | 웹 로그인 계정과 위젯을 연결하는 일회용 코드 |
+| `AiKeyCipher.java`, `GeminiUsageService.java` | AI 키 암호화와 Gemini 사용량 기록 |
+| `widget/main.cjs`, `preload.cjs` | Electron 창·트레이 관리와 렌더러에 노출하는 API |
+| `widget/memo-bridge.cjs`, `memo-snapshot.cjs` | 로컬 요청 처리, 메모 백업과 복원 |
+| `widget/index.html`, `renderer.js`, `memo-theme.css` | 메모 화면, 편집 동작, 테마 |
+| `widget/drag-preview.html`, `tray-icon.png` | 드래그 미리보기와 트레이 아이콘 |

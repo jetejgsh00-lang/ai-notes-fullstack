@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import useWidgetNavigation from "../hooks/useWidgetNavigation";
 import BoardTransitionLink from "./BoardTransitionLink";
 import AnimatedNoteLogo from "./AnimatedNoteLogo";
@@ -6,6 +7,7 @@ import { createPortal } from "react-dom";
 import {
   Link,
   NavLink,
+  Navigate,
   Outlet,
   useLocation,
   useNavigate,
@@ -141,6 +143,8 @@ export default function Layout() {
     undefined,
   );
   useWidgetNavigation(memberId);
+  const [sessionCheckFailed, setSessionCheckFailed] = useState(false);
+  const privatePage = /^\/mypage(?:\/|$)/i.test(pathname) || /^\/posts\/write\/?$/i.test(pathname);
   const signedIn = memberId === undefined ? null : memberId !== null;
   const [loggingOut, setLoggingOut] = useState(false);
   const [showLogoutChoice, setShowLogoutChoice] = useState(false);
@@ -164,8 +168,13 @@ export default function Layout() {
       .then((member) => {
         if (!controller.signal.aborted) setMemberId(member.id);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setMemberId(null);
+      .catch((cause) => {
+        if (controller.signal.aborted) return;
+        if (isAxiosError(cause) && [401, 403].includes(cause.response?.status ?? 0)) {
+          setMemberId(null);
+        } else {
+          setSessionCheckFailed(true);
+        }
       });
     return () => controller.abort();
   }, []);
@@ -498,19 +507,32 @@ export default function Layout() {
         {searchOpen && (
           <NoteSearchDialog onClose={() => setSearchOpen(false)} />
         )}
-        <Outlet
-          context={{
-            signedIn,
-            openSearch,
-            memberId,
-            sidebarNotes,
-            setSidebarNotes,
-            favoriteNotes,
-            setFavoriteNotes,
-            pinnedCategory,
-            pinCategory,
-          }}
-        />
+        {privatePage && signedIn === false ? (
+          <Navigate to="/login" replace />
+        ) : privatePage && signedIn === null ? (
+          sessionCheckFailed ? (
+            <div role="alert">
+              <p>로그인 상태를 확인하지 못했어요.</p>
+              <button type="button" onClick={() => window.location.reload()}>다시 시도</button>
+            </div>
+          ) : (
+            <p role="status">로그인 상태 확인 중…</p>
+          )
+        ) : (
+          <Outlet
+            context={{
+              signedIn,
+              openSearch,
+              memberId,
+              sidebarNotes,
+              setSidebarNotes,
+              favoriteNotes,
+              setFavoriteNotes,
+              pinnedCategory,
+              pinCategory,
+            }}
+          />
+        )}
       </div>
     </div>
   );

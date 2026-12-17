@@ -3,13 +3,11 @@ import { boardRooms, findBoardRoom } from "../../utils/boardRooms";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 import { fetchPost } from "../../api/postApi";
-import type { Post } from "../../api/postApi";
+import type { PostPage } from "../../api/postApi";
 import { getCurrentMember } from "../../api/memberApi";
 import PostHashtags from "./PostHashtags";
-import { getPostHashtags } from "../../utils/postHashtags";
 import "../../App.css";
 
-const POSTS_PER_PAGE = 10;
 const PAGE_LINK_COUNT = 5;
 
 const SEARCH_FIELDS = {
@@ -26,23 +24,6 @@ function getSearchField(value: string | null): SearchField {
   return value && Object.hasOwn(SEARCH_FIELDS, value) ? value as SearchField : "all";
 }
 
-// 날짜는 작성일이 같은 글을 찾고, 다른 기준은 검색어가 포함된 글을 찾는다.
-function matchesPost(post: Post, field: SearchField, query: string) {
-  if (!query) return true;
-  const values = {
-    title: post.title,
-    content: post.content,
-    author: post.authorNickname ?? "",
-    date: post.createdAt?.slice(0, 10) ?? "",
-    hashtag: getPostHashtags(post.category).map((tag) => `#${tag}`).join(" "),
-  };
-  if (field === "date") return values.date === query;
-  const candidates = field === "all" ? Object.values(values) : [values[field]];
-  return candidates.some((value) => value.toLowerCase().includes(query)) ||
-    ((field === "hashtag" || field === "all") &&
-      values.hashtag.toLowerCase().includes(query.replace(/\s+/g, "_")));
-}
-
 // 게시판 글을 검색하고 페이지 단위로 보여준다.
 export default function PostList() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -50,20 +31,37 @@ export default function PostList() {
   const { state } = useLocation();
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
   const [myId, setMyId] = useState<number | null>(null); //내글 표기
-  const [posts, setPosts] = useState<Post[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [result, setResult] = useState<{ key: string; data: PostPage | null }>();
+  const searchField = getSearchField(searchParams.get("field"));
+  const keyword = searchParams.get("q") ?? "";
+  const room = findBoardRoom(searchParams.get("room"));
+  const roomId = room?.id;
+  const query = keyword.trim();
+  const pageParam = Number(searchParams.get("page"));
+  const requestedPage = Number.isSafeInteger(pageParam)
+    ? Math.min(Math.max(1, pageParam), 2_147_483_647)
+    : 1;
+  const requestKey = JSON.stringify([requestedPage, roomId, searchField, query]);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchPost(controller.signal)
-      .then(setPosts)
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
+    // 입력 중 연속 요청을 줄이고, 조건이 바뀌면 이전 응답을 버린다.
+    const timer = window.setTimeout(() => {
+      fetchPost({ page: requestedPage, room: roomId, field: searchField, q: query }, controller.signal)
+        .then((data) => {
+          if (!controller.signal.aborted) setResult({ key: requestKey, data });
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setResult({ key: requestKey, data: null });
+        });
+    }, query ? 250 : 0);
 
-    return () => controller.abort();
-  }, []);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [requestedPage, roomId, searchField, query, requestKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,29 +75,15 @@ export default function PostList() {
       });
     return () => controller.abort();
   }, []);
-  const searchField = getSearchField(searchParams.get("field"));
-  const keyword = searchParams.get("q") ?? "";
-  // URL의 room 값으로 현재 보고 있는 방을 정한다.
-  const room = findBoardRoom(searchParams.get("room"));
-  const query = keyword.trim().toLowerCase();
-  const matchingPosts = (posts ?? []).filter((post) =>
-    (!room || (post.roomId ?? "free") === room.id) &&
-    matchesPost(post, searchField, query),
-  );
-  const pageCount = Math.max(1, Math.ceil(matchingPosts.length / POSTS_PER_PAGE));
-  const requestedPage = Number(searchParams.get("page"));
-  const page = Number.isSafeInteger(requestedPage)
-    ? Math.min(Math.max(1, requestedPage), pageCount)
-    : 1;
+  const currentResult = result?.key === requestKey ? result : undefined;
+  const page = currentResult?.data?.page ?? 1;
+  const pageCount = currentResult?.data?.totalPages ?? 1;
+  const visiblePosts = currentResult?.data?.items ?? [];
   const firstPage = Math.max(1, Math.min(page - 2, pageCount - PAGE_LINK_COUNT + 1));
   const pageNumbers = Array.from(
     { length: Math.min(PAGE_LINK_COUNT, pageCount) },
     (_, index) => firstPage + index,
   );
-  // 방과 검색어로 거른 게시글을 한 페이지에 10개씩 보여준다.
-  const pageStart = (page - 1) * POSTS_PER_PAGE;
-  const visiblePosts = matchingPosts.slice(pageStart, pageStart + POSTS_PER_PAGE);
-
   // 방을 바꿀 때 검색 조건은 유지하고 페이지 번호만 초기화한다.
   function roomLink(roomId?: string) {
     const params = new URLSearchParams(searchParams);
@@ -175,11 +159,11 @@ export default function PostList() {
             <Link className="access-action access-primary" to="/login">로그인</Link>
           </div>
         )}
-        {failed ? (
-          <p role="alert">게시글을 불러오지 못했습니다.</p>
-        ) : posts === null ? (
+        {!currentResult ? (
           <p role="status">게시글을 불러오는 중입니다.</p>
-        ) : matchingPosts.length === 0 ? (
+        ) : currentResult.data === null ? (
+          <p role="alert">게시글을 불러오지 못했습니다.</p>
+        ) : visiblePosts.length === 0 ? (
           <p>{query ? "검색 결과가 없습니다." : "등록된 게시글이 없습니다."}</p>
         ) : (
           <ul className="post-titles">
