@@ -5,6 +5,7 @@ import javax.sql.DataSource;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.SqlSessionFactoryBean;
 import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -30,7 +31,12 @@ public class DatabaseConfig {
 	}
 	
 	@Bean
-	public DataSource dataSource(HikariConfig hikariConfig) {
+	public DataSource dataSource(HikariConfig hikariConfig, @Value("${DB_USERNAME:}") String dbUsername) {
+		// 연결 풀을 만들기 전에 앱 전용 계정 설정을 확인한다.
+		if (dbUsername.isBlank()) {
+			throw new IllegalStateException("DB_USERNAME을 설정하세요. Eclipse 실행 설정의 Environment를 확인하세요.");
+		}
+		hikariConfig.setUsername(dbUsername);
 		return new HikariDataSource(hikariConfig);
 	}
 	

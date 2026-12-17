@@ -7,7 +7,7 @@ React·TypeScript 프런트엔드와 Spring Boot·MyBatis·MySQL 백엔드로 �
 이 저장소의 `backend`, `frontend`, `widget`을 각각 실행합니다. 백엔드는 Java 21과 MySQL 8이 필요합니다. 프런트엔드와 위젯은 Node.js와 npm을 사용합니다.
 
 1. MySQL에 빈 DB를 만드는 경우 `ai_notes_db`를 선택한 뒤 `backend/db/schema.sql`을 한 번 실행합니다. 기존 DB에는 전체 스키마를 다시 실행하지 않습니다.
-2. `backend/ai-notes-local.properties.example`을 `backend/ai-notes-local.properties`로 복사하고 MySQL 접속 정보를 입력합니다. 실제 값이 들어가는 파일은 Git에서 제외됩니다.
+2. MySQL 관리자 계정으로 `backend/db/create_app_user.sql`을 한 번 실행합니다. 백엔드 실행 환경에 `DB_USERNAME=ai_notes_app`과 생성된 비밀번호를 `DB_PASSWORD`로 설정합니다. Eclipse에서는 **Run Configurations → Environment**에서 지정합니다. 여러 로컬 설정이 필요하면 `backend/ai-notes-local.properties.example`을 복사해 Git에서 제외된 `backend/ai-notes-local.properties`에 값을 지정할 수 있습니다.
 3. 백엔드 폴더에서 Windows는 `.\gradlew.bat bootRun`, macOS와 Linux는 `./gradlew bootRun`을 실행합니다. Eclipse로 실행할 때도 Working directory를 `backend`로 설정합니다. 백엔드는 기본 포트 8080을 사용합니다.
 4. `frontend`에서 `npm ci`로 의존성을 설치한 뒤 `npm run dev`로 실행합니다. 브라우저에서 [AI Notes](http://localhost:5173/)를 엽니다.
 

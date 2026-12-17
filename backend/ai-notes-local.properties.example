@@ -1,5 +1,4 @@
 spring.datasource.hikari.jdbc-url=jdbc:mysql://localhost:3306/ai_notes_db
-spring.datasource.hikari.username=
-spring.datasource.hikari.password=
+# DB_USERNAME과 DB_PASSWORD는 백엔드 실행 환경에서 설정한다.
 # Gemini API 키를 저장할 때 사용하는 서버 암호화 키
 # AI_NOTES_KEY_ENCRYPTION_KEY=
