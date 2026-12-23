@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld("memoApi", {
   save: (text, memoId, formatting) => ipcRenderer.invoke("memo:save", text, memoId, formatting),
   loadTabs: () => ipcRenderer.invoke("memo:tabs-load"),
   createTab: () => ipcRenderer.invoke("memo:tab-create"),
+  // 탭을 창 밖으로 끌어낸 위치를 메인 프로세스에 전달한다.
   detachTab: (memoId, x, y) =>
     ipcRenderer.invoke("memo:tab-detach", memoId, x, y), //메모분리
   setTabDragOutside: (memoId, outside, title, text) =>
@@ -48,6 +49,7 @@ contextBridge.exposeInMainWorld("memoApi", {
   renameTab: (memoId, title) =>
     ipcRenderer.invoke("memo:tab-rename", memoId, title),
   deleteTab: (memoId) => ipcRenderer.invoke("memo:tab-delete", memoId),
+  // 캡처 파일과 문단별 배치 정보는 메모 번호를 기준으로 관리한다.
   saveImage: (bytes, memoId) =>
     ipcRenderer.invoke("memo:image-save", bytes, memoId),
   deleteImage: (memoId, imageId, copyToClipboard = false) =>
@@ -59,6 +61,7 @@ contextBridge.exposeInMainWorld("memoApi", {
     ipcRenderer.invoke("memo:image-layout-save", memoId, layout), //layout: 이미지 배치위치 배열
   openAiPage: (text, memoId, layout) =>
     ipcRenderer.invoke("memo:open-ai-page", text, memoId, layout), //ai페이지를 Electron에 넘김
+  // 웹에서 보낸 글을 메모에 저장한 뒤 성공 여부를 돌려준다.
   onAppend: (callback) => {
     ipcRenderer.on("memo:append", async (_event, id, text) => {
       let saved = false;

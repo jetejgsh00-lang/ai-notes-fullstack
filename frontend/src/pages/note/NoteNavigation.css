@@ -1,3 +1,4 @@
+/* 페이지 이동을 보류할 때 안내 문구와 선택 버튼을 한 줄에 배치한다. */
 .note-navigation-status {
   display: flex;
   align-items: center;

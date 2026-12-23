@@ -159,6 +159,7 @@
   max-height: 88dvh;
 }
 
+/* 자료 검색 창에 결과 목록과 본문 미리보기를 배치한다. */
 .note-search-dialog[open] {
   display: flex;
   flex-direction: column;
@@ -343,6 +344,7 @@
   margin-block: 0.75rem 1rem;
 }
 
+/* 슬래시 입력으로 여는 블록 선택 메뉴다. */
 .note-slash-menu {
   position: absolute;
   z-index: var(--z-dropdown);
@@ -591,6 +593,7 @@
   text-overflow: ellipsis;
 }
 
+/* 분할 화면에서 다른 자료를 고르는 도구 모음이다. */
 .note-split-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -812,6 +815,7 @@
   transform: translateY(-100%);
 }
 
+/* 표를 편집할 때 셀과 크기 조절 영역을 배치한다. */
 .note-table-editor {
   display: grid;
   grid-template-columns: minmax(0, max-content) auto;
@@ -1251,6 +1255,7 @@ textarea.note-code-body {
   outline: none;
 }
 
+/* 하위 페이지와 연결된 블록을 본문에서 구분한다. */
 .note-page-block-link {
   display: inline-flex;
   align-items: center;
@@ -1618,6 +1623,7 @@ textarea.note-code-body {
   line-height: 21px;
 }
 
+/* 인쇄할 때 사용할 노트 본문 영역이다. */
 .note-print-sheet {
   display: none;
 }
@@ -1833,6 +1839,7 @@ textarea.note-code-body {
   }
 }
 
+/* 글자 서식 메뉴의 선택 항목과 미리보기를 배치한다. */
 .note-format-picker-field {
   display: grid;
   gap: 0.2rem;
@@ -2153,6 +2160,7 @@ textarea.note-code-body {
   }
 }
 
+/* 첨부 파일의 이름과 다운로드 아이콘을 한 블록에 표시한다. */
 .note-file-link {
   display: inline-flex;
   align-items: center;

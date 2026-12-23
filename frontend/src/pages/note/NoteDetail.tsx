@@ -192,6 +192,7 @@ export default function NoteDetail() {
     void navigate(`/mypage/${nextId}`);
   }
 
+  // 분할 보기에서 주 화면과 보조 화면의 역할을 맞바꾼다.
   function swapPrimaryNote() {
     if (!noteId || !splitNoteId || pendingRoleSwap || routeWaiting) return;
     if (primaryReady && splitReady) swapPanes(noteId, splitNoteId);
@@ -905,6 +906,7 @@ function NoteEditor({
 
   const lastTyping = useRef<{ blockId: string; time: number } | null>(null);
 
+  // 편집 전 상태를 기록하고 변경된 블록 목록을 저장 대상으로 반영한다.
   function commitBlockChange(
     change: (blocks: NoteBlock[]) => NoteBlock[],
     typingBlockId?: string,
@@ -984,6 +986,7 @@ function NoteEditor({
     return true;
   }
 
+  // 다른 분할 화면에서 끌어온 블록의 이동을 서버에 요청한다.
   async function receiveSplitBlock(
     targetId: string | null,
     position: BlockDropPosition | "end",
@@ -1122,6 +1125,7 @@ function NoteEditor({
       setCreating(false);
     }
   }
+  // 클립보드의 블록을 현재 노트에 삽입할 수 있도록 준비한다.
   function handlePasteBlocks(
     pasted: NoteBlock[],
     targetId?: string,
@@ -1324,6 +1328,7 @@ function NoteEditor({
   useEffect(() => {
     if (!dirty && !saveBusy) return;
 
+    // 저장이 끝나기 전에 창을 닫거나 새로고침할 때 경고한다.
     function warnBeforeLeaving(event: BeforeUnloadEvent) {
       event.preventDefault();
       event.returnValue = "";
@@ -1436,6 +1441,7 @@ function NoteEditor({
   const [stickyStatus, setStickyStatus] = useState("");
   const [sendingSticky, setSendingSticky] = useState(false);
 
+  // 선택한 글을 이 PC에서 실행 중인 포스트잇으로 보낸다.
   async function sendToStickyNote() {
     if (!selectedText || sendingSticky) return;
     setSendingSticky(true);
@@ -1460,6 +1466,7 @@ function NoteEditor({
     }
   }
 
+  // AI가 응답하는 동안 원본이 바뀌었다면 이전 내용 기준의 편집을 막는다.
   async function applyAiEdit(edit: AiNoteEdit, target: AiNoteEditTarget) {
     // 제안을 만든 뒤 본문이 달라졌으면 이전 위치에 적용하지 않는다.
     if (target.content !== content)

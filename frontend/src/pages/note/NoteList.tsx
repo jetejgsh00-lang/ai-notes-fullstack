@@ -161,6 +161,7 @@ export default function NoteList() {
     }
   }
 
+  // 선택한 자료들을 휴지통으로 옮기고 목록에 결과를 반영한다.
   async function handleTrashSelected() {
     if (!selectingForTrash || trashing || creating || selectedIds.length === 0)
       return;
@@ -257,6 +258,7 @@ export default function NoteList() {
     setClassifiedSelection([]);
   }
 
+  // 드래그가 지나간 범위의 자료를 분류 대상으로 선택한다.
   function updateCategorySelection(event: PointerEvent<HTMLElement>) {
     const start = selectionStart.current;
     if (!start) return;
@@ -347,6 +349,7 @@ export default function NoteList() {
       setManagingCategory(false);
     }
   }
+  // 삭제한 카테고리에 속했던 자료는 미분류로 표시한다.
   async function handleDeleteCategory(category: NoteCategory) {
     if (managingCategory || movingNoteId !== null) return;
     if (

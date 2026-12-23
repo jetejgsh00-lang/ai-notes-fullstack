@@ -6,6 +6,7 @@ export interface NoteTextFormat {
   color?: "red" | "blue" | "green" | "purple";
 }
 
+// 한 블록 안에서 글자 서식이 적용되는 시작점과 끝점을 기록한다.
 export interface NoteTextRange extends NoteTextFormat {
   start: number;
   end: number;
@@ -45,6 +46,7 @@ export const noteHeadingLevels = [
 
 export type NoteHeadingLevel = (typeof noteHeadingLevels)[number]["level"];
 
+// 같은 행에 놓인 블록은 rowId를 공유하고 실제 내용은 종류별로 구분한다.
 export type NoteBlock = { id: string; rowId?: string } & (
   | {
       type: "TEXT";

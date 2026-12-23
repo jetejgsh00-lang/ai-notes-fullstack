@@ -1,5 +1,6 @@
 import "./AnimatedNoteLogo.css";
 
+// A/N 로고의 애니메이션을 여러 화면에서 같은 모양으로 표시한다.
 export default function AnimatedNoteLogo({
   variant = "slash",
   relaxed = false,

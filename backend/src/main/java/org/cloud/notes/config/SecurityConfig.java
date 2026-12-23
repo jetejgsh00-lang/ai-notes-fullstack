@@ -30,6 +30,7 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    // 로그인 아이디로 회원을 조회해 Spring Security가 사용할 인증 정보를 만든다.
     @Bean
     public UserDetailsService userDetailsService(UserMapper userMapper) {
         return loginId -> {
@@ -57,6 +58,7 @@ public class SecurityConfig {
         provider.setPasswordEncoder(encoder);
         ProviderManager passwordAuthentication = new ProviderManager(provider);
 
+        // 비밀번호 검사를 실행하기 전에 해당 계정의 로그인 실패 횟수를 확인한다.
         http.authenticationManager(authentication -> {
                 String loginId = attemptKey(users, authentication.getName());
                 return loginAttempts.authenticate(loginId,

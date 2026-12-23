@@ -41,6 +41,7 @@ function PostWriteForm() {
   const [category, setCategory] = useState("");
   const [error, setError] = useState("");
 
+  // 작성한 글과 함께 공유할 노트 블록을 게시판에 등록한다.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;

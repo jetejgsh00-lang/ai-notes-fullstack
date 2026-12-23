@@ -93,6 +93,7 @@ export default function PostList() {
     return { pathname: "/posts", search: params.toString() };
   }
 
+  // 검색 조건을 유지한 채 다른 결과 페이지로 이동할 주소를 만든다.
   function pageLink(pageNumber: number) {
     const params = new URLSearchParams(searchParams);
     params.set("page", String(pageNumber));

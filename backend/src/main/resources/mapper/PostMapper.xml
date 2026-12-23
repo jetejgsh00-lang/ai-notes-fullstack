@@ -55,6 +55,7 @@
         <include refid="postSearchFrom"/>
     </select>
 
+    <!-- 목록에 필요한 요약 정보만 가져오고 블록 본문은 상세 조회에서 읽는다. -->
     <select id="selectPosts" resultType="org.cloud.notes.dto.PostSummaryDto">
         SELECT p.id, p.user_id AS userId, p.title, p.category, p.room_id AS roomId,
                u.nickname AS authorNickname, p.created_at AS createdAt

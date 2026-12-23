@@ -45,6 +45,7 @@ public class NoteServiceImpl implements NoteService {
         return noteMapper.selectNotesByUserId(userId);
     }
 
+    // 삽입에 성공하면 DB가 발급한 새 노트 번호를 돌려준다.
     @Override
     public Long createNote(Long userId, Long parentNoteId, String title, String content) {
         NoteDto note = new NoteDto();
@@ -75,19 +76,19 @@ public class NoteServiceImpl implements NoteService {
 
     @Override
     public List<NoteDto> listTrashedNotes(Long userId) {
-    	// TODO Auto-generated method stub
+        // 현재 회원이 휴지통으로 보낸 자료만 조회한다.
     	return noteMapper.selectTrashedNotes(userId);
     }
     
     @Override
     public boolean restoreNote(Long id, Long userId) {
-    	// TODO Auto-generated method stub
-    	return noteMapper.restoreNoteById(id, userId) > 0; //boolean이여서
+        // 삭제 시각을 지워 노트를 다시 사용할 수 있게 한다.
+        return noteMapper.restoreNoteById(id, userId) > 0;
     }
     
     @Override
     public boolean permanentlyDeleteNote(Long id, Long userId) {
-    	// TODO Auto-generated method stub
+        // 휴지통에 있는 본인 자료만 영구 삭제한다.
     	return noteMapper.permanentlyDeleteNoteById(id, userId) > 0;
     }
     
@@ -96,13 +97,13 @@ public class NoteServiceImpl implements NoteService {
     
     @Override
     public int emptyTrash(Long userId) {
-    	// TODO Auto-generated method stub
+        // 휴지통을 비운 뒤 실제로 삭제한 행 수를 반환한다.
     	return noteMapper.emptyTrash(userId);
     }
     
     @Override
     public NoteDto getTrashDetail(Long userId, Long id) {
-    	// TODO Auto-generated method stub
+        // 휴지통에 있는 상위 자료의 하위 페이지도 열 수 있도록 조회한다.
     	return noteMapper.selectTrashDetail(userId, id);
     }
 
@@ -235,6 +236,7 @@ public class NoteServiceImpl implements NoteService {
     }
 
 
+    // 서로 다른 노트의 블록 이동은 두 본문을 함께 저장해야 완료된다.
     @Override
     @Transactional
     public void moveBlock(Long userId, Long sourceNoteId, Long targetNoteId, String blockId, String targetBlockId,
@@ -365,7 +367,7 @@ public class NoteServiceImpl implements NoteService {
 
 
 
-    //생성과 이름변경에서 같은 이름큐칙을 적용
+    // 카테고리를 만들거나 이름을 바꿀 때 같은 이름 규칙을 적용한다.
     private String validateCategoryName(String name) {
 		if (name == null || name.isBlank()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "카테고리 이름을 입력해주세요.");

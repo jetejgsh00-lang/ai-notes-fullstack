@@ -64,6 +64,7 @@ function startMemoBridge(
       return;
     }
 
+    // 웹 탭이 위젯에서 열어 달라고 한 메모가 있는지 확인하는 요청이다.
     if (request.method === "GET" && request.url?.startsWith("/memo/navigation?")) {
       const url = new URL(request.url, "http://127.0.0.1");
       const memberId = Number(url.searchParams.get("memberId"));
@@ -181,6 +182,7 @@ function startMemoBridge(
       }
 
       const body = JSON.parse(payload.toString("utf8"));
+      // 초안을 받은 탭의 확인 응답을 대기 중인 요청과 연결한다.
       if (request.url === "/memo/navigation/ack") {
         const ack = navigationAcks.get(body?.token);
         if (!ack || ack.draftId !== body?.draftId) {

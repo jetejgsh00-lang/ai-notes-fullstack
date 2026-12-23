@@ -59,6 +59,7 @@ public class ImageStorageServiceImpl implements ImageStorageService {
         return "/api/notes/" + noteId + "/images/" + imageId;
     }
 
+    // 노트 사이에서 이미지 블록을 옮기면 대상 노트에 이미지 파일을 복사한다.
     @Override
     public String copyToNote(Long userId, Long sourceNoteId, UUID imageId, Long targetNoteId) {
         Resource source = load(userId, sourceNoteId, imageId);

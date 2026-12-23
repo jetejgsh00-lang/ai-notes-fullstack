@@ -28,7 +28,7 @@ public class MemberServiceImpl implements MemberService{
 	
 	@Override
 	public void register(String loginId, String email, String password, String nickname) {
-		// TODO Auto-generated method stub
+		// 비밀번호는 해시로 변환한 뒤 회원 정보에 저장한다.
 		UserDto user = new UserDto();
 		user.setLoginId(loginId);
 		user.setEmail(email);

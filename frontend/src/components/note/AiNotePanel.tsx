@@ -49,6 +49,7 @@ function isPageRequest(text: string) {
   return /페이지/.test(text) && /삽입|넣|추가|연결|만들|생성|링크/.test(text);
 }
 
+// 입력한 문장에서 하위 페이지 저장 요청을 구분한다.
 function isPageSaveRequest(text: string) {
   const request = text.trim().replace(/[.!。！]+$/u, "");
   return (
@@ -141,6 +142,7 @@ type PromptHistoryEntry = {
   date: string;
 };
 
+// 브라우저에 저장된 최근 요청 중 패널에서 읽을 수 있는 항목만 가져온다.
 function readPromptHistory(key: string): PromptHistoryEntry[] {
   try {
     const entries: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
@@ -419,6 +421,7 @@ export default function AiNotePanel({
     readPromptHistory(historyKey),
   );
 
+  // 같은 모드의 중복 질문을 정리하고 최근 요청을 최대 10개까지 보관한다.
   function rememberPrompt(
     text: string,
     requestMode: PromptHistoryEntry["mode"],
@@ -571,6 +574,7 @@ export default function AiNotePanel({
     setSummarizing(false);
   }
 
+  // 저장할 페이지의 내용과 상위 경로를 먼저 제안받는다.
   async function handlePageDraft() {
     if (blocked || activeRequest.current || creatingPage || !prompt.trim()) return;
     // 페이지 초안은 별도의 Gemini 기능이므로 Gemini 키를 확인한다.
@@ -648,6 +652,7 @@ export default function AiNotePanel({
     }
   }
 
+  // 상위 페이지를 직접 고를 수 있도록 내 자료 목록을 불러온다.
   async function handleLoadDestinations() {
     if (loadingPages || creatingPage) return;
     setLoadingPages(true);
@@ -693,6 +698,7 @@ export default function AiNotePanel({
     }
   }
 
+  // 이어서 질문할 때만 이전 답변을 이번 요청에 포함한다.
   async function handleSummarize(continueFromAnswer = false) {
     if (blocked || activeRequest.current || creatingPage) return;
     if (!externalSource && !continueFromAnswer && isPageSaveRequest(prompt)) {
@@ -770,6 +776,7 @@ export default function AiNotePanel({
       finishRequest(request);
     }
   }
+  // 선택한 범위에 대한 편집안을 만들어 적용 전에 확인할 수 있게 한다.
   async function handleEditProposal(
     requestText = prompt.trim(),
     forcePage = false,
@@ -880,6 +887,7 @@ export default function AiNotePanel({
     }
   }
 
+  // 사용자가 확인한 편집안을 노트 편집기에 전달한다.
   async function applyProposal() {
     if (!proposal || blocked || creatingPage || activeRequest.current) return;
     setCreatingPage(true);
@@ -956,6 +964,7 @@ export default function AiNotePanel({
     }
   }
 
+  // 현재 답변을 새 하위 페이지로 저장한다.
   async function handleCreatePage() {
     if (creatingPage || activeRequest.current || pageId || !summary) return;
     const request = new AbortController();
@@ -987,6 +996,7 @@ export default function AiNotePanel({
     if (summaryHost) onCloseSummary();
   }
 
+  // 현재 노트의 본문을 AI 답변으로 교체한다.
   function handleReplaceBody() {
     if (blocked || replaced || !summary) return;
     if (!window.confirm("현재 본문을 AI 요약으로 바꿀까요?")) return;

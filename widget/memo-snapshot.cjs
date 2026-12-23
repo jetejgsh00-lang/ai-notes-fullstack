@@ -18,7 +18,7 @@ async function hasLegacyMemo(directory) {
   return !(await list(directory)).some((entry) => entry.name === ".main-deleted");
 }
 
-// 동기화에는 현재 계정의 메모와 캡처, 배치 파일만 담는다.
+// 현재 계정의 메모와 제목, 캡처, 배치, 글자 서식을 하나의 백업으로 묶는다.
 async function createWidgetSnapshot(directory, getMemoPaths) {
   let totalBytes = 0;
   async function read(file, encoding) {
@@ -151,6 +151,7 @@ function validateWidgetSnapshot(bytes) {
 
   return snapshot;
 }
+// 검증된 백업을 임시 폴더에 풀어 기존 메모를 교체할 준비를 한다.
 async function stageWidgetSnapshot(bytes, accountDirectory) {
   const { memos } = validateWidgetSnapshot(bytes);
   const parent = path.dirname(accountDirectory);

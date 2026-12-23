@@ -76,7 +76,7 @@ retrySave.addEventListener("click", () => {
   const draft = pendingDrafts.get(activeMemoId);
   if (draft) void saveMemo(draft.text).catch(() => {});
 });
-//+로 새탭을만듬, 탑을눌러 글을불러옴
+// 새 메모를 만들거나 기존 탭을 선택해 본문을 불러온다.
 const tabList = document.getElementById("memo-tab-list");
 const addTabButton = document.getElementById("memo-add-tab");
 const memoListMenu = document.getElementById("memo-list-menu");
@@ -135,6 +135,7 @@ function setMemoReadOnly(readOnly) {
   memoImages.setAttribute("aria-readonly", String(readOnly));
 }
 
+// 선택한 탭의 본문과 캡처, 저장된 서식을 편집 화면에 복원한다.
 async function loadMemo() {
   setMemoReadOnly(true);
 
@@ -180,6 +181,7 @@ async function loadMemo() {
   }
 }
 
+// 연속 입력 중에도 저장 요청을 순서대로 처리한다.
 function saveMemo(text) {
   const memoId = activeMemoId;
   const draft = { text };
@@ -357,6 +359,7 @@ function sameMemoLayout(a, b) {
   );
 }
 
+// 저장을 시작한 탭의 번호를 기억해 다른 탭의 메모와 섞이지 않게 한다.
 function persistMemoContent(text, layout) {
   const memoId = activeMemoId;
   const previousLayout = imageLayout;
@@ -464,6 +467,7 @@ async function undoMemoEdit() {
   );
 }
 
+// 본문이나 캡처 위치가 바뀌었을 때만 실행 취소 기록을 남긴다.
 function commitMemoChange(paragraphs, layout, kind, caret, render = true) {
   const text = paragraphs.join("\n\n");
   if (text !== memo.value || !sameMemoLayout(layout, imageLayout)) {
@@ -497,6 +501,7 @@ const memoBlockOptions = [
 const memoSizes = [14, 16, 20, 24, 32];
 const memoColors = ["default", "red", "blue", "green", "purple"];
 
+// 저장된 메모에서 빈 줄을 기준으로 편집할 문단을 나눈다.
 function memoTextParagraphs(text) {
   return text.replace(/\r\n/g, "\n").split(/\n[ \t]*\n/);
 }
@@ -555,6 +560,7 @@ function reconcileMemoFormatting(records, previous, next) {
   });
 }
 
+// 문단 안에서 서식이 적용된 글자 구간을 나눠 그린다.
 function paintMemoParagraph(paragraph, text) {
   const format = memoFormatting.find(
     (item) =>
@@ -627,6 +633,7 @@ function showMemoMenu(label, rect, choices) {
     ) + "px";
 }
 
+// 슬래시 메뉴를 열 수 있는 입력 위치인지 확인한다.
 function maybeOpenMemoSlash(index) {
   const paragraph = memoParagraphs()[index];
   if (paragraph?.textContent !== "/") {
@@ -776,6 +783,7 @@ function memoPoint(node, offset) {
   };
 }
 
+// 브라우저에서 선택한 범위를 메모의 시작 문단과 끝 문단, 글자 위치로 변환한다.
 function memoSelection() {
   const selection = window.getSelection();
   if (!selection?.rangeCount) return null;
@@ -837,6 +845,7 @@ function insertMemoText(paragraphs, { index, offset }, lines) {
   focusMemoParagraph(index + lines.length - 1, caret);
 }
 
+// 선택한 범위 앞뒤의 글을 남겨 두고 새 문단들을 삽입한다.
 function replaceMemoSelection(selection, lines) {
   const paragraphs = readMemoParagraphs();
   takeMemoText(paragraphs, selection);
@@ -931,6 +940,7 @@ function continueMemoList(event, selection) {
   return true;
 }
 
+// 브라우저가 본문을 바꾸기 전에 실행 취소와 문단 편집을 처리한다.
 memoImages.addEventListener("beforeinput", (event) => {
   if (memo.readOnly || movingCapture) {
     event.preventDefault();
@@ -1174,6 +1184,7 @@ memoImages.addEventListener("cut", (event) => {
   focusMemoParagraph(targetIndex, start.offset, false);
 });
 
+// 클립보드 내용을 확인해 이미지와 일반 텍스트를 각각 알맞은 방식으로 붙인다.
 memoImages.addEventListener("paste", (event) => {
   event.preventDefault(); // 브라우저의 기본 붙여넣기를 막는다.
 
@@ -1359,6 +1370,7 @@ function splitSelectedMemoText(selection) {
   }
 }
 
+// 선택한 글을 놓은 위치에 따라 기존 문단에 합치거나 별도 문단으로 옮긴다.
 function moveSelectedMemoText(selection, target) {
   const { boundary, mergeIndex } = target;
   const { start, end } = selection;
@@ -1442,6 +1454,7 @@ function followMemoDrag(event) {
   if (!memoDragFrame) memoDragFrame = requestAnimationFrame(scrollMemoDrag);
 }
 
+// 드래그 중 포인터가 위아래 가장자리에 닿으면 메모를 자동으로 스크롤한다.
 function scrollMemoDrag() {
   memoDragFrame = 0;
   if (!memoDragPoint) return;
@@ -1638,7 +1651,7 @@ function dropMemoImageFiles(event) {
   })();
 }
 
-// 잡은 문단이나 선택한 글자를 줄 사이에 독립된 문단으로 놓는다.
+// 파일은 이미지로 추가하고 문단이나 선택한 글은 놓은 위치로 옮긴다.
 memoImages.addEventListener("drop", (event) => {
   event.preventDefault();
   if (event.dataTransfer.files.length) {
@@ -1691,6 +1704,7 @@ function applyParagraphChange(
   commitMemoChange(paragraphs, layout, kind, caret);
 }
 
+// 캡처를 놓은 문단의 위치로 배치 정보를 갱신한다.
 async function moveCapture(imageId, afterParagraph) {
   if (memo.readOnly || movingCapture) return;
 
@@ -1733,6 +1747,7 @@ function isDeleteKey(event) {
   );
 }
 
+// 잘라내기를 선택하면 캡처를 클립보드에 복사하면서 메모에서 제거한다.
 async function deleteCapture(imageId, cut = false) {
   if (memo.readOnly || movingCapture) return;
 
@@ -1840,6 +1855,7 @@ function splitMemoFormatting(index, offset, text) {
   });
 }
 
+// 문단 중간에 이미지를 붙이면 커서를 기준으로 앞뒤 글을 나눠 그 사이에 놓는다.
 async function handleImagePaste(image, { index, offset }) {
   if (memo.readOnly || movingCapture) return;
 
@@ -1983,7 +1999,7 @@ closeButton.addEventListener("pointerdown", (event) => {
 closeButton.addEventListener("click", (event) => {
   if (event.detail === 0) void hideMemo();
 });
-//탭추가// 탭을 바꾸고, +로 새 탭을 만드는 부분
+// 탭 개수와 창 너비에 맞춰 각 탭의 표시 공간을 계산한다.
 // 탭마다 공간을 나눠 제목을 줄이고, 더 좁으면 메모 아이콘만 표시한다.
 function fitMemoTabs() {
   const tabs = [...tabList.querySelectorAll(".memo-tab")];
@@ -2074,6 +2090,7 @@ memoListMenu.addEventListener("toggle", hideTabPreview);
 
 new ResizeObserver(fitMemoTabs).observe(tabList);
 
+// 탭 목록을 다시 그릴 때 이전 탭의 미리보기가 남지 않게 한다.
 function renderTabs() {
   hideTabPreview();
   const title = activeMemoId
@@ -2436,6 +2453,7 @@ async function selectRemainingMemo(previousId, index = 0) {
   }
 }
 
+// 현재 탭의 저장이 끝나야 다른 탭을 열어 미저장 내용을 보호한다.
 async function openMemo(id) {
   if (memo.readOnly || movingCapture || id === activeMemoId) return;
 

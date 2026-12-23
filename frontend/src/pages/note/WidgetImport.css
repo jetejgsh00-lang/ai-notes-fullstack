@@ -1,3 +1,4 @@
+/* 포스트잇 원본과 AI 정리 결과를 확인하는 화면의 기본 배치다. */
 .widget-import {
   width: min(100%, 70rem);
   container: widget-import / inline-size;

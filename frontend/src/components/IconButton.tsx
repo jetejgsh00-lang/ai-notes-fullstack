@@ -1,5 +1,6 @@
 import type { ComponentPropsWithoutRef } from "react";
 
+// 여러 버튼에서 공통으로 사용하는 SVG 경로를 아이콘 이름별로 관리한다.
 const iconPaths = {
   textFont: "M4 19 10 5l6 14m-10-5h8m3 5 3-8 3 8m-5-3h4",
   textSize: "M5 6h14M12 6v13m-4 0h8M5 6v3m14-3v3",
@@ -62,6 +63,7 @@ type IconButtonProps = Omit<ComponentPropsWithoutRef<"button">, "children" | "ti
   filled?: boolean;
 };
 
+// 아이콘만 보이는 버튼도 기능을 알 수 있게 설명을 연결한다.
 export default function IconButton({
   icon,
   label,

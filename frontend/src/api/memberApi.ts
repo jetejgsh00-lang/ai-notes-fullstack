@@ -21,6 +21,7 @@ export async function register(details: {
   await api.post("/users/join", details, { headers: await csrfHeaders() });
 }
 
+// Spring Security 로그인 폼에 맞춰 아이디와 비밀번호를 전송한다.
 export async function login(loginId: string, password: string): Promise<void> {
   const form = new URLSearchParams({ loginId, password });
   await api.post("/users/login", form, {
@@ -78,6 +79,7 @@ export async function restoreLocalWidgetSnapshot(snapshot: Blob): Promise<void> 
   await sendWidgetAccountCode("snapshot/import", snapshot);
 }
 
+// 실행 중인 위젯에서 현재 계정의 백업 데이터를 받는다.
 export async function readLocalWidgetSnapshot(): Promise<Blob> {
   const response = await sendWidgetAccountCode("snapshot/export");
   return response.blob();
@@ -105,6 +107,7 @@ export async function fetchWidgetSnapshot(
   return { snapshot: response.data, version };
 }
 
+// 기존 버전 번호를 함께 보내 다른 곳에서 갱신한 백업을 덮어쓰지 않게 한다.
 export async function saveWidgetSnapshot(
   snapshot: Blob,
   expectedVersion: number,

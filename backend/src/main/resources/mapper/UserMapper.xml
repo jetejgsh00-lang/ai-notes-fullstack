@@ -3,6 +3,7 @@
   PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
   "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.cloud.notes.mapper.UserMapper">
+  <!-- 로그인할 때 비밀번호 해시와 회원 권한을 함께 조회한다. -->
   <select id="selectByLoginId" resultType="org.cloud.notes.dto.UserDto">
     <![CDATA[
      SELECT id, login_id, email, password_hash, nickname, role, created_at

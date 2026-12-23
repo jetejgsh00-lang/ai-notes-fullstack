@@ -53,6 +53,7 @@ import type {
 
 const colorLabels = { red: "빨강", blue: "파랑", green: "초록", purple: "보라" } as const;
 
+// 블록을 추가하거나 이동한 뒤 대상 입력칸으로 커서를 옮긴다.
 function focusNoteBlock(
   root: HTMLDivElement | null,
   id: string,
@@ -231,6 +232,7 @@ export default function NoteEditor({
   const [linkedPageId, setLinkedPageId] = useState("");
   const linkablePages = pageNotes.filter((page) => page.id !== currentNoteId);
 
+  // 기존 페이지를 가리키는 링크 블록을 현재 편집 위치에 넣는다.
   function insertPageLink() {
     const page = linkablePages.find((item) => String(item.id) === linkedPageId);
     if (!page || !pageLinkSource) return;
@@ -325,6 +327,7 @@ export default function NoteEditor({
 
   useEffect(() => () => clearCrossBlockSelection(), []);
 
+  // 여러 블록에 걸쳐 드래그할 때 처음 선택한 위치를 유지하고 끝점만 옮긴다.
   function extendTextDrag(event: ReactPointerEvent<HTMLDivElement>) {
     const drag = textDrag.current;
     if (
@@ -464,6 +467,7 @@ export default function NoteEditor({
     };
   }, [hasBlocks, isSplitEditor]);
 
+  // 다음 블록이 있으면 그곳으로 이동하고 마지막이면 입력할 자리를 만든다.
   function advanceFromBlock(block: NoteBlock) {
     const next = blocks[blocks.findIndex((item) => item.id === block.id) + 1];
     if (next) {
@@ -637,6 +641,7 @@ export default function NoteEditor({
       return ids;
     }
 
+    // 드래그가 화면 가장자리에 닿으면 스크롤하면서 선택 범위를 갱신한다.
     function tick() {
       frame = 0;
       if (!start || !pointer) return;
@@ -715,6 +720,7 @@ export default function NoteEditor({
     setTextSelection({ blockId: block.id, start, end, format: textFormatAt(block, start) });
   }
 
+  // 선택한 글자 구간에만 글꼴이나 색상 변경을 적용한다.
   function changeSelectionFormat(change: Partial<NoteTextFormat>) {
     if (!textSelection) return;
     const { blockId, start, end } = textSelection;
@@ -802,6 +808,7 @@ export default function NoteEditor({
 
   const blockClipboardType = "application/x-ai-notes-blocks";
 
+  // 복사와 잘라내기가 같은 블록 형식을 사용하도록 클립보드에 기록한다.
   function handleCopyBlocks(event: ClipboardEvent<HTMLDivElement>, cut = false) {
     if (!onPasteBlocks) return;
     const range = readNoteSelectionRange(event.currentTarget, crossBlockRange.current ?? undefined);
@@ -858,6 +865,7 @@ export default function NoteEditor({
     }
   }
 
+  // 복사한 블록 데이터를 읽어 원래 종류와 서식을 유지한다.
   function handlePasteBlocks(event: ClipboardEvent<HTMLDivElement>) {
     if (!onPasteBlocks) return;
     const targetElement = event.target instanceof Element ? event.target : null;
@@ -960,6 +968,7 @@ export default function NoteEditor({
     );
   }
 
+  // 포인터가 블록의 어느 쪽에 있는지 보고 삽입 위치를 결정한다.
   function getDropPosition(
     event: DragEvent<HTMLDivElement>,
   ): BlockDropPosition {

@@ -2,9 +2,9 @@ package org.cloud.notes.dto;
 
 import java.util.List;
 
-//record는 데이터를 담아서 전달하려고 간단하게 하는거
-//전체 요약과 원본 캡처 번호별 설명을 담는다.
-public record WidgetSummaryDto(//버가 웹에 보낼 전체 요약과 사진별 설명 묶음
+// 포스트잇 정리 결과와 공급자별 사용량을 웹으로 전달한다.
+// 각 캡처의 설명은 원본 첨부 번호로 구분한다.
+public record WidgetSummaryDto(
 		String summary,
 		List<CaptureDescription> captures,
 		List<TokenUsage> usage

@@ -20,6 +20,7 @@ export function readNoteInput(element: HTMLDivElement) {
   return { text, start, end: start + range.toString().length };
 }
 
+// 입력 요소에서 선택한 시작점과 끝점을 글자 위치로 읽는다.
 export function getNoteInputRange(
   element: HTMLElement,
   start: number,

@@ -11,6 +11,7 @@ type Props = Omit<ComponentProps<"div">, "onInput"> & {
   onTextInput: (element: HTMLDivElement) => void;
 };
 
+// 글자별 서식을 편집 가능한 영역에 표시하고 입력 중인 선택 범위를 유지한다.
 export default function RichNoteInput({ block, text, onTextInput, focusOnMount = false, className, ...props }: Props) {
   const input = useRef<HTMLDivElement>(null);
   const composing = useRef(false);

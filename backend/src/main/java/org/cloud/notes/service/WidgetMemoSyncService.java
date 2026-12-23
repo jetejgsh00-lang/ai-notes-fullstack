@@ -19,6 +19,7 @@ public class WidgetMemoSyncService {
         return mapper.selectByUserId(userId);
     }
 
+    // 처음 백업할 때와 기존 백업을 갱신할 때의 버전 검사를 구분한다.
     public long saveSnapshot(Long userId, long expectedVersion, byte[] snapshot) {
         if (expectedVersion < 0 || expectedVersion == Long.MAX_VALUE
                 || snapshot == null || snapshot.length == 0) {

@@ -1,6 +1,7 @@
 import { noteHeadingLevels } from "../types/NoteBlock";
 import type { NoteBlock, NoteTextRange } from "../types/NoteBlock";
 
+// 공백이 섞인 주소나 HTTP와 HTTPS 이외의 링크는 허용하지 않는다.
 export function readSiteUrl(value: string): string | undefined {
   const text = value.trim();
   if (!/^https?:\/\//i.test(text) || /\s/.test(text)) return;
@@ -84,6 +85,7 @@ export function ensureTextBlock(blocks: NoteBlock[]): NoteBlock[] {
   return ensureTrailingTextBlock(blocks);
 }
 
+// 마지막 블록이 이미지나 표여도 바로 아래에서 글을 이어 쓸 수 있게 한다.
 export function ensureTrailingTextBlock(blocks: NoteBlock[]): NoteBlock[] {
   if (blocks.at(-1)?.type === "TEXT") return blocks;
   let id = "body";
@@ -125,6 +127,7 @@ function detachBlock(block: NoteBlock): NoteBlock {
   return block.rowId === undefined ? block : { ...block, rowId: undefined };
 }
 
+// 여러 블록을 옮길 때 선택된 블록끼리의 순서를 유지한다.
 export function moveSelectedNoteBlocks(
   blocks: NoteBlock[],
   ids: string[],
@@ -229,6 +232,7 @@ export function getTableColumnWidths(
   }); //한글 글자 폭을 더 넓게 잡아 계산하고, 자동 너비는 최대 320px로 제한
 }
 
+// 붙여넣기 전에 클립보드 데이터를 노트 블록으로 읽을 수 있는지 확인한다.
 export function readCopiedNoteBlocks(data: string): NoteBlock[] {
   try {
     const parsed: unknown = JSON.parse(data);
@@ -286,6 +290,7 @@ function readMarkdownEmphasis(value: string) {
   return formats.length ? { text, formats } : { text };
 }
 
+// AI 답변의 마크다운을 편집 가능한 노트 블록으로 나눈다.
 export function summaryBlocks(summary: string): NoteBlock[] {
   const blocks: NoteBlock[] = [];
   let code: { fenceLength: number; language: string; lines: string[] } | null = null;

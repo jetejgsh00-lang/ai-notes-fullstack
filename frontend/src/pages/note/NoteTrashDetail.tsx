@@ -11,6 +11,7 @@ import type { Note } from "../../types/Note";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 
+// 휴지통 안에서도 하위 페이지를 읽기 전용으로 열어 볼 수 있다.
 export default function NoteTrashDetail() {
   const { noteId } = useParams<{ noteId: string }>();
 

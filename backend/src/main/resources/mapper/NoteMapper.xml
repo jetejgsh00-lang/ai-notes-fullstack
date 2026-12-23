@@ -38,6 +38,7 @@
           AND deleted_at IS NULL
     </select>
 
+    <!-- 다른 요청이 같은 본문을 동시에 수정하지 않도록 행을 잠근다. -->
     <select id="selectNoteByIdForUpdate" resultType="NoteDto">
 	    SELECT id, user_id AS userId, parent_note_id AS parentNoteId, content
            FROM notes
@@ -77,6 +78,7 @@
 	    ORDER BY deleted_at DESC, id DESC
 	</select>
 	
+	<!-- 상위 페이지를 따라가며 휴지통에서 열 수 있는 자료인지 확인한다. -->
 	<select id="selectTrashDetail" resultType="NoteDto">
 	WITH RECURSIVE note_chain AS ( 
 		SELECT id, parent_note_id, deleted_at 

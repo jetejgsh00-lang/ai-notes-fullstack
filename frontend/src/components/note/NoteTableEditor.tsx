@@ -46,6 +46,7 @@ export default function NoteTableEditor({
       preview?.column === index ? preview.width : width,
     );
 
+  // 열을 옮길 때 모든 행의 셀과 열 너비를 같은 순서로 바꾼다.
   function moveColumn(from: number, to: number) {
     if (from === to || to < 0 || to >= widths.length) return;
 
@@ -66,6 +67,7 @@ export default function NoteTableEditor({
     return Math.min(640, Math.max(72, Math.round(width)));
   }
 
+  // 표 전체를 드래그한 거리로 열 너비와 행 높이를 조절한다.
   function resizeWholeTable(dx: number, dy: number, startRowHeight: number) {
     const totalWidth = widths.reduce((sum, width) => sum + width, 0);
     const scale = (totalWidth + dx) / totalWidth;

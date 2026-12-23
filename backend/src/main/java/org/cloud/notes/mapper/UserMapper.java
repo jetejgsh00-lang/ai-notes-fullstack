@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.cloud.notes.dto.UserDto;
 
+// 가입한 회원을 저장하고 로그인 아이디로 인증에 필요한 정보를 조회한다.
 @Mapper
 public interface UserMapper {
 

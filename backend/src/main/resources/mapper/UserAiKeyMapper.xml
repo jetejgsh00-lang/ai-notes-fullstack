@@ -4,6 +4,7 @@
   "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.cloud.notes.mapper.UserAiKeyMapper">
 
+	<!-- 키 원문을 조회하지 않고 회원과 공급자 조합의 등록 여부만 확인한다. -->
 	<select id="existsKey" resultType="boolean">
 		 SELECT EXISTS (
             SELECT 1
@@ -21,6 +22,7 @@
 	</select>
 
 
+	<!-- 같은 공급자의 키가 이미 있으면 암호화된 값을 교체한다. -->
 	<insert id="upsertKey">
 		 INSERT INTO user_ai_keys (user_id, provider, encrypted_api_key)
         VALUES (#{userId}, #{provider}, #{encryptedApiKey,jdbcType=VARBINARY})

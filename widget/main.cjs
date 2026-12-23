@@ -99,6 +99,7 @@ app.whenReady().then(async () => {
     }
   }
 
+  // 계정을 연결하기 전에는 기존 저장 위치를 쓰고 연결 후에는 회원 폴더를 사용한다.
   function getMemoStorageDirectory() {
     return activeUserId === null
       ? app.getPath("userData")
@@ -206,7 +207,7 @@ app.whenReady().then(async () => {
       imagesPath: path.join(directory, "images"),
     };
   }
-  // +버튼이 새메모를 만들수있게 설정
+  // 기본 메모와 추가 탭을 같은 목록으로 구성한다.
   //저장된 메모 탭의 ID를 불러온다.
   ipcMain.handle("memo:tabs-load", async () => {
     if (accountLocked) return [];
@@ -411,7 +412,7 @@ app.whenReady().then(async () => {
     }
   });
   ipcMain.handle("memo:image-layout-save", async (event, memoId, layout) => {
-    //handle요청처리
+    // 요청한 창이 현재 메모의 캡처 배치를 저장할 수 있는지 확인한다.
     if (!canAccessMemo(event, memoId)) {
       throw new Error("메모에 접근 할수 없어요.");
     }
@@ -502,7 +503,7 @@ app.whenReady().then(async () => {
     );
     return { text: draft.text, images, imageAfterParagraphs: draft.imageAfterParagraphs };
   }
-  //창 분리기능//// 메모 ID마다 분리된 창을 하나씩 관리한다.
+  // 메모마다 분리 창을 하나만 유지한다.
   const detachedWindows = new Map();
   const deletedDetachedIds = new Set();
   //기본 창과 분리 창이 같은 설정을 씀
@@ -531,6 +532,7 @@ app.whenReady().then(async () => {
   //계정전환 확인
   const accountSwitchReplies = new Map();
 
+  // 저장을 요청한 창과 요청 번호를 대조해 계정 전환 준비 상태를 갱신한다.
   ipcMain.on("memo:account-switch-ready", (event, requestId, saved) => {
     const reply = accountSwitchReplies.get(requestId);
     if (!reply || reply.sender !== event.sender) return;
@@ -539,7 +541,7 @@ app.whenReady().then(async () => {
   });
 
   function waitForMemoWindowSave(memoWindow) {
-    ////창 하나의 저장 상태를 확인하는 함수
+    // 창마다 저장 확인을 기다리고 시간 안에 응답이 없으면 전환을 중단한다.
     if (memoWindow.isDestroyed()) return Promise.resolve(false);
 
     return new Promise((resolve) => {
@@ -565,7 +567,7 @@ app.whenReady().then(async () => {
     });
   }
 
-  //분리 창에서도 캡처를 불러오고, ×로 닫음
+  // 잠긴 계정은 접근을 막고 분리된 메모는 해당 창에서만 읽고 쓸 수 있게 한다.
   function canAccessMemo(event, memoId) {
     if (accountLocked) return false;
     if (event.sender === sticky.webContents)
@@ -575,6 +577,7 @@ app.whenReady().then(async () => {
   // 원래 창마다 드래그 중인 포스트잇 창을 하나씩 관리한다.
   const tabDragWindows = new Map();
 
+  // 드래그가 끝나면 미리보기 창과 탭을 합칠 위치 표시를 정리한다.
   function stopTabDrag(senderId) {
     const drag = tabDragWindows.get(senderId);
     if (!drag) return;
@@ -785,7 +788,7 @@ app.whenReady().then(async () => {
     }
   });
 
-  //창연결
+  // 잠긴 계정의 포스트잇은 웹이나 트레이에서 표시 요청이 와도 열지 않는다.
   async function setMemoVisible(visible) {
     if (visible && accountLocked) return;
     if (visible) {
@@ -927,6 +930,7 @@ app.whenReady().then(async () => {
     else normalSizes.set(memoWindow, [bounds.width, bounds.height]);
   });
 
+  // 메모를 접기 전의 크기를 기억해 다시 펼칠 때 복원한다.
   ipcMain.handle("memo:toggle-fold", (event) => {
     const memoWindow = getMemoWindow(event);
     if (!memoWindow) return false;
@@ -947,6 +951,7 @@ app.whenReady().then(async () => {
     return true;
   });
 
+  // 기본 창을 닫으면 트레이에서 다시 열 수 있도록 숨긴다.
   ipcMain.handle("memo:hide", async (event) => {
     if (event.sender === sticky.webContents) {
       await setMemoVisible(false);
@@ -993,7 +998,7 @@ app.whenReady().then(async () => {
       if (!results.every(Boolean)) {
         throw new Error("저장되지 않은 메모가 있어 계벙을 바꾸지 못했습니다.");
       }
-      //모든 차의 저장이 끝난 뒤 마지막 계정을 기록한다.
+      // 모든 창이 저장을 마친 뒤 마지막으로 사용한 계정을 기록한다.
       const temporaryPath = `${accountStatePath}.tmp`;
       await fs.writeFile(
         temporaryPath,

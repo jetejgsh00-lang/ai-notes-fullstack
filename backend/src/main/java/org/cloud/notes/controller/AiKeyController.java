@@ -21,20 +21,21 @@ import org.springframework.web.server.ResponseStatusException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
+// 로그인한 회원의 API 키를 공급자별로 등록·교체·삭제한다.
 @RestController
 @RequestMapping("/api/ai-keys/{provider}")
 @RequiredArgsConstructor
-public class AiKeyController {//로그인 세션으로 확인
+public class AiKeyController {
 
 	private final AiKeyService aiKeyService;
 	private final UserMapper userMapper;
 
-	@GetMapping//등록여부
+	@GetMapping // 키 값은 노출하지 않고 등록 여부만 반환한다.
 	public AiKeyStatusDto getStatus(@PathVariable("provider") String provider, Principal principal) {
 		return aiKeyService.getStatus(currentUserId(principal), provider);
 	}
 
-	@PutMapping//등록 교체
+	@PutMapping // 처음이면 등록하고 이미 있으면 교체한다.
 	public ResponseEntity<Void> saveKey(
 			@PathVariable("provider") String provider, @Valid @RequestBody AiKeyRequestDto request, Principal principal
 			) {
@@ -42,7 +43,7 @@ public class AiKeyController {//로그인 세션으로 확인
 		return ResponseEntity.noContent().build();
 	}
 
-	@DeleteMapping//삭제
+	@DeleteMapping // 선택한 공급자의 키만 삭제한다.
 	public ResponseEntity<Void> deleteKey(@PathVariable("provider") String provider, Principal principal) {
 		aiKeyService.deleteKey(currentUserId(principal), provider);
 		return ResponseEntity.noContent().build();

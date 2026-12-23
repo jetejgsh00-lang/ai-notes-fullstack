@@ -36,6 +36,7 @@ function SiteCopyright() {
   return <footer className="site-copyright">©AISTUDENTNOTE/KH</footer>;
 }
 
+// 현재 경로의 화면과 공통 하단 문구를 함께 표시한다.
 function AppLayout() {
   return (
     <>

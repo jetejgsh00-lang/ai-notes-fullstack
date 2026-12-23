@@ -13,6 +13,7 @@ export function AppErrorScreen() {
   );
 }
 
+// 하위 컴포넌트를 그리다가 오류가 나면 다시 시도 화면으로 전환한다.
 export default class AppErrorBoundary extends Component<
   { children: ReactNode },
   { failed: boolean }

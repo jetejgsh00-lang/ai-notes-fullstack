@@ -44,7 +44,7 @@ export default function NoteCategoryButton({
     setError("");
 
     try {
-      //하위 페이지는 선택한 카테고리의 최상위 자료로옮긴다.
+      // 하위 페이지는 부모에서 꺼내고 최상위 자료는 카테고리만 변경한다.
       if (isChild) {
         if (draft === null) return;
         await moveChildNoteToCategory(String(note.id), draft);

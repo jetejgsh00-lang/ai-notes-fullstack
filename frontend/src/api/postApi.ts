@@ -48,6 +48,7 @@ export interface PostComment {
   createdAt: string;
 }
 
+// 글 상세 화면에서 댓글과 답글을 함께 가져온다.
 export async function fetchPostComments(
   postId: string,
   signal?: AbortSignal,

@@ -58,6 +58,7 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
     return () => window.clearTimeout(timer);
   }, [typedQuery]);
 
+  // 수정 날짜가 사용자가 지정한 검색 기간에 들어오는지 확인한다.
   function matchesDate(updatedAt: string) {
     if (dateFilter === "all") return true;
     const updated = new Date(updatedAt).getTime();
@@ -209,6 +210,7 @@ export default function NoteSearchDialog({ onClose }: { onClose: () => void }) {
     return titles.length > 0 ? `내 자료 /${titles.join(" / ")}` : "내 자료";
   }
 
+  // 목록에서 일치하는 부분을 바로 볼 수 있도록 검색어 주변을 발췌한다.
   function getSearchSnippet(note: Note, query: string): string | null {
     if (!query) return null;
 

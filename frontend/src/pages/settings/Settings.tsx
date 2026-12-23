@@ -105,6 +105,7 @@ export default function Settings() {
   } | null>(null);
   const widgetSyncBusy = stickyBusy || savingWidget || loadingWidget || restoringWidget;
 
+  // 위젯의 현재 메모 묶음을 로그인 계정의 서버 백업으로 저장한다.
   async function handleSaveWidgetToServer() {
     if (memberId == null || widgetSyncBusy || widgetRestore) return;
 
@@ -132,6 +133,7 @@ export default function Settings() {
     }
   }
 
+  // 복원 전에 서버 백업 정보를 확인하고 사용자에게 보여 준다.
   async function prepareWidgetRestore() {
     if (memberId == null || widgetSyncBusy || widgetRestore) return;
 
@@ -151,6 +153,7 @@ export default function Settings() {
     }
   }
 
+  // 확인한 서버 백업을 로컬 위젯으로 보내 메모를 복원한다.
   async function applyWidgetRestore() {
     if (!widgetRestore || widgetSyncBusy || widgetRestore.userId !== memberId) return;
 

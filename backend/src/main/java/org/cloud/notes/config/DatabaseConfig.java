@@ -40,6 +40,7 @@ public class DatabaseConfig {
 		return new HikariDataSource(hikariConfig);
 	}
 	
+	// 매퍼 XML 위치와 DTO의 기본 패키지를 MyBatis에 알려 준다.
 	@Bean
 	public SqlSessionFactory sqlSessionFactory(DataSource dataSource) throws Exception {
 		

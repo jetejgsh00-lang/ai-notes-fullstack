@@ -51,6 +51,7 @@
   flex: 1 1 14rem;
 }
 
+/* API 키 발급 안내와 등록 방법을 표시하는 영역이다. */
 .gemini-key-guide {
   display: grid;
   gap: 0.65rem;
@@ -342,6 +343,7 @@
   border-radius: 0.22rem;
 }
 
+/* 모델별 한도와 사용량 게이지를 배치한다. */
 .ai-usage-page {
   max-width: 50rem;
 }

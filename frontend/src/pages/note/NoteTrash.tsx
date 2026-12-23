@@ -53,6 +53,7 @@ export default function NoteTrash() {
     return () => controller.abort();
   }, []);
 
+  // 선택한 자료를 복구할 수 없게 삭제하기 전에 확인한다.
   async function handlePermanentDelete(ids: number[]) {
     if (busy || ids.length === 0) return;
 
@@ -98,6 +99,7 @@ export default function NoteTrash() {
     }
   }
 
+  // 휴지통에서 선택한 자료를 내 자료로 되돌린다.
   async function handleRestore(noteId: number) {
     if (busy) return;
 

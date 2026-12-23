@@ -2,6 +2,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit"; //
 import { TableKit } from "@tiptap/extension-table";
 
+// 문단과 표를 가로질러 텍스트를 선택하는 동작을 확인하는 실험 화면이다.
 export default function TiptapTest() {
   const editor = useEditor({
     extensions: [StarterKit, TableKit],

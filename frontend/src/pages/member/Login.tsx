@@ -20,6 +20,7 @@ import { fetchNote } from "../../api/noteApi";
 import { fetchSettings, syncWidgetTheme } from "../../api/settingsApi";
 import { readRecentNote, readStartScreen } from "../../utils/startScreen";
 
+// 회원이 선택한 시작 화면에 따라 로그인 후 이동할 경로를 결정한다.
 async function resolveStartPath(memberId: number) {
   const screen = readStartScreen(memberId);
   if (screen === "welcome") return null;

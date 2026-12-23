@@ -22,6 +22,7 @@ export default function NoteOutline({
     let enteredId: string | undefined;
     let previousScrollY = window.scrollY;
 
+    // 스크롤 위치를 기준으로 현재 읽는 제목을 목차에서 강조한다.
     function updateActiveHeading() {
       frame = 0;
       let current = headings[0].id;

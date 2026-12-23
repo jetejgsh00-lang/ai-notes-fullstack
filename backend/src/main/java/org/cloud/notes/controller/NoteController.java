@@ -58,6 +58,7 @@ import lombok.RequiredArgsConstructor;
 public class NoteController {
     private final GeminiUsageService geminiUsageService;
 
+    // 사용량 화면에 표시할 현재 회원의 모델별 통계를 조회한다.
     @GetMapping("/ai-usage/gemini")
     public List<GeminiUsageService.ModelUsage> geminiUsage(Principal principal) {
         return geminiUsageService.read(currentUserId(principal));
@@ -133,7 +134,7 @@ public class NoteController {
 
 	//-----------------------------------------------------
 
-	@GetMapping("/{id}")//해당 노트 번호를 반환
+	@GetMapping("/{id}")// 현재 회원이 소유한 노트의 상세 내용을 조회한다.
 	public NoteDto detail(@PathVariable("id") Long id, Principal principal) {
 		NoteDto note = noteService.selectNoteById(id,currentUserId(principal));
 
@@ -145,6 +146,7 @@ public class NoteController {
 
 
 
+    // 상위 페이지를 지정한 경우 그 아래에 새 노트를 만든다.
     @PostMapping
     public ResponseEntity<Void> create(@Valid @RequestBody NoteCreateRequestDto request,
             Principal principal) {
@@ -171,6 +173,7 @@ public class NoteController {
 		return Map.of("src", src);
 	}
 
+    // 휴지통 미리보기를 포함해 현재 회원이 볼 수 있는 자료의 이미지만 반환한다.
     @GetMapping("/{id}/images/{imageId}")
     public ResponseEntity<Resource> readImage(@PathVariable("id") Long id,
             @PathVariable("imageId") UUID imageId, Principal principal) throws IOException {
@@ -196,6 +199,7 @@ public class NoteController {
                 .body(image);
     }
 
+    // 편집기에서 보낸 제목과 본문을 현재 회원의 노트에 반영한다.
     @PatchMapping("/{id}")
     public ResponseEntity<Void> update(@PathVariable("id") Long id,
             @Valid @RequestBody NoteUpdateRequest request, Principal principal) {
@@ -211,6 +215,7 @@ public class NoteController {
         return ResponseEntity.noContent().build();
     }
 
+    // 삭제한 노트는 휴지통에서 복원할 수 있도록 남겨 둔다.
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable("id") Long id, Principal principal) {
         if (!noteService.deleteNote(id, currentUserId(principal))) {
@@ -316,7 +321,7 @@ public class NoteController {
 
     public record AiPromptHistoryPage(List<AiPromptHistoryDto> items, Long nextBeforeId) {}
 
-    //요약 ai api
+    // 요청한 작업과 본문 범위, AI 공급자를 서비스에 전달한다.
     @PostMapping("/{id}/ai-summary")
     public AiSummaryResponse summarizeNote(
             @PathVariable("id") Long noteId,
@@ -374,6 +379,7 @@ public class NoteController {
         return aiService.proposePage(currentUserId(principal), noteId, request.prompt(), request.selectedText(), request.scope());
     }
 
+    // 생성 이미지가 없는 초안은 제목과 본문을 JSON으로 받는다.
     @PostMapping(value = "/{id}/ai-page", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Long> saveAiPage(

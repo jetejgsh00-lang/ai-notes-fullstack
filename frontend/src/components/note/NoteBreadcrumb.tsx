@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import NotePageIcon from "./NotePageIcon";
 import type { Note } from "../../types/Note";
 
+// 현재 노트까지의 상위 페이지 경로를 아이콘과 제목으로 표시한다.
 export default function NoteBreadcrumb({
   ancestors,
   title,

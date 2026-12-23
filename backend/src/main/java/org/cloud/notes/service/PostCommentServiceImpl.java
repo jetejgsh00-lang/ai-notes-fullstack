@@ -24,6 +24,7 @@ public class PostCommentServiceImpl implements PostCommentService{
 	}
 
 	@Override
+	// 답글은 부모 댓글 번호를 함께 저장해 게시글 안에서 연결한다.
 	public Long createComment(Long postId, Long userId, String content, Long parentCommentId) {
 		if (postMapper.selectPostById(postId) == null) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글을 찾을수 없습니다.");

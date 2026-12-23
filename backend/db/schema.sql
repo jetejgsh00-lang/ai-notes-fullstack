@@ -14,6 +14,7 @@ CREATE TABLE `users` (
   UNIQUE KEY `uk_users_login_id` (`login_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 개인 자료는 카테고리로 분류하고 상위 노트 번호로 페이지 트리를 구성한다.
 CREATE TABLE `note_categories` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `user_id` bigint NOT NULL,
@@ -55,6 +56,7 @@ CREATE TABLE IF NOT EXISTS note_favorites (
         FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 게시판별로 글을 구분하고 댓글은 부모 댓글 번호로 답글을 연결한다.
 CREATE TABLE IF NOT EXISTS board_rooms (
   id VARCHAR(24) NOT NULL,
   name VARCHAR(50) NOT NULL,
@@ -98,6 +100,7 @@ CREATE TABLE IF NOT EXISTS post_comments (
         FOREIGN KEY (user_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 회원 환경설정과 공급자별 암호화 키를 별도 테이블에 보관한다.
 CREATE TABLE `user_settings` (
   `user_id` bigint NOT NULL,
   `theme` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'light',
@@ -127,6 +130,7 @@ CREATE TABLE `search_history` (
   CONSTRAINT `fk_search_history_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 대화방에 질문과 답변을 연결하고 생성 경로로 노트 프롬프트 기록을 구분한다.
 CREATE TABLE `chat_rooms` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `user_id` bigint NOT NULL,

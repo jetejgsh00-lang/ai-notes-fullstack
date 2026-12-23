@@ -53,6 +53,7 @@ public class MemberController {
 	}
 
     @GetMapping("/csrf")
+    // 브라우저가 변경 요청에 사용할 CSRF 헤더 이름과 토큰을 전달한다.
     public ResponseEntity<CsrfResponse> csrf(CsrfToken token) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

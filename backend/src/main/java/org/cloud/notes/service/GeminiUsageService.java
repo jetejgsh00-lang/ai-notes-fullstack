@@ -49,6 +49,7 @@ public class GeminiUsageService {
                 """, (rs, row) -> new ModelUsage(rs.getString("model"), rs.getLong("requests"),
                         rs.getLong("input_tokens"), resetAt),
                 dayStart, minuteStart, userId, Math.min(dayStart, minuteStart)));
+        // 아직 호출한 적이 없는 모델도 사용량 화면에 표시한다.
         if (rows.stream().noneMatch(row -> row.model().equals(currentModel))) {
             rows.add(new ModelUsage(currentModel, 0, 0, resetAt));
         }

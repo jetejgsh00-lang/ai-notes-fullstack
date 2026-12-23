@@ -46,6 +46,7 @@ function originalParagraphs(text: string): NoteBlock[] {
     : [];
 }
 
+// 원본 메모에서 각 캡처가 놓였던 문단 뒤에 이미지 블록을 끼워 넣는다.
 function withOriginalCaptures(
   paragraphs: NoteBlock[],
   captures: PendingPage["captures"],
@@ -192,6 +193,7 @@ function WidgetImportDraft({ hash }: { hash: string }) {
     if (document.scrollingElement) document.scrollingElement.scrollTop = scroll.page;
   });
 
+  // 분석 대상으로 선택한 캡처만 AI에 보내고 원래 첨부 번호를 유지한다.
   async function handleSummarize() {
     if (!draft || summarizing || savingPage || pendingPage) return;
     const selected = draft.images.flatMap((src, index) =>
@@ -249,6 +251,7 @@ function WidgetImportDraft({ hash }: { hash: string }) {
       setSummarizing(false);
     }
   }
+  // 캡처 업로드가 중단되면 이미 생성한 페이지에서 이어서 저장한다.
   async function handleSavePage() {
     if (
       !draft ||
@@ -363,6 +366,7 @@ function WidgetImportDraft({ hash }: { hash: string }) {
 
     const controller = new AbortController();
 
+    // 주소에 있는 임시 번호로 이 PC의 위젯에서 메모와 캡처를 가져온다.
     async function loadDraft() {
       try {
         const response = await fetch(

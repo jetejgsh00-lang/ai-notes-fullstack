@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
+// 상위 페이지와 카테고리, 휴지통 상태를 포함한 개인 노트 정보다.
 @Getter
 @Setter
 public class NoteDto {

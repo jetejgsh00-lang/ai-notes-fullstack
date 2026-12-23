@@ -10,7 +10,7 @@ const number = new Intl.NumberFormat("ko-KR");
 function tokens(value: number | null) {
   return value === null ? "—" : number.format(value);
 }
-//그록이보낸정보를 바꿈
+// Groq가 보낸 초기화 대기 시간을 밀리초로 환산한다.
 function resetDelayMs(value: string | null) {
   const match = value?.match(
     /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?(?:(\d+)ms)?$/,
@@ -30,6 +30,7 @@ function resetDelayMs(value: string | null) {
   );
 }
 
+// 사용자가 설정한 한도와 모델별 사용량으로 게이지를 표시한다.
 function GeminiUsageMeters({ memberId, usage }: { memberId: number; usage: GeminiModelUsage }) {
   const key = "ai-notes:gemini-limits:" + memberId + ":" + usage.model;
   const [limits, setLimits] = useState(() => {
@@ -91,6 +92,7 @@ function GeminiUsageGauge({ memberId }: { memberId: number }) {
     const controller = new AbortController();
     let timer: number | undefined;
 
+    // 서버에서 최신 사용량을 다시 받아 모델별 표시를 갱신한다.
     async function refresh() {
       try {
         const result = await fetchGeminiUsage(controller.signal);

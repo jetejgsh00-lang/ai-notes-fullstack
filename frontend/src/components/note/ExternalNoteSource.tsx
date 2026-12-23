@@ -90,6 +90,7 @@ export default function ExternalNoteSource({ reference, onReferenceChange, onAtt
     }
   }
 
+  // 외부 자료에서 가져온 발췌문을 AI 요청에 사용할 수 있도록 준비한다.
   async function loadExcerpt(input: Blob, label: string, html: boolean) {
     if (input.size > MAX_TEXT_BYTES) throw new Error("분석할 텍스트 파일은 2MB 이하로 올려 주세요.");
     const result = excerpt(await input.text(), html);

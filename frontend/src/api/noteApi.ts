@@ -55,6 +55,7 @@ export async function uploadNoteFile(
   return data;
 }
 
+// 이미지 파일을 노트에 올리고 본문 블록에 넣을 주소를 받는다.
 export async function uploadNoteImage(
   noteId: string,
   image: File,
@@ -194,6 +195,7 @@ export async function proposeAiPage(
   return data;
 }
 
+// 사용자가 확인한 초안을 선택한 상위 페이지 아래에 저장한다.
 export async function saveAiPage(
   parentId: string,
   title: string,
@@ -284,6 +286,7 @@ export async function moveNoteBlockBetweenNotes(
   );
 }
 
+// 노트를 복원할 수 있는 휴지통으로 옮긴다.
 export async function trashNote(noteId: string): Promise<void> {
   //휴지통
   await api.delete(`/notes/${noteId}`, {
@@ -297,6 +300,7 @@ export async function fetchTrashedNotes(signal?: AbortSignal): Promise<Note[]> {
   return data;
 }
 
+// 휴지통에서 선택한 노트를 영구 삭제한다.
 export async function permanentlyDeleteNote(noteId: number): Promise<void> {
   await api.delete(`/notes/trash/${noteId}`, {
     headers: await csrfHeaders(),
@@ -411,6 +415,7 @@ export type GeminiModelUsage = {
   resetAt: number;
 };
 
+// 사용량 화면에 표시할 회원별 Gemini 통계를 가져온다.
 export async function fetchGeminiUsage(signal: AbortSignal) {
   const { data } = await api.get<GeminiModelUsage[]>("/notes/ai-usage/gemini", { signal });
   return data;

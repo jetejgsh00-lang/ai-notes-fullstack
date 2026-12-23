@@ -54,6 +54,7 @@
   border-radius: 4px;
 }
 
+/* 댓글 입력란과 댓글 목록에 공통 간격을 적용한다. */
 .post-comments {
   display: grid;
   gap: 0.9rem;
@@ -169,6 +170,7 @@
   background: var(--bg);
 }
 
+/* 이전·다음 버튼과 현재 페이지 번호를 구분한다. */
 .post-pagination {
   display: flex;
   flex-wrap: wrap;
@@ -259,6 +261,7 @@
   font-size: 0.85rem;
 }
 
+/* 게시판 종류별 탭과 선택 상태를 표시한다. */
 .board-room-tabs {
   display: flex;
   flex-wrap: wrap;

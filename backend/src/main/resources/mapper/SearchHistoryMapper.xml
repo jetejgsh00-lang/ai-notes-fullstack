@@ -21,6 +21,7 @@
 		WHERE id = #{id} AND user_id = #{userId}
 	</delete>
 	
+	<!-- 3개월이 지난 검색어를 일괄 삭제하는 쿼리다. 현재 예약 작업에서는 호출하지 않는다. -->
 	<delete id="deleteExpiredSearchHistory">
 	<![CDATA[
 		DELETE FROM search_history 

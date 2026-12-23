@@ -12,6 +12,7 @@ export default function AiSavedPromptHistory({ noteId }: { noteId: string }) {
 
   useEffect(() => () => request.current?.abort(), []);
 
+  // 이전 질문과 답변을 기록에서 읽어 같은 요청을 다시 보내지 않도록 한다.
   async function loadHistory(beforeId: number | null = null) {
     request.current?.abort();
     const controller = new AbortController();

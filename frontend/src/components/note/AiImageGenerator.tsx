@@ -39,6 +39,7 @@ export default function AiImageGenerator({
   if (!active) return null;
   const busy = pending !== null;
 
+  // 생성한 이미지는 바로 저장하지 않고 먼저 미리보기로 보여 준다.
   async function generate() {
     const description = prompt.trim();
     if (!description || busy || request.current || blocked) return;
@@ -68,6 +69,7 @@ export default function AiImageGenerator({
     }
   }
 
+  // 사용자가 선택한 이미지 결과를 현재 노트에 삽입한다.
   async function insert() {
     if (!preview || busy || blocked || inserted) return;
     setPending("insert");

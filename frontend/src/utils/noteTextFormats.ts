@@ -13,6 +13,7 @@ function ranges(block: FormattableTextBlock): NoteTextRange[] {
   return block.format && block.text ? [{ ...block.format, start: 0, end: block.text.length }] : [];
 }
 
+// 잘라낸 구간에 포함된 서식만 남기고 시작 위치를 새 문자열에 맞춘다.
 function sliceRanges(block: FormattableTextBlock, start: number, end: number): NoteTextRange[] {
   return ranges(block).flatMap((range) => {
     const left = Math.max(start, range.start);
@@ -29,6 +30,7 @@ function isFormattableBlock(block: NoteBlock | undefined): block is FormattableT
   return block?.type === "TEXT" || block?.type === "CODE" || block?.type === "HEADING";
 }
 
+// 여러 블록에 걸친 선택 영역을 경계에서 나눠 선택한 부분만 편집할 수 있게 한다.
 export function splitSelectedNoteBlocks(blocks: NoteBlock[], selection: NoteSelectionRange) {
   const first = blocks.findIndex((block) => block.id === selection.start.blockId);
   const last = blocks.findIndex((block) => block.id === selection.end.blockId);
@@ -105,6 +107,7 @@ export function applyTextFormat<T extends FormattableTextBlock>(block: T, start:
   };
 }
 
+// 글자가 추가되거나 지워진 만큼 서식이 적용되는 범위를 조정한다.
 export function editFormattedText<T extends FormattableTextBlock>(block: T, text: string): T {
   if (text === block.text) return block;
   if (!block.formats?.length) return { ...block, text };
@@ -137,6 +140,7 @@ export function textFormatAt(block: FormattableTextBlock, index: number): NoteTe
   return range ? { fontFamily: range.fontFamily, fontSize: range.fontSize, bold: range.bold, color: range.color, code: range.code } : {};
 }
 
+// 서식이 달라지는 위치를 기준으로 화면에 표시할 글자 구간을 만든다.
 export function formattedTextRuns(block: FormattableTextBlock) {
   const result: { text: string; format?: NoteTextFormat }[] = [];
   let start = 0;

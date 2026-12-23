@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ActionIcon } from "../components/IconButton";
 
+// 화면별 사용법과 편집기 조작 방법을 한곳에서 안내한다.
 export default function Help() {
   const { hash } = useLocation();
 

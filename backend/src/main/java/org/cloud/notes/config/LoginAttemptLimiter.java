@@ -51,6 +51,7 @@ public class LoginAttemptLimiter {
     }
 
     @Scheduled(fixedDelay = 60_000)
+    // 추가 로그인 시도가 없어도 만료된 기록은 메모리에서 정리한다.
     public void purgeExpiredAttempts() {
         Instant now = clock.instant();
         // 만료된 기록을 매분 정리한다. 로그인 시에도 만료를 즉시 확인한다.

@@ -29,6 +29,7 @@ import NotePageIcon from "./note/NotePageIcon";
 import NoteSearchDialog from "./note/NoteSearchDialog";
 import { boardRooms, findBoardRoom } from "../utils/boardRooms";
 
+// 같은 브라우저를 쓰는 회원끼리 고정한 카테고리가 섞이지 않게 한다.
 function pinnedCategoryKey(userId: number) {
   return `ai-notes-sidebar-category-${userId}`;
 }
@@ -50,6 +51,7 @@ function SidebarNoteLink({
     width: number;
   }>();
 
+  // 메뉴 폭을 넘어가는 자료 제목은 전체 내용을 따로 보여 준다.
   function showFullTitle(link: HTMLAnchorElement) {
     if (link.scrollWidth <= link.clientWidth) return;
     const rect = link.getBoundingClientRect();
@@ -180,7 +182,7 @@ export default function Layout() {
   }, []);
 
   async function handleLogout(choice: "keep" | "hide") {
-    //위젯을 잠근뒤 로그아웃
+    // 숨기기를 선택했을 때만 로그인 세션이 끝나기 전에 위젯을 잠근다.
     if (loggingOut) return;
 
     setShowLogoutChoice(false);
@@ -198,6 +200,7 @@ export default function Layout() {
     }
   }
 
+  // 고정한 카테고리를 다음 방문에도 먼저 표시할 수 있도록 기억한다.
   function pinCategory(category: NoteCategory | null) {
     if (category) {
       localStorage.setItem(

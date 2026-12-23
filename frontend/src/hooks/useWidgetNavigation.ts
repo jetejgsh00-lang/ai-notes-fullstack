@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 const navigationUrl = "http://127.0.0.1:43927/memo/navigation";
 const draftIdPattern = /^[0-9a-f-]{36}$/i;
 
+// 위젯의 페이지 열기 요청을 확인하고 처리할 브라우저 탭에서 수신을 알린다.
 export default function useWidgetNavigation(memberId: number | null | undefined) {
   const navigate = useNavigate();
   const navigateRef = useRef(navigate);

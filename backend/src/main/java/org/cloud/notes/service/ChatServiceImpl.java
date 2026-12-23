@@ -43,9 +43,10 @@ public class ChatServiceImpl implements ChatService{
 	    }//일치하는 대화방을 찾아서 삭제
 	}
 
+    // 일반 채팅 전송은 아직 구현되지 않아 501로 응답한다.
     @Override
     public ChatResponseDto sendMessage(Long userId, ChatRequestDto request) {
         throw new ResponseStatusException(
                 HttpStatus.NOT_IMPLEMENTED, "AI 메시지 전송은 아직 준비 중입니다.");
-    }//메세지 전송기능(사용자 id에 맞추어 메세지 적용)
+    }
 }

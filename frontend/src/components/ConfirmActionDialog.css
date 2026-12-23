@@ -1,3 +1,4 @@
+/* 확인 창을 열었을 때의 배치와 실행·취소 버튼 모양을 정의한다. */
 dialog.confirm-action-dialog[open] {
   inline-size: min(28rem, calc(100% - 2rem));
   max-block-size: 85dvh;

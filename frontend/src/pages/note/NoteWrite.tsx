@@ -14,6 +14,7 @@ export default function NoteWrite() {
   const [searchParams] = useSearchParams();
   const rawParentNoteId = searchParams.get("parentNoteId");
 
+  // 제목과 상위 페이지 번호를 확인한 뒤 새 자료를 등록한다.
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;

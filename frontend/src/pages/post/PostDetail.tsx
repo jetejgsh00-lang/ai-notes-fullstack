@@ -335,6 +335,7 @@ function PostDetailContent({ postId }: { postId: string }) {
 
   const threads = groupComments(comments ?? []);
 
+  // 부모 댓글 아래에 답글을 연결해 대화 순서를 보여 준다.
   function renderComment(comment: PostComment, depth: number) {
     const replies = threads.get(comment.id) ?? [];
     const expanded = openThreads.has(comment.id);

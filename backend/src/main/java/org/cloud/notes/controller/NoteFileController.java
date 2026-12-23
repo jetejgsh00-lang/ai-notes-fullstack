@@ -104,6 +104,7 @@ public class NoteFileController {
         return user.getId();
     }
 
+    // 내려받을 때 사용할 파일명에서 경로와 제어 문자를 정리한다.
     private static String cleanFilename(String name) {
         if (name == null) return "첨부 파일";
         String filename = name.replace('\\', '/');

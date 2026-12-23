@@ -66,6 +66,7 @@ public class PostServiceImpl implements PostService {
         return postMapper.selectPostById(id);
     }
 
+    // 노트에서 공유한 이미지가 있으면 게시글 전용 복사본을 만든다.
     @Override
     @Transactional
     public Long createPost(Long userId, String title, String content, String contentBlocks, String category, String roomId) {
@@ -109,6 +110,7 @@ public class PostServiceImpl implements PostService {
         return post.getId();
     }
 
+    // 글 작성자를 확인한 다음 수정된 블록의 이미지 경로를 검사한다.
     @Override
     public boolean updatePost(Long id, Long userId, String title, String content, String contentBlocks, String category) {
         PostDto existing = postMapper.selectPostById(id);
@@ -183,6 +185,7 @@ public class PostServiceImpl implements PostService {
     }
 
 
+    // 게시판에서 허용하는 블록 종류와 각 블록의 데이터 형식을 확인한다.
     private JsonNode validateContentBlocks(String contentBlocks) {
         if (contentBlocks == null) {
             return null;

@@ -57,6 +57,7 @@ public class AiServiceImpl implements AiService{
     private final GeminiUsageService geminiUsageService;
     private static final Logger log = LoggerFactory.getLogger(AiServiceImpl.class);
 
+    // 시작할 때 프롬프트 파일을 한 번 읽어 작업별 규칙을 꺼내 쓴다.
     private static final String SPEC = loadSpec();
     private static final String GEMINI_UNAVAILABLE = "Gemini가 일시적으로 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.";
 
@@ -181,7 +182,7 @@ public class AiServiceImpl implements AiService{
 					HttpStatus.BAD_REQUEST, "정리할 메모나 캡처가 없습니다."
 					);
 		}
-		// 택스트만 있으면 Grop을 호출하고, 캡처가 있을 때만 Gemini를 함께 쓴다.
+		// 협업 모드에서는 캡처가 있을 때만 Gemini로 분석하고 Groq가 답변을 작성한다.
 		List<WidgetSummaryDto.TokenUsage> usage = new ArrayList<>();
 		if (useBoth) {
 			// 입력한 요청을 캡처 분석과 최종 답변 작성에 공통으로 쓴다.
@@ -294,6 +295,7 @@ public class AiServiceImpl implements AiService{
 				}
 			});
 
+	// 같은 회원의 요청인지, 분석 조건과 캡처 순서가 같은지 확인한 뒤 결과를 재사용한다.
 	private JsonNode findCaptureEvidence(Long userId, String apiKey, String focus,
 			List<MultipartFile> images, List<WidgetSummaryDto.TokenUsage> usage) {
 		List<String> hashes = new ArrayList<>(images.size());
@@ -441,6 +443,7 @@ public class AiServiceImpl implements AiService{
 	}
 
 
+	// 모델의 내부 추론 부분을 건너뛰고 화면에 보여 줄 텍스트만 합친다.
 	private String readGeminiSummary(JsonNode response) {
 		StringBuilder summary = new StringBuilder();
 		if (response != null) {
@@ -594,6 +597,7 @@ public class AiServiceImpl implements AiService{
         }
     }
 
+    // 페이지 제목과 초안 내용을 바탕으로 삽화 요청을 구성한다.
     private AiPageImage generatePageImage(String apiKey, String prompt, AiPageDraftDto draft) {
         String content = draft.content();
         String instruction = "아래 사용자 요청과 페이지 주제에 맞는 교육용 삽화 한 장을 생성하세요.\n"
@@ -721,7 +725,7 @@ public class AiServiceImpl implements AiService{
 
 
 
-	//요청
+	// 공통 입력 형식을 Gemini의 텍스트 요청으로 변환한다.
 	private JsonNode requestGeminiSummary(
 	        Long userId, String apiKey, String noteTitle, String summaryInput,
 	        String prompt, String previousAnswer, boolean hasSelection) {
@@ -844,7 +848,7 @@ public class AiServiceImpl implements AiService{
 		//토큰과 응답시간 로그
 		long started = System.nanoTime();
 
-		//그록 응답해더읽기
+		// Groq 응답 헤더에서 토큰 한도와 남은 양, 초기화 시간을 읽는다.
 		var groqResponse = groq.client().post()
 				.uri("/openai/v1/chat/completions")
 				.headers(headers -> headers.setBearerAuth(apiKey))
@@ -897,6 +901,7 @@ public class AiServiceImpl implements AiService{
 	return answer;
 	}
 
+	// 한도 헤더가 없거나 숫자가 아니면 남은 사용량을 알 수 없는 상태로 둔다.
 	private Long readLimitHeader(String value) {
 	    if (value == null) return null;
 
@@ -931,6 +936,7 @@ public class AiServiceImpl implements AiService{
         }
     }
 
+    // 선택한 텍스트나 지정된 범위에 맞춰 모델에 보낼 본문을 결정한다.
     private String resolveGeminiContext(String content, String prompt, String selectedText,
             boolean followUp, boolean preserveStructure, AiContextScope scope) {
         if (scope == null) return selectGeminiContext(content, prompt, selectedText, followUp, preserveStructure);
@@ -1001,6 +1007,7 @@ public class AiServiceImpl implements AiService{
         throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "저장된 소제목을 찾을 수 없어요. 범위를 다시 선택해 주세요.");
     }
 
+    // 선택한 제목부터 다음 같은 단계 또는 상위 제목 직전까지 묶는다.
     private String formatSection(JsonNode blocks, int start, boolean preserveStructure) {
         int level = blocks.get(start).path("level").asInt(1);
         int end = start + 1;
@@ -1094,6 +1101,7 @@ public class AiServiceImpl implements AiService{
         return best;
     }
 
+    // 모델에 보낼 구간만 읽고 요청에 따라 블록 구조를 유지한다.
     private String formatNoteBlocks(JsonNode blocks, int start, int end, boolean preserveStructure) {
 		StringBuilder text = new StringBuilder();
 		//본문·제목·코드와 표의 셀 내용을 글로 뽑는것

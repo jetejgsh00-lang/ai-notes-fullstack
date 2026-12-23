@@ -5,7 +5,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
-public record NoteCreateRequestDto(//노트를 새로 저장 할때마다 리액트에서 받는값
+// 상위 노트 번호를 생략하면 최상위 자료로 만든다.
+public record NoteCreateRequestDto(
         @NotBlank @Size(max = 200) String title,
         @NotNull String content,
         @Positive Long parentNoteId

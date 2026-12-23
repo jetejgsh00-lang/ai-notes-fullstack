@@ -639,7 +639,7 @@
         <span aria-hidden="true">×</span>
       </button>
     </header>
-    <!-- 메모 텝창만들기 -->
+    <!-- 메모 탭과 새 탭 버튼, 전체 메모 목록을 한 영역에 둔다. -->
     <div class="memo-tabs">
       <div id="memo-tab-list" role="tablist" aria-label="포스트잇 메모">
         <button
@@ -664,6 +664,7 @@
       </button>
     </div>
 
+    <!-- 저장용 텍스트는 숨겨 두고 실제 편집은 아래 문단과 캡처 영역에서 한다. -->
     <textarea
       id="memo"
       aria-label="포스트잇 메모"
@@ -682,6 +683,7 @@
         AI로 페이지 만들기
       </button>
     </footer>
+    <!-- 탭 이름을 바꾸는 동안 현재 메모의 편집 상태를 유지한다. -->
     <dialog id="memo-rename-dialog" aria-labelledby="memo-rename-label">
       <form>
         <label id="memo-rename-label" for="memo-rename-title"

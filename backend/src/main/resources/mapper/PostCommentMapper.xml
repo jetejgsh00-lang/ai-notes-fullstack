@@ -40,6 +40,7 @@ INSERT INTO post_comments (post_id, user_id, content, parent_comment_id)
 </choose>
 </insert>
 
+<!-- 게시글과 댓글 번호가 맞아도 작성자가 다르면 수정하지 않는다. -->
 <update id="updateComment" parameterType="PostCommentDto">
 UPDATE post_comments
 SET content = #{content}

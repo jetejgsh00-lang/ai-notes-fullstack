@@ -1,1 +1,2 @@
+// Gradle이 백엔드 프로젝트를 식별할 때 사용할 이름이다.
 rootProject.name = 'AINOTE_Project'

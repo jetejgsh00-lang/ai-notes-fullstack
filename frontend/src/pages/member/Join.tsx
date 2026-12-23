@@ -14,6 +14,7 @@ export default function Join() {
   const [joined, setJoined] = useState(false);
   const [error, setError] = useState("");
 
+  // 회원가입 양식을 검사하고 등록 결과를 화면에 표시한다.
   async function handleJoin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
