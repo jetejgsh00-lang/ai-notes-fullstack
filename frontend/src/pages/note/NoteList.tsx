@@ -18,6 +18,7 @@ import {
 import type { NoteCategory } from "../../types/NoteCategory";
 import type { Note } from "../../types/Note";
 import IconButton, { ActionIcon } from "../../components/IconButton";
+import LoadingState from "../../components/LoadingState";
 import NotePageIcon from "../../components/note/NotePageIcon";
 
 const NOTES_PER_PAGE = 10;
@@ -474,7 +475,7 @@ export default function NoteList() {
             />
           ))}
       </div>
-      <label>
+      <label className="note-category-filter">
         카테고리 보기
         <select
           value={selectedCategory}
@@ -586,9 +587,28 @@ export default function NoteList() {
       ) : error ? (
         <p role="alert">{error}</p>
       ) : notes === null ? (
-        <p role="status">자료를 불러오는중...</p>
+        <LoadingState label="자료를 불러오는 중…" />
       ) : noteCount === 0 ? (
-        <p>{selectedCategory === "all" ? "저장된 자료가 없습니다." : "이 카테고리에 분류된 자료가 없습니다."}</p>
+        <div className="empty-state">
+          <ActionIcon icon="notes" />
+          {selectedCategory === "all" ? (
+            <>
+              <h2>아직 저장한 자료가 없어요</h2>
+              <button className="feature-action feature-action-primary" type="button"
+                disabled={creating || trashing} onClick={handleCreateNote}>
+                <ActionIcon icon="newNote" />{creating ? "자료 만드는 중…" : "새 자료 작성"}
+              </button>
+            </>
+          ) : (
+            <>
+              <h2>이 카테고리에 자료가 없어요</h2>
+              <button className="feature-action" type="button"
+                onClick={() => { setSelectedCategory("all"); setPage(1); setSelectedIds([]); }}>
+                전체 자료 보기
+              </button>
+            </>
+          )}
+        </div>
       ) : (
         <div className="note-category-groups">
           {classifying && <p className="note-category-drag-hint">

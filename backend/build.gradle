@@ -19,7 +19,15 @@ repositories {
 	mavenCentral()
 }
 
+// DDL 권한과 Flyway를 실행 앱의 클래스패스에서 분리한다.
+configurations { usageMigration }
+
 dependencies {
+	usageMigration 'org.flywaydb:flyway-core:11.14.1'
+	usageMigration 'org.flywaydb:flyway-mysql:11.14.1'
+	usageMigration 'com.mysql:mysql-connector-j:8.4.0'
+	usageMigration 'com.h2database:h2:2.4.240'
+	testRuntimeOnly 'com.h2database:h2:2.4.240'
 	implementation 'com.mysql:mysql-connector-j:8.4.0'
 	implementation 'org.bgee.log4jdbc-log4j2:log4jdbc-log4j2-jdbc4.1:1.16'
 	/*추가환경*/
@@ -46,4 +54,22 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+}
+
+// 명시적으로 지정한 배포 계정으로만 실행한다. 시험 실행은 별도 메모리 DB를 쓴다.
+['migrateUsage', 'checkUsageMigration'].each { taskName ->
+	tasks.register(taskName, JavaExec) {
+		group = 'database'
+		classpath = configurations.usageMigration
+		mainClass = file('db/MigrateUsage.java').absolutePath
+		javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+		if (taskName == 'checkUsageMigration') args '--check'
+	}
+}
+
+tasks.named('bootRun') {
+	if (System.getenv('AI_NOTES_MIGRATION_USER')) dependsOn 'migrateUsage'
+	// 마이그레이션 후 앱 프로세스에는 배포 계정 정보를 전달하지 않는다.
+	environment.remove('AI_NOTES_MIGRATION_USER')
+	environment.remove('AI_NOTES_MIGRATION_PASSWORD')
 }

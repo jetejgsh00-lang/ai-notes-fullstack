@@ -2,7 +2,7 @@ import { isAxiosError } from "axios";
 import useWidgetNavigation from "../hooks/useWidgetNavigation";
 import BoardTransitionLink from "./BoardTransitionLink";
 import AnimatedNoteLogo from "./AnimatedNoteLogo";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   Link,
@@ -29,10 +29,78 @@ import NotePageIcon from "./note/NotePageIcon";
 import NoteSearchDialog from "./note/NoteSearchDialog";
 import { boardRooms, findBoardRoom } from "../utils/boardRooms";
 
+const compactScreen = "(max-width: 640px)";
+
 // 같은 브라우저를 쓰는 회원끼리 고정한 카테고리가 섞이지 않게 한다.
 function pinnedCategoryKey(userId: number) {
   return `ai-notes-sidebar-category-${userId}`;
 }
+
+// 상위 링크는 바로 이동하고, 옆의 화살표는 터치·키보드로 하위 목록만 여닫는다.
+function SidebarGroup({ id, label, link, current, children }: {
+  id: string;
+  label: string;
+  link: ReactNode;
+  current: boolean;
+  children: ReactNode;
+}) {
+  const { key } = useLocation();
+  const [choice, setChoice] = useState<{ key: string; open: boolean }>();
+  const [hover, setHover] = useState(false);
+  const [keyboard, setKeyboard] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const expanded = choice?.key === key ? choice.open : current || hover || keyboard;
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  function preview(visible: boolean) {
+    window.clearTimeout(timer.current);
+    // 마우스가 아래 항목으로 이동하는 도중에 목록이 바로 접히지 않게 한다.
+    timer.current = window.setTimeout(() => setHover(visible), visible ? 160 : 400);
+  }
+
+  if (!children) return <li>{link}</li>;
+  return (
+    <li className="sidebar-menu-trigger"
+      data-current={current}
+      onPointerEnter={event => {
+        if (event.pointerType === "mouse" && window.matchMedia("(hover: hover)").matches) {
+          if (!current && choice?.open === false) setChoice(undefined);
+          preview(true);
+        }
+      }}
+      onPointerLeave={() => preview(false)}
+      onFocus={event => {
+        if (event.target.matches(":focus-visible")) setKeyboard(true);
+      }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setKeyboard(false);
+      }}
+      onKeyDown={event => {
+        // 모바일에서는 전체 메뉴가 Escape를 처리한다.
+        if (event.key !== "Escape" || !expanded || window.matchMedia(compactScreen).matches) return;
+        event.preventDefault();
+        setChoice({ key, open: false });
+        toggle.current?.focus();
+      }}
+    >
+      <div className="sidebar-group-header">
+        {link}
+        <button ref={toggle} type="button" className="sidebar-disclosure"
+          aria-expanded={expanded} aria-controls={id}
+          aria-label={`${label} 목록 ${expanded ? "접기" : "펼치기"}`}
+          onClick={() => setChoice({ key, open: !expanded })}>
+          <ActionIcon icon="chevronRight" />
+        </button>
+      </div>
+      <div id={id} className="sidebar-menu-reveal" inert={!expanded}>
+        {children}
+      </div>
+    </li>
+  );
+}
+
 function SidebarNoteLink({
   id,
   userId,
@@ -138,9 +206,36 @@ export default function Layout() {
     return () => observer.disconnect();
   }, []);
 
-  const [menuOpen, setMenuOpen] = useState(
-    () => window.matchMedia("(min-width: 641px)").matches,
-  );
+  // 좁은 화면에서는 본문을 덮는 메뉴를 사용하고, 데스크톱의 접힘 상태는 유지한다.
+  const [compact, setCompact] = useState(() => window.matchMedia(compactScreen).matches);
+  const [desktopOpen, setDesktopOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const menuOpen = compact ? drawerOpen : desktopOpen;
+
+  useEffect(() => {
+    const media = window.matchMedia(compactScreen);
+    const change = () => {
+      setCompact(media.matches);
+      setDrawerOpen(false);
+    };
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+
+  function closeDrawer() {
+    setDrawerOpen(false);
+    document.getElementById("workspace-menu-toggle")?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented) closeDrawer();
+    }
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [drawerOpen]);
+
   const [memberId, setMemberId] = useState<number | null | undefined>(
     undefined,
   );
@@ -302,32 +397,42 @@ export default function Layout() {
   const currentNote = sidebarNotes.find((note) => pathname === `/mypage/${note.id}`);
   const showCurrentNote = currentNote && !favoriteIds.has(currentNote.id) &&
     !pinnedNoteIds.has(currentNote.id) && !regularNotes.some((note) => note.id === currentNote.id);
+  const hasNotes = Boolean(currentNote || favoriteNotes.length || pinnedCategory || regularNotes.length);
 
   return (
     <div className="workspace-layout" data-menu-open={menuOpen}>
       <IconButton
+        id="workspace-menu-toggle"
         icon={menuOpen ? "collapse" : "menu"}
         label={menuOpen ? "메뉴 접기" : "메뉴 열기"}
         className="workspace-menu-toggle"
         aria-expanded={menuOpen}
         aria-controls="workspace-navigation"
-        onClick={() => setMenuOpen((open) => !open)}
+        onClick={(event) => {
+          if (compact) {
+            event.currentTarget.focus({ preventScroll: true });
+            setDrawerOpen(open => !open);
+          } else {
+            setDesktopOpen(open => !open);
+          }
+        }}
       />
+      {drawerOpen && <div className="workspace-menu-backdrop" aria-hidden="true" onClick={closeDrawer} />}
       <aside
         ref={sidebar}
         className="workspace-sidebar"
         inert={!menuOpen}
         onClick={(event) => {
           if (
-            window.matchMedia("(max-width: 640px)").matches &&
+            drawerOpen &&
             event.target instanceof Element &&
-            event.target.closest("a") &&
+            event.target.closest('a, button[aria-haspopup="dialog"]') &&
             !event.ctrlKey &&
             !event.metaKey &&
             !event.shiftKey &&
             !event.altKey
           )
-            setMenuOpen(false);
+            closeDrawer();
         }}
       >
         <BoardTransitionLink
@@ -351,12 +456,13 @@ export default function Layout() {
                 </button>
               </li>
             )}
-            <li className="sidebar-menu-trigger">
-              <NavLink className="workspace-nav-link" to="/mypage" end>
-                <ActionIcon icon="notes" />내 자료
-              </NavLink>
-
-              <div className="sidebar-menu-reveal">
+            <SidebarGroup id="sidebar-notes" label="내 자료" current={Boolean(currentNote)}
+              link={
+                <NavLink className="workspace-nav-link" to="/mypage" end>
+                  <ActionIcon icon="notes" />내 자료
+                </NavLink>
+              }>
+              {hasNotes && (
                 <ul className="sidebar-notes">
                   {showCurrentNote && (
                     <li className="sidebar-note-group">
@@ -424,32 +530,30 @@ export default function Layout() {
                     </li>
                   )}
                 </ul>
-              </div>
-            </li>
-            <li className="sidebar-menu-trigger">
-              <Link className="workspace-nav-link" to="/posts" aria-current={boardIsCurrent ? "page" : undefined}>
-                <ActionIcon icon="board" />
-                공용 게시판
-              </Link>
-              <div className="sidebar-menu-reveal">
-                <ul className="sidebar-rooms" aria-label="게시판 방">
-                  {boardRooms.map((room) => (
-                    <li key={room.id}>
-                      <Link
-                        className="workspace-nav-link"
-                        to={`/posts?room=${room.id}`}
-                        aria-current={
-                          boardRoomId === room.id ? "page" : undefined
-                        }
-                      >
-                        <ActionIcon icon={room.icon} />
-                        {room.name}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </li>
+              )}
+            </SidebarGroup>
+            <SidebarGroup id="sidebar-rooms" label="공용 게시판" current={Boolean(boardRoomId)}
+              link={
+                <Link className="workspace-nav-link" to="/posts" aria-current={boardIsCurrent ? "page" : undefined}>
+                  <ActionIcon icon="board" />
+                  공용 게시판
+                </Link>
+              }>
+              <ul className="sidebar-rooms" aria-label="게시판 방">
+                {boardRooms.map((room) => (
+                  <li key={room.id}>
+                    <Link
+                      className="workspace-nav-link"
+                      to={`/posts?room=${room.id}`}
+                      aria-current={boardRoomId === room.id ? "page" : undefined}
+                    >
+                      <ActionIcon icon={room.icon} />
+                      {room.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </SidebarGroup>
             <li>
               <NavLink className="workspace-nav-link" to="/mypage/settings">
                 <ActionIcon icon="settings" />
@@ -506,7 +610,7 @@ export default function Layout() {
         />
       )}
 
-      <div className="workspace-content" data-reading-surface={usesReadingSurface || undefined}>
+      <div className="workspace-content" inert={drawerOpen} data-reading-surface={usesReadingSurface || undefined}>
         {searchOpen && (
           <NoteSearchDialog onClose={() => setSearchOpen(false)} />
         )}

@@ -1,0 +1,281 @@
+.note-outline-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.note-outline-layout [data-block-id] {
+  scroll-margin-block-start: 6rem;
+}
+
+/* 즐겨찾기와 목차를 노트 본문을 스크롤하는 동안 함께 고정한다. */
+
+.note-side-tools {
+  position: sticky;
+  inset-block-start: min(30vh, 14rem);
+  align-self: start;
+  z-index: var(--z-sticky);
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+}
+
+.note-outline {
+  position: relative;
+}
+
+.note-outline summary {
+  display: grid;
+  justify-items: end;
+  gap: 0.38rem;
+  max-height: min(12rem, 36vh);
+  overflow: hidden;
+  padding: 0.5rem 0.35rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.note-outline summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-outline summary:focus-visible {
+  outline: 2px solid var(--primary);
+}
+
+.note-outline summary span {
+  width: 0.7rem;
+  height: 1px;
+  background: var(--border);
+}
+
+.note-outline summary span[data-active="true"] {
+  width: 0.95rem;
+  height: 2px;
+  background: var(--text-h);
+}
+
+.note-outline nav {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 100%;
+  width: min(14rem, calc(100vw - 2rem));
+  max-height: min(24rem, 55vh);
+  overflow: auto;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--dropdown-radius);
+  background: var(--bg);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+}
+
+.note-outline ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-outline li[data-level="2"] {
+  padding-inline-start: 0.45rem;
+}
+
+.note-outline li[data-level="3"] {
+  padding-inline-start: 0.9rem;
+}
+
+.note-outline li[data-level="4"] {
+  padding-inline-start: 1.35rem;
+}
+
+.note-outline li[data-level="5"] {
+  padding-inline-start: 1.8rem;
+}
+
+.note-outline button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 0.3rem 0.45rem;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+}
+
+.note-outline button[aria-current="location"] {
+  background: var(--accent-bg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-outline button:hover {
+    background: var(--accent-bg);
+  }
+}
+
+/* 박스로 선택하면 편집기에 키보드 포커스는 두고 바깥 테두리만 숨긴다. */
+
+[data-note-editor]:focus {
+  outline: none;
+}
+
+/* 하위 페이지와 연결된 블록을 본문에서 구분한다. */
+.note-page-block-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 2rem;
+  box-sizing: border-box;
+  padding: 0.15rem 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--text-h);
+  font: 500 1rem/1.4 "NanumSquareRound", "Segoe UI", "Malgun Gothic", var(--sans);
+  text-align: start;
+  text-decoration: none;
+  vertical-align: middle;
+  opacity: 0.88;
+}
+
+:is(a, button).note-page-block-link:is(:focus-visible) {
+  color: var(--text-h);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(a, button).note-page-block-link:is(:hover, :focus-visible) {
+    color: var(--text-h);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    opacity: 1;
+  }
+}
+
+.note-page-block-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.note-page-icon-picker {
+  flex: none;
+  inline-size: 2.35rem;
+  block-size: 2.35rem;
+  padding: 0.15rem;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  text-align: center;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-title-row .note-page-icon-picker[data-default="true"] {
+    opacity: 0;
+  }
+
+  .note-title-row:is(:hover, :focus-within) .note-page-icon-picker {
+    opacity: 1;
+  }
+}
+
+.note-page-icon-picker:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.note-page-emoji {
+  flex: none;
+  line-height: 1;
+}
+
+.note-page-block-icon {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  align-self: center;
+  width: 0.77rem;
+  height: 0.98rem;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  color: var(--ink-muted, var(--text));
+}
+
+.note-page-block-icon::before {
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline-end: -1px;
+  width: 0.28rem;
+  height: 0.28rem;
+  border-block-end: 1px solid currentColor;
+  border-inline-start: 1px solid currentColor;
+  border-end-start-radius: 2px;
+  background: var(--bg);
+  content: "";
+}
+
+.note-page-block-icon[data-has-content="true"]::after {
+  position: absolute;
+  inset: auto 2px 2px;
+  height: 5px;
+  background: repeating-linear-gradient(
+    to bottom,
+    currentColor 0 1px,
+    transparent 1px 2px
+  );
+  content: "";
+}
+
+.note-breadcrumb-overflow {
+  position: relative;
+}
+
+.note-breadcrumb-overflow summary {
+  min-width: 1.5rem;
+  border-radius: 4px;
+  list-style: none;
+  text-align: center;
+  cursor: pointer;
+}
+
+.note-breadcrumb-overflow summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-breadcrumb-overflow[open] summary {
+  background: var(--accent-bg);
+}
+
+.note-breadcrumb-overflow ol {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  z-index: var(--z-raised);
+  width: min(21rem, 62vw);
+  max-height: 55vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0.45rem 0.65rem 0.45rem 1.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--dropdown-radius);
+  background: var(--bg);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 10%);
+  white-space: normal;
+}
+
+.note-breadcrumb-overflow li {
+  padding-block: 0.2rem;
+}
+
+.note-breadcrumb-overflow li a {
+  display: block;
+  overflow-wrap: anywhere;
+}

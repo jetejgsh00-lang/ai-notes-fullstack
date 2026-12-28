@@ -1,6 +1,23 @@
 :root {
   color-scheme: light dark;
 
+  /* 테마가 달라져도 버튼 크기와 간격, 모서리와 반응 속도는 같다. */
+  --radius-control: .5rem;
+  --radius-panel: .9rem;
+  --dropdown-radius: .75rem;
+  --control-height: 2.5rem;
+  --panel-padding: clamp(1rem, 2.5vw, 1.5rem);
+  --section-gap: 1.25rem;
+  --motion-fast: 140ms;
+  --motion-normal: 240ms;
+  --surface-muted: light-dark(#f3f4f6, #272a33);
+  --surface-hover: light-dark(#eceef2, #303542);
+  --ink-muted: light-dark(#535b6a, #aeb6c4);
+  --primary: light-dark(#46546e, #b9c8e5);
+  --primary-ink: light-dark(#fff, #171b24);
+  --danger: light-dark(#a12337, #ff9eac);
+  --warning: light-dark(#8a4b05, #ffca73);
+  --success: light-dark(#216040, #a8e4b8);
   --text: light-dark(#6b6375, #adb4c0);
   --text-h: light-dark(#08060d, #f3f4f6);
   --bg: light-dark(#fff, #202229);
@@ -31,6 +48,13 @@
   --z-selection: 30;
   --z-editor-toolbar: 50;
   --z-modal: 100;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-normal: 0ms;
+  }
 }
 
 :root[data-theme="light"] {

@@ -245,7 +245,8 @@ export default function AiNotePanel({
   const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]); //퀴즈
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({}); //보기 중 하나를 고르기
   const [quizGraded, setQuizGraded] = useState(false); //퀴즈정답
-  const [previewScrollEnabled, setPreviewScrollEnabled] = useState(false);
+  const [answeredPrompt, setAnsweredPrompt] = useState("");
+  const answerPreview = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<AiNoteMode>("question");
   const [drafts, setDrafts] = useState<Record<"question" | "edit", string>>({
     question: "",
@@ -555,7 +556,6 @@ export default function AiNotePanel({
     const nextOpen = !open;
     if (nextOpen) setKeyStatuses({ gemini: "checking", groq: "checking" });
     setOpen(nextOpen);
-    setPreviewScrollEnabled(false);
     localStorage.setItem(aiPanelOpenKey, String(nextOpen));
   }
 
@@ -757,8 +757,10 @@ export default function AiNotePanel({
       setSummary(nextSummary);
       measureFirstAnswer();
       setSummaryTitle(getAiPageTitle(nextSummary, prompt));
+      // 입력란을 비워도 방금 보낸 질문과 답변의 짝이 유지된다.
+      setAnsweredPrompt(prompt.trim());
       setPrompt(""); //이어서 질문
-      setPreviewScrollEnabled(false);
+      if (answerPreview.current) answerPreview.current.scrollTop = 0;
       setPageId("");
       setReplaced(false);
     } catch (cause) {
@@ -991,7 +993,7 @@ export default function AiNotePanel({
     setSummaryTitle("");
     setPageId("");
     setReplaced(false);
-    setPreviewScrollEnabled(false);
+    setAnsweredPrompt("");
     setError("");
     if (summaryHost) onCloseSummary();
   }
@@ -1071,18 +1073,14 @@ export default function AiNotePanel({
         {mode === "question" && summary && (
           <details className="ai-note-preview" open>
             <summary>AI 답변 미리보기</summary>
-            <div
-              className="ai-note-preview-text"
-              data-scroll-enabled={previewScrollEnabled}
-              onClick={(event) => {
-                event.currentTarget.focus({ preventScroll: true });
-                setPreviewScrollEnabled(true);
-              }}
-              onFocus={() => setPreviewScrollEnabled(true)}
-              onBlur={() => setPreviewScrollEnabled(false)}
-              tabIndex={0}
-              aria-label="요약 내용"
-            >
+            {answeredPrompt && (
+              <details className="ai-answered-prompt">
+                <summary><strong>내 질문</strong><span>{answeredPrompt}</span></summary>
+                <p>{answeredPrompt}</p>
+              </details>
+            )}
+            <div ref={answerPreview} className="ai-note-preview-text"
+              role="region" tabIndex={0} aria-label="AI 답변">
               <ReadOnlyNoteBody
                 content={summaryContent}
                 noteId={Number(noteId)}

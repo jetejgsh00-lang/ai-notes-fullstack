@@ -7,6 +7,7 @@ import { fetchPost } from "../../api/postApi";
 import type { PostPage } from "../../api/postApi";
 import { getCurrentMember } from "../../api/memberApi";
 import PostHashtags from "./PostHashtags";
+import LoadingState from "../../components/LoadingState";
 
 const PAGE_LINK_COUNT = 5;
 
@@ -161,11 +162,21 @@ export default function PostList() {
           </div>
         )}
         {!currentResult ? (
-          <p role="status">게시글을 불러오는 중입니다.</p>
+          <LoadingState label="게시글을 불러오는 중…" />
         ) : currentResult.data === null ? (
           <p role="alert">게시글을 불러오지 못했습니다.</p>
         ) : visiblePosts.length === 0 ? (
-          <p>{query ? "검색 결과가 없습니다." : "등록된 게시글이 없습니다."}</p>
+          <div className="empty-state">
+            <ActionIcon icon={query ? "search" : room?.icon ?? "board"} />
+            <p role="status">{query ? "검색 결과가 없어요." : "아직 등록된 게시글이 없어요."}</p>
+            {query ? (
+              <Link to={room ? `/posts?room=${room.id}` : "/posts"}>검색 조건 지우기</Link>
+            ) : signedIn ? (
+              <Link to={room ? `/posts/write?room=${room.id}` : "/posts/write"}>첫 글 작성하기</Link>
+            ) : signedIn === false && (
+              <Link to="/login">로그인</Link>
+            )}
+          </div>
         ) : (
           <ul className="post-titles">
             {visiblePosts.map((post) => (
@@ -173,12 +184,12 @@ export default function PostList() {
                 <Link to={`/posts/${post.id}`}>{post.title}</Link>
                 <div className="post-meta">
                   {!room && <span className="board-room-label">{findBoardRoom(post.roomId ?? "free")?.name}</span>}
-                  {post.authorNickname && <span>{post.authorNickname}</span>}
+                  {post.authorNickname && <span className="post-author">{post.authorNickname}</span>}
+                  {myId !== null && myId === post.userId && <small>내 글</small>}
                   <PostHashtags category={post.category} />
                   {post.createdAt && (
                     <time dateTime={post.createdAt}>{post.createdAt.slice(0, 10)}</time>
                   )}
-                  {myId !== null && myId === post.userId && <small>내 글</small>}
                 </div>
               </li>
             ))}

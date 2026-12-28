@@ -13,6 +13,7 @@ import type { Note } from "../../types/Note";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
 import NotePageIcon from "../../components/note/NotePageIcon";
 import { ActionIcon } from "../../components/IconButton";
+import LoadingState from "../../components/LoadingState";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
 
 type TrashConfirmation =
@@ -46,7 +47,7 @@ export default function NoteTrash() {
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setError("휴지통을 불러오지못했습니다.");
+          setError("휴지통을 불러오지 못했습니다.");
         }
       });
 
@@ -177,9 +178,13 @@ export default function NoteTrash() {
       {error ? (
         <p role="alert">{error}</p>
       ) : notes === null ? (
-        <p role="status">불러오는 중...</p>
+        <LoadingState label="휴지통을 불러오는 중…" />
       ) : notes.length === 0 ? (
-        <p>휴지통이 비어있어요.</p>
+        <div className="empty-state">
+          <ActionIcon icon="trash" />
+          <h2>휴지통이 비어 있어요</h2>
+          <Link className="feature-action" to="/mypage"><ActionIcon icon="notes" />내 자료로 이동</Link>
+        </div>
       ) : (
         <ul className="trash-list">
           {notes.map((note) => (
@@ -225,7 +230,7 @@ export default function NoteTrash() {
 
                   <button
                     type="button"
-                    className="feature-action"
+                    className="feature-action feature-action-primary"
                     disabled={busy}
                     onClick={() => void handleRestore(note.id)}
                   >

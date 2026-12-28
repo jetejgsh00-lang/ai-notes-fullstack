@@ -1,20 +1,20 @@
 :root {
   --sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, "Segoe UI", Roboto, sans-serif;
-  --heading: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, "Segoe UI", Roboto, sans-serif;
+  --heading: var(--sans);
   --mono: ui-monospace, Consolas, monospace;
-  --dropdown-radius: 0.75rem;
 
-  font: 18px/145% var(--sans);
+  font: 100%/1.45 var(--sans);
+  accent-color: var(--primary);
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+*, *::before, *::after {
+  box-sizing: border-box;
 }
 
 #root {
@@ -22,41 +22,39 @@
   max-width: 100%;
   margin: 0 auto;
   text-align: left;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  background: var(--surface-muted);
 }
 
 h1,
 h2 {
   font-family: var(--heading);
-  font-weight: 500;
   color: var(--text-h);
 }
 
 h1 {
-  font-size: 56px;
+  margin: 0 0 1rem;
+  font-size: clamp(1.7rem, 4vw, 2.5rem);
+  line-height: 1.16;
+  font-weight: 700;
   letter-spacing: -0.02em;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
+  overflow-wrap: anywhere;
 }
 
 h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin: 0 0 .5rem;
   @media (max-width: 1024px) {
-    font-size: 20px;
+    font-size: 1.25rem;
   }
 }
 
@@ -81,53 +79,13 @@ code {
 
 /* 공통 화면과 입력 요소 */
 
-:root {
-  --surface-muted: light-dark(#f3f4f6, #272a33);
-  --surface-hover: light-dark(#eceef2, #303542);
-  --ink-muted: light-dark(#535b6a, #aeb6c4);
-  --primary: light-dark(#46546e, #b9c8e5);
-  --primary-ink: light-dark(#fff, #171b24);
-  --danger: light-dark(#a12337, #ff9eac);
-  font-size: 16px;
-  letter-spacing: normal;
-  accent-color: var(--primary);
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-#root {
-  min-height: 100dvh;
-  border: 0;
-}
-
-body {
-  background: var(--surface-muted);
-}
-
-h1 {
-  margin: 0 0 1rem;
-  font-size: clamp(1.7rem, 4vw, 2.5rem);
-  line-height: 1.16;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-
-h2 {
-  font-weight: 650;
-}
-
 a {
   color: var(--primary);
   text-underline-offset: 0.18em;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  a:hover {
+  a:where(:hover) {
     color: var(--text-h);
   }
 }
@@ -148,7 +106,7 @@ time {
   color: var(--text-h);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-control);
 }
 
 textarea {
@@ -160,17 +118,22 @@ textarea {
   color: var(--text-h);
   background: var(--surface-muted);
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   cursor: pointer;
 }
 
+/* 공통 효과의 우선순위를 낮추면 화면별 선택 상태와 글자색을 보존할 수 있다. */
+:where(button, .feature-action, .settings-choice-picker > summary) {
+  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+
 @media (hover: hover) and (pointer: fine) {
-  button:hover:enabled {
+  :where(button:hover:enabled) {
     background: var(--surface-hover);
   }
 }
 
-:where(button[type="submit"], .login-form button) {
+:where(button[type="submit"]) {
   width: fit-content;
   color: var(--primary-ink);
   background: var(--primary);
@@ -178,10 +141,8 @@ textarea {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(button[type="submit"], .login-form button):hover:enabled {
-    color: var(--primary-ink);
-    background: var(--primary);
-    filter: brightness(0.9);
+  :where(button[type="submit"]:hover:enabled) {
+    background: color-mix(in srgb, var(--primary) 88%, var(--text-h));
   }
 }
 
@@ -190,7 +151,7 @@ button:disabled {
   opacity: 0.5;
 }
 
-:where(a, button, input, select, textarea):focus-visible {
+:where(a, button, input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -203,6 +164,55 @@ button:disabled {
 [role="status"] {
   color: var(--ink-muted);
 }
+
+.app-skeleton {
+  display: grid;
+  gap: .8rem;
+  padding-block: 1rem;
+  font-size: .9rem;
+}
+
+.app-skeleton-line {
+  height: .8rem;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--ink-muted) 15%, var(--bg));
+}
+
+.app-skeleton-line:nth-child(odd) { width: 82%; }
+.app-skeleton-line:last-child { width: 55%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-skeleton-line { animation: loading-pulse 1s ease-in-out infinite alternate; }
+  @keyframes loading-pulse { to { opacity: .45; } }
+}
+
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: .65rem;
+  padding: clamp(1.5rem, 5vw, 3rem) var(--panel-padding);
+  color: var(--ink-muted);
+  background: var(--surface-muted);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-panel);
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.empty-state > svg {
+  width: 1.65rem;
+  height: 1.65rem;
+  color: var(--primary);
+}
+
+.empty-state > :is(h2, h3, strong) {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--text-h);
+}
+
+.empty-state > p { font-size: .9rem; }
 
 /* 로그인·회원가입과 작업 공간 */
 
@@ -221,7 +231,7 @@ button:disabled {
   background: var(--bg);
   color: var(--text-h);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
 }
 
@@ -268,7 +278,7 @@ button:disabled {
 }
 
 .workspace-content > main > section {
-  margin-block: 1rem;
+  margin-block: var(--section-gap);
 }
 
 .workspace-content > main > label,
@@ -339,7 +349,7 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 0.4em;
-  font-family: "Malgun Gothic", "Apple SD Gothic Neo", var(--heading);
+  font-family: var(--heading);
   font-weight: 700;
   letter-spacing: -0.015em;
 }
@@ -466,18 +476,18 @@ button:disabled {
   justify-content: center;
   gap: 0.4rem;
   box-sizing: border-box;
-  min-block-size: 2.25rem;
+  min-block-size: var(--control-height);
   padding: 0.35rem 0.75rem;
   border: 1px solid var(--border);
-  border-radius: 0.55rem;
-  background: light-dark(#fff, #303541);
+  border-radius: var(--radius-control);
+  background: var(--bg);
   color: var(--text-h);
   font: 600 0.84rem/1.3 var(--sans);
   text-decoration: none;
 }
 
 .feature-action.icon-button {
-  inline-size: 2.25rem;
+  inline-size: var(--control-height);
   padding: 0;
 }
 
@@ -491,13 +501,13 @@ button:disabled {
   color: var(--danger);
 }
 
-.feature-action:is(:focus-visible):not(:disabled) {
+.feature-action:not(.feature-action-primary):focus-visible:not(:disabled) {
   border-color: var(--accent-border);
   background: var(--accent-bg);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .feature-action:is(:hover, :focus-visible):not(:disabled) {
+  .feature-action:not(.feature-action-primary):hover:not(:disabled) {
     border-color: var(--accent-border);
     background: var(--accent-bg);
   }
@@ -511,7 +521,7 @@ button:disabled {
 
 @media (hover: hover) and (pointer: fine) {
   .feature-action.feature-action-primary:hover:not(:disabled) {
-    filter: brightness(0.9);
+    background: color-mix(in srgb, var(--primary) 88%, var(--text-h));
   }
 }
 
@@ -522,8 +532,8 @@ button:disabled {
   box-sizing: border-box;
   padding: 1.4rem;
   border: 1px solid var(--border);
-  border-radius: 14px;
-  background: light-dark(#fff, #242731);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
   color: var(--text-h);
   box-shadow: 0 18px 56px #0004;
 }
@@ -568,9 +578,9 @@ button:disabled {
 }
 
 .widget-logout-actions button:last-child {
-  background: light-dark(#263c63, #abc8ff);
+  background: var(--primary);
   border-color: transparent;
-  color: light-dark(#fff, #162947);
+  color: var(--primary-ink);
 }
 
 /* 사이드바와 독립된 어두운 작업 화면 팔레트. */

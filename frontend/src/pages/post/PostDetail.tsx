@@ -1,5 +1,6 @@
 import "../../board.css";
 import PostHashtags from "./PostHashtags";
+import LoadingState from "../../components/LoadingState";
 import { findBoardRoom } from "../../utils/boardRooms";
 import { isAxiosError } from "axios";
 import { useEffect, useState, type FormEvent } from "react";
@@ -390,7 +391,7 @@ function PostDetailContent({ postId }: { postId: string }) {
   return (
     <main>
       {!current ? (
-        <p role="status">게시글을 불러오는 중입니다.</p>
+        <LoadingState label="게시글을 불러오는 중…" />
       ) : "error" in current ? (
         <p role="alert">{current.error}</p>
       ) : (
@@ -422,7 +423,7 @@ function PostDetailContent({ postId }: { postId: string }) {
                 </button>
                 <button
                   type="button"
-                  className="post-action-button"
+                  className="post-action-button post-delete"
                   disabled={deleting || draft !== null}
                   onClick={() => void handleDelete(current.post.id)}
                 >
@@ -432,9 +433,9 @@ function PostDetailContent({ postId }: { postId: string }) {
             )}
           </header>
           <p className="post-meta">
-            <PostHashtags category={current.post.category} />
+            {current.post.authorNickname && <span className="post-author">{current.post.authorNickname}</span>}
             {myId === current.post.userId && <small>내 글</small>}
-            {current.post.authorNickname && <span>{current.post.authorNickname}</span>}
+            <PostHashtags category={current.post.category} />
             {current.post.createdAt && (
               <time dateTime={current.post.createdAt}>
                 {current.post.createdAt.slice(0, 10)}
@@ -544,9 +545,9 @@ function PostDetailContent({ postId }: { postId: string }) {
             {commentsError ? (
               <p role="alert">{commentsError}</p>
             ) : comments === null ? (
-              <p role="status">댓글을 불러오는중입니다.</p>
+              <LoadingState label="댓글을 불러오는 중…" lines={2} />
             ) : comments.length === 0 ? (
-              <p>댓글이 없습니다.</p>
+              <p className="empty-state">아직 댓글이 없어요.</p>
             ) : (
               <ul className="post-comment-list">
                 {threads.get(null)?.map((comment) => renderComment(comment, 0))}
@@ -639,7 +640,7 @@ function CommentText({ comment, isReply = false, canManage, onUpdated, onDeleted
               setError("");
               setEditContent(comment.content);
             }}>수정</button>
-            <button type="button" className="post-reply-toggle" disabled={working}
+            <button type="button" className="post-reply-toggle post-delete" disabled={working}
               onClick={() => void remove()}>삭제</button>
           </div>
         )}

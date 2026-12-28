@@ -16,7 +16,8 @@ import java.net.URI;
 import java.net.URLConnection;
 import java.util.UUID;
 import java.security.Principal;
-import org.cloud.notes.service.GeminiUsageService;
+import org.cloud.notes.service.AiUsageService;
+import org.cloud.notes.service.AiUsageReport;
 import java.util.List;
 
 import org.cloud.notes.dto.NoteCategoryDto;
@@ -24,6 +25,7 @@ import org.cloud.notes.dto.NoteCreateRequestDto;
 import org.cloud.notes.dto.NoteDto;
 import org.cloud.notes.dto.UserDto;
 import org.cloud.notes.dto.WidgetSummaryDto;
+import org.cloud.notes.dto.WidgetSummaryMode;
 import org.cloud.notes.dto.SummaryBenchmarkDto;
 import org.cloud.notes.mapper.UserMapper;
 import org.cloud.notes.mapper.ChatRoomMapper;
@@ -57,12 +59,20 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/api/notes")
 // 개인 노트, 이미지, 카테고리, 휴지통과 AI 요청을 연결한다.
 public class NoteController {
-    private final GeminiUsageService geminiUsageService;
+    private final AiUsageService aiUsageService;
+
+    // 조회 대상은 세션으로 결정한다. 개인 사용량은 브라우저나 중간 캐시에 보관하지 않는다.
+    @GetMapping("/ai-usage")
+    public ResponseEntity<AiUsageReport> aiUsage(Principal principal,
+            @RequestParam(name = "period", defaultValue = "day") String period) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(aiUsageService.report(currentUserId(principal), period));
+    }
 
     // 사용량 화면에 표시할 현재 회원의 모델별 통계를 조회한다.
     @GetMapping("/ai-usage/gemini")
-    public List<GeminiUsageService.ModelUsage> geminiUsage(Principal principal) {
-        return geminiUsageService.read(currentUserId(principal));
+    public List<AiUsageService.ModelUsage> geminiUsage(Principal principal) {
+        return aiUsageService.read(currentUserId(principal));
     }
 
     public record BenchmarkRequest(@NotBlank String provider, @Positive int copies) {}
@@ -358,16 +368,25 @@ public class NoteController {
             @RequestParam(value = "useBoth", defaultValue = "false") boolean useBoth,
             @RequestParam(value = "prompt", defaultValue = "") String prompt,
             @RequestParam(value = "captureFocus", defaultValue = "") String captureFocus,
+            @RequestParam(value = "mode", defaultValue = "standard") String mode,
             Principal principal
             ) {
 
+        // 업데이트 전 화면은 mode를 생략하므로 표준으로 받는다.
+        WidgetSummaryMode summaryMode = switch (mode) {
+            case "economy" -> WidgetSummaryMode.ECONOMY;
+            case "standard" -> WidgetSummaryMode.STANDARD;
+            case "detail" -> WidgetSummaryMode.DETAIL;
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "지원하지 않는 정리 모드입니다.");
+        };
         return aiService.summarizeWidgetDraft(
                 currentUserId(principal),
                 text,
                 images == null ? List.of() : images,
                 useBoth,
                 prompt,
-                captureFocus
+                captureFocus,
+                summaryMode
                 );
 
 	}

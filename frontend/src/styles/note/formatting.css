@@ -1,0 +1,217 @@
+.note-table-editor :is(td, th) textarea {
+  field-sizing: content;
+  min-height: 2rem;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+
+.note-pane-actions {
+  position: relative;
+  flex: none;
+  z-index: var(--z-floating);
+}
+
+.note-pane-actions > summary {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  cursor: pointer;
+  list-style: none;
+}
+
+.note-pane-actions > summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-pane-actions > summary svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.note-pane-actions-list {
+  position: absolute;
+  inset-block-start: calc(100% + 0.3rem);
+  inset-inline-end: 0;
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.4rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  box-shadow: var(--shadow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .note-pane-actions[open] > .note-pane-actions-list {
+    animation: note-pane-actions-open var(--motion-normal) ease-out both;
+  }
+
+  .note-pane-actions::details-content {
+    transition: content-visibility var(--motion-normal) allow-discrete;
+  }
+
+  .note-pane-actions[open]::details-content {
+    transition-duration: 0s;
+  }
+
+  .note-pane-actions:not([open]) > .note-pane-actions-list {
+    pointer-events: none;
+    animation: note-pane-actions-open var(--motion-normal) ease-in reverse both;
+  }
+
+  @keyframes note-pane-actions-open {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+/* 글자 서식 메뉴의 선택 항목과 미리보기를 배치한다. */
+.note-format-picker-field {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.note-format-picker {
+  position: relative;
+}
+
+.note-format-picker > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  padding: 0.25rem 0.4rem;
+  list-style: none;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--surface-muted);
+}
+
+.note-format-picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-format-options {
+  position: absolute;
+  z-index: var(--z-control);
+  inset-block-start: calc(100% + 0.25rem);
+  inset-inline-start: 0;
+  min-inline-size: 8.5rem;
+  max-block-size: min(16rem, 45dvh);
+  overflow: auto;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.note-selection-format .note-format-options button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.3rem 0.45rem;
+  border-color: transparent;
+  background: transparent;
+}
+
+.note-selection-format .note-format-options button:is([aria-pressed="true"]) {
+  background: var(--surface-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-selection-format .note-format-options button:is(:hover, [aria-pressed="true"]) {
+    background: var(--surface-hover);
+  }
+}
+
+.note-font-sample {
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.note-color-swatch {
+  display: inline-block;
+  flex: none;
+  inline-size: 0.8rem;
+  block-size: 0.8rem;
+  border-radius: 50%;
+}
+
+.note-code-area {
+  position: relative;
+}
+
+.note-code-area[data-compact] {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.note-code-area[data-compact] .note-code-body {
+  width: fit-content;
+  min-width: min(8rem, 100%);
+  max-width: 100%;
+  height: auto;
+  min-height: 2rem;
+  padding: 0.35rem 1.8rem 0.35rem 0.55rem;
+}
+
+.note-code-area[data-compact] textarea.note-code-body {
+  field-sizing: content;
+}
+
+.note-inline-code {
+  padding-inline: 0.25em;
+  border-radius: 0.2em;
+  background: light-dark(#f1f0ef, #333640);
+  color: light-dark(#a62b37, #ff9ca6);
+  font-family: var(--note-code-font, var(--mono));
+  font-size: 0.9em;
+  box-decoration-break: clone;
+}
+
+::highlight(note-cross-selection) {
+  background-color: var(--selection-bg);
+  color: var(--selection-ink);
+}
+
+.trash-list > li[data-selected] {
+  background: var(--accent-bg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .trash-list > li {
+    transition: background-color var(--motion-fast) ease;
+  }
+}
+
+.note-selection-format .note-format-options button:has(.note-font-sample) {
+  justify-content: flex-start;
+  gap: 0.75rem;
+}
+
+.note-selection-format .note-font-sample {
+  order: -1;
+  min-inline-size: 2rem;
+  font-size: 0.85rem;
+}
+
+.note-sticky-status {
+  max-inline-size: 10rem;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}

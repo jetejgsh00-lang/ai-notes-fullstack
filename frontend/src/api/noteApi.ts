@@ -4,6 +4,7 @@ import type { AiKeyProvider } from "./aiKeyApi"; //ai선택값
 import type { NoteCategory } from "../types/NoteCategory";
 import type { BlockDropPosition } from "../utils/noteBlocks";
 import type { Note } from "../types/Note";
+import type { WidgetSummaryMode } from "../utils/widgetCapture";
 import { validateBenchmark } from "../utils/summaryBenchmark";
 
 export async function fetchNotes(): Promise<Note[]> {
@@ -249,10 +250,12 @@ export async function summarizeWidgetDraft(
   useBoth = false,
   prompt = "",
   captureFocus = "",
+  mode: WidgetSummaryMode = "standard",
 ): Promise<WidgetSummaryResult> {
   const form = new FormData();
   form.append("text", text);
   form.append("useBoth", String(useBoth));
+  form.append("mode", mode);
   form.append("captureFocus", captureFocus.trim());
   form.append("prompt", prompt.trim());
 
@@ -409,16 +412,41 @@ export async function deleteNoteCategory(categoryId: number): Promise<void> {
   });
 }
 
-export type GeminiModelUsage = {
+export type UsageProvider = "Gemini" | "Groq";
+export type UsagePeriod = "day" | "week" | "month";
+export type ModelUsage = {
+  provider: UsageProvider;
   model: string;
   requests: number;
-  inputTokens: number;
+  inputTokens: number | null;
   resetAt: number;
 };
 
-// 사용량 화면에 표시할 회원별 Gemini 통계를 가져온다.
-export async function fetchGeminiUsage(signal: AbortSignal) {
-  const { data } = await api.get<GeminiModelUsage[]>("/notes/ai-usage/gemini", { signal });
+export type UsageCounts = {
+  requests: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  totalTokens: number | null;
+};
+
+export type UsageReport = {
+  period: UsagePeriod;
+  asOf: number;
+  pending: number;
+  models: ModelUsage[];
+  series: (UsageCounts & { provider: UsageProvider; label: string })[];
+  features: (UsageCounts & { provider: UsageProvider; feature: string })[];
+};
+
+// 서버는 로그인 세션에서 회원을 확인한다. 통계 조회는 AI를 호출하지 않는다.
+export async function fetchAiUsage(period: UsagePeriod, signal: AbortSignal) {
+  const { data } = await api.get<UsageReport>("/notes/ai-usage", {
+    params: { period }, signal, timeout: 10_000,
+  });
+  if (data?.period !== period || !Array.isArray(data.series) ||
+      !Array.isArray(data.models) || !Array.isArray(data.features)) {
+    throw new Error("사용량 응답을 확인할 수 없습니다.");
+  }
   return data;
 }
 

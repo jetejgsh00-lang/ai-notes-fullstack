@@ -13,6 +13,22 @@ React·TypeScript 프런트엔드와 Spring Boot·MyBatis·MySQL 백엔드로 �
 
 백엔드를 시작하려면 AI API 키 저장에 사용할 서버 암호화 키가 필요합니다. `AI_NOTES_KEY_ENCRYPTION_KEY`를 환경 변수나 로컬 설정 파일에 지정합니다. 값은 Base64로 인코딩한 32바이트 키입니다. 새 키는 OpenSSL에서 `openssl rand -base64 32`로 만들 수 있습니다. 이미 저장된 Gemini 키가 있는 DB는 기존 암호화 키를 계속 사용합니다.
 
+## 통합 사용량 이관
+
+새 DB는 `backend/db/schema.sql`에 두 테이블이 포함됩니다. 기존 DB는 이전 백엔드의 요청을 마친 뒤 아래 방법 중 하나로 변경합니다. 원본 Gemini 기록은 유지하고 이미 복사한 ID는 다시 추가하지 않습니다. 과거에 기록하지 않은 토큰 수는 복원할 수 없습니다.
+
+* **Flyway** — backend 디렉터리에서 별도 배포 계정의 `AI_NOTES_MIGRATION_USER`, `AI_NOTES_MIGRATION_PASSWORD`를 환경에 주입하고 `.\gradlew.bat migrateUsage` 또는 `./gradlew migrateUsage`를 실행합니다. DB 주소는 `DB_JDBC_URL`이며 기본값은 `jdbc:mysql://localhost:3306/ai_notes_db`입니다. 이 작업은 Eclipse의 로컬 properties 파일을 읽지 않습니다. 기존 스키마를 버전 0으로 등록하고 `ai_notes_schema_history`에 적용한 버전을 보관합니다. 배포 계정 환경 변수가 있는 Gradle bootRun에서는 실행 전에 마이그레이션을 적용합니다. 앱에는 DDL 권한이 필요 없습니다.
+* **Workbench** — 관리자 연결에서 대상 DB를 선택하고 [사용량 이관 SQL](backend/db/migration/V1__ai_usage_events.sql)을 실행합니다. Eclipse 자체 실행은 Gradle의 사전 작업을 거치지 않습니다. 이후 Flyway를 도입해도 같은 기록이 중복되지 않습니다.
+* **검증** — `.\gradlew.bat checkUsageMigration`은 별도 H2 메모리 DB에서 과거 데이터 보존과 재실행을 검사합니다.
+
+### 내 사용량
+
+로그인 후 **AI 사용량 → 내 사용량**에서 최근 7일, 월요일 시작 8주, 6개월을 한국 시간으로 확인합니다. 막대를 선택해 제공사별 요청 수와 입력·출력·총 토큰을 비교할 수 있습니다. 총 토큰은 제공사 응답을 사용하며 누락된 통계는 `—`로 표시합니다. 기능별로 기본 요약은 요약, 직접 입력한 질문과 후속 질문은 질문과 답변에 속합니다. 캐시는 재집계하지 않으며, 요약 비교는 실제 호출을 최대 두 건 기록합니다.
+
+모델별 한도는 계정과 브라우저별로 설정합니다. 최근 60초 입력 토큰과 일일 요청 수가 설정값의 80%, 95%, 100%에 도달하면 각각 주의, 한도 임박, 한도 도달로 표시합니다. Gemini는 태평양 시간, Groq의 앱 내 기준은 한국 시간 자정으로 계산합니다. 다른 앱에서 같은 키로 보낸 요청은 포함되지 않습니다.
+
+DB 저장에 실패하면 사용자 번호, 요청 식별자, 시각, 제공사·모델·기능 및 토큰 수만 `.data/ai-usage-pending`에 보관합니다. 단일 서버 기준으로 30초마다 최대 100개씩 재시도합니다. 앱을 재시작할 때 같은 작업 폴더를 사용하고 대기 폴더는 외부에 공개하지 마세요. 노트 원문, 응답, API 키는 이 기록에 포함하지 않습니다.
+
 ## Windows 포스트잇 위젯
 
 위젯은 로컬 실행용입니다. 웹 개발 서버는 5173번, Spring Boot는 8080번 포트를 사용합니다.
@@ -220,7 +236,7 @@ ALTER TABLE chat_rooms ADD COLUMN source VARCHAR(30) DEFAULT NULL COMMENT '대�
 
 ## Gemini와 Groq 설정
 
-- 기존 DB에 Gemini 사용량 집계를 추가할 때는 [사용량 테이블 마이그레이션](backend/db/add_gemini_usage_events.sql)을 한 번 실행합니다. AI 사용량 화면에서 Google AI Studio에 표시된 모델별 한도를 입력합니다.
+- 기존 DB의 사용량 테이블은 아래의 [통합 사용량 이관](#통합-사용량-이관) 절차로 갱신합니다.
 - 기존 DB에서 Groq를 처음 추가할 때는 [Groq 마이그레이션](backend/db/add_groq_ai_key_provider.sql)을 한 번 실행합니다. 새 DB는 전체 스키마에 포함되어 있습니다.
 - **환경설정 → AI 노트**에서 사용할 서비스의 API 키를 등록합니다. 등록한 키는 서버의 기존 암호화 설정으로 저장됩니다.
 - **AI 사용량 → 요약 토큰 비교**에서 예시 길이와 Gemini 또는 Groq를 고른 뒤 **실측 시작**을 누릅니다. 서버가 로그인한 회원의 키로 같은 [예문](backend/src/main/resources/ai/summary-example.json)에 [프롬프트 규칙](backend/src/main/resources/ai/spec.md) 전체와 요약 규칙만 각각 적용합니다. 개인 노트는 전송하지 않습니다. 한 번의 비교에 API를 최대 2회 호출하며 요금이 발생할 수 있습니다.
@@ -242,7 +258,8 @@ ALTER TABLE chat_rooms ADD COLUMN source VARCHAR(30) DEFAULT NULL COMMENT '대�
 | `NoteFileController.java` | 계정별 첨부파일 업로드와 다운로드 |
 | `WidgetMemoSyncController.java`, `WidgetMemoSyncService.java` | 서버 메모 저장·조회와 버전 확인 |
 | `WidgetAccountLinkService.java` | 웹 로그인 계정과 위젯을 연결하는 일회용 코드 |
-| `AiKeyCipher.java`, `GeminiUsageService.java` | AI 키 암호화와 Gemini 사용량 기록 |
+| `AiKeyCipher.java` | 회원별 AI 키 암호화 |
+| `AiUsageRecorder.java`, `AiUsageService.java`, `AiUsageReport.java` | Gemini·Groq 기록과 장애 복구, 회원별 기간·기능 통계 |
 | `widget/main.cjs`, `preload.cjs` | Electron 창·트레이 관리와 렌더러에 노출하는 API |
 | `widget/memo-bridge.cjs`, `memo-snapshot.cjs` | 로컬 요청 처리, 메모 백업과 복원 |
 | `widget/index.html`, `renderer.js`, `memo-theme.css` | 메모 화면, 편집 동작, 테마 |

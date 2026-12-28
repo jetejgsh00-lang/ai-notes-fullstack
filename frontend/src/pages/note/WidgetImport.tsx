@@ -1,7 +1,9 @@
 import { isAxiosError } from "axios";
 import { useOutletContext } from "react-router-dom";
 import { saveAiUsage } from "../../utils/aiUsage";
-import { prepareWidgetCapture } from "../../utils/widgetCapture";
+import {
+  captureEdge, prepareWidgetCapture, WidgetCaptureError, type WidgetSummaryMode,
+} from "../../utils/widgetCapture";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   createNote,
@@ -18,11 +20,24 @@ import { Link, useLocation } from "react-router-dom";
 import { ActionIcon } from "../../components/IconButton";
 import ReadOnlyNoteBody from "../../components/note/ReadOnlyNoteBody";
 import "./WidgetImport.css";
+import LoadingState from "../../components/LoadingState";
 
 type WidgetDraft = {
   text: string;
   images: string[];
   imageAfterParagraphs?: (number | null)[];
+};
+
+const modeLabels = {
+  economy: "절약",
+  standard: "표준",
+  detail: "상세",
+} satisfies Record<WidgetSummaryMode, string>;
+
+const modeHelp = {
+  economy: "핵심만 짧게 정리해요.",
+  standard: "주요 내용과 맥락을 함께 정리해요.",
+  detail: "세부 내용까지 자세히 정리해요. 토큰을 더 쓸 수 있어요.",
 };
 
 type PendingPage = {
@@ -98,7 +113,9 @@ function WidgetImportDraft({ hash }: { hash: string }) {
   //AI 정리
   const [excludedCaptures, setExcludedCaptures] = useState<Set<number>>(() => new Set());
   const [captureFocus, setCaptureFocus] = useState("");
-  const [originalResolution, setOriginalResolution] = useState(false);
+  const [mode, setMode] = useState<WidgetSummaryMode>("standard");
+  // 새 모드를 선택해도 이미 받은 답변은 다시 정리할 때까지 기존 모드로 표시한다.
+  const [resultMode, setResultMode] = useState<WidgetSummaryMode | null>(null);
   const selectedCaptureCount = (draft?.images.length ?? 0) - excludedCaptures.size;
   const [useBoth, setUseBoth] = useState(false); //ai 2개 쓸건지
   const [prompt, setPrompt] = useState(""); //포스트잇 요청 입력칸
@@ -109,6 +126,7 @@ function WidgetImportDraft({ hash }: { hash: string }) {
   const [keepOriginal, setKeepOriginal] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState("");
+  const optionsDisabled = summarizing || savingPage || Boolean(pendingPage);
   //정리 후 저장할곳을 정함
   const [notes, setNotes] = useState<Note[]>([]);
   const [search, setSearch] = useState("");
@@ -209,11 +227,12 @@ function WidgetImportDraft({ hash }: { hash: string }) {
 
     try {
       // 분석용 복사본만 전송하고 미리보기와 저장에는 원본을 쓴다.
-      const images = await Promise.all(selected.map(({ src }) => prepareWidgetCapture(src, originalResolution)));
-      const result = await summarizeWidgetDraft(draft.text, images, useBoth, prompt, captureFocus);
+      const images = await Promise.all(selected.map(({ src }) => prepareWidgetCapture(src, mode)));
+      const result = await summarizeWidgetDraft(draft.text, images, useBoth, prompt, captureFocus, mode);
       if (memberId != null && result.usage?.length) saveAiUsage(memberId, result.usage);
       rememberResultScroll();
       setSummary(result.summary); //전체요약
+      setResultMode(mode);
       // 선택한 캡처의 서버 번호를 원본 첨부 번호로 되돌린다.
       setCaptureDescriptions((result.captures ?? []).flatMap((capture) => {
         const original = selected[capture.captureIndex - 1];
@@ -223,13 +242,17 @@ function WidgetImportDraft({ hash }: { hash: string }) {
       setSavedPageId("");
       setSaveError("");
     } catch (error) {
+      if (error instanceof WidgetCaptureError) {
+        setSummaryError(error.message);
+        return;
+      }
       const status = isAxiosError(error) ? error.response?.status : undefined;
       const messages: Record<number, string> = {
         401: "로그인한 뒤 다시 정리해 주세요.",
         403: "요청이 거부됐어요. 로그인 화면에서 다시 로그인해 주세요.",
         404: "포스트잇 정리 API를 찾을 수 없어요. Eclipse에서 최신 코드로 서버를 다시 실행해 주세요.",
         409: useBoth
-          ? draft.images.length > 0
+          ? selected.length > 0
             ? "환경설정에서 Gemini와 Groq API 키가 모두 등록됐는지 확인해 주세요."
             : //409는 지금 응답 코드만으로 둘 중 어느 키가 빠졌는지 확인할 수 없어서, 두 키를 모두 확인
               "환경설정에서 Groq API 키를 등록해 주세요."
@@ -404,7 +427,7 @@ function WidgetImportDraft({ hash }: { hash: string }) {
           {error}
         </p>
       )}
-      {!draft && !error && <p role="status">메모를 불러오는 중…</p>}
+      {!draft && !error && <LoadingState label="메모를 불러오는 중…" />}
 
       {draft && (
         <div className="widget-import-grid" data-has-summary={hasResult}>
@@ -421,7 +444,7 @@ function WidgetImportDraft({ hash }: { hash: string }) {
               </p>
             )}
             {draft.images.length > 0 && (
-              <fieldset className="widget-capture-selection" disabled={summarizing || savingPage || Boolean(pendingPage)}>
+              <fieldset className="widget-capture-selection" disabled={optionsDisabled}>
                 <legend>분석할 캡처</legend>
                 <div className="widget-capture-selection-actions">
                   <span role="status">{selectedCaptureCount} / {draft.images.length}장 선택</span>
@@ -451,20 +474,42 @@ function WidgetImportDraft({ hash }: { hash: string }) {
                   </li>
                 ))}
                 </ul>
-                <label className="widget-capture-resolution">
-                  <input type="checkbox" checked={originalResolution} onChange={(event) => setOriginalResolution(event.currentTarget.checked)} />
-                  분석할 때 원본 해상도 사용
-                </label>
-                <small>선택은 AI 분석 범위에만 적용돼요.</small>
+                <small>선택한 캡처만 분석하고, 저장할 때는 모든 원본을 유지해요.</small>
               </fieldset>
             )}
             <div className="widget-import-ai-options">
+              <fieldset className="widget-summary-mode" disabled={optionsDisabled} aria-describedby="widget-mode-help">
+                <legend>AI 정리 모드</legend>
+                <div>
+                  {(["economy", "standard", "detail"] as const).map((value) => (
+                    <label key={value}>
+                      <input
+                        type="radio"
+                        name="widget-summary-mode"
+                        value={value}
+                        checked={mode === value}
+                        onChange={() => {
+                          setMode(value);
+                          setSummaryError("");
+                        }}
+                      />
+                      {modeLabels[value]}
+                    </label>
+                  ))}
+                </div>
+                <p id="widget-mode-help" aria-live="polite">
+                  {modeHelp[mode]}
+                  {selectedCaptureCount > 0 && (mode === "detail"
+                    ? " 캡처는 원본 해상도로 분석해요."
+                    : ` 캡처는 긴 변을 최대 ${captureEdge[mode]}px로 맞춰 분석해요.`)}
+                </p>
+              </fieldset>
               <label className="widget-import-ai-toggle">
                 <input
                   type="checkbox"
                   checked={useBoth}
                   onChange={(event) => setUseBoth(event.currentTarget.checked)}
-                  disabled={summarizing || savingPage || Boolean(pendingPage)}
+                  disabled={optionsDisabled}
                 />
                 {selectedCaptureCount > 0
                   ? "Gemini와 Groq 함께 사용"
@@ -473,7 +518,7 @@ function WidgetImportDraft({ hash }: { hash: string }) {
               {useBoth && selectedCaptureCount > 0 && (
                 <label className="widget-import-ai-prompt">
                   캡처에서 확인할 내용 (선택)
-                  <input value={captureFocus} maxLength={500} placeholder="예: 오류 코드와 메시지" onChange={(event) => setCaptureFocus(event.currentTarget.value)} disabled={summarizing || savingPage || Boolean(pendingPage)} />
+                  <input value={captureFocus} maxLength={500} placeholder="예: 오류 코드와 메시지" onChange={(event) => setCaptureFocus(event.currentTarget.value)} disabled={optionsDisabled} />
                 </label>
               )}
               {useBoth && (
@@ -485,7 +530,7 @@ function WidgetImportDraft({ hash }: { hash: string }) {
                     maxLength={1000}
                     placeholder="예: 캡처에서 설치 오류만 찾아 해결 순서로 정리해 줘"
                     onChange={(event) => setPrompt(event.currentTarget.value)}
-                    disabled={summarizing || savingPage || Boolean(pendingPage)}
+                    disabled={optionsDisabled}
                   />
                 </label>
               )}
@@ -495,18 +540,19 @@ function WidgetImportDraft({ hash }: { hash: string }) {
               <button
                 className="widget-import-primary"
                 type="button"
-                disabled={summarizing || savingPage || Boolean(pendingPage)}
+                disabled={optionsDisabled}
                 onClick={() => void handleSummarize()}
               >
                 <ActionIcon icon="sparkles" />
-                {summarizing ? "정리 중…" : summary ? "다시 정리" : "AI로 정리"}
+                {summarizing ? `${modeLabels[mode]} 모드로 정리 중…` : resultMode ? "다시 정리" : "AI로 정리"}
               </button>
               <button
                 type="button"
-                disabled={summarizing || savingPage || Boolean(pendingPage)}
+                disabled={optionsDisabled}
                 onClick={() => {
                   rememberResultScroll();
                   setKeepOriginal(true);
+                  setResultMode(null);
                   setSummary("");
                   setCaptureDescriptions([]); //미리보기
                   setSummaryError("");
@@ -533,7 +579,13 @@ function WidgetImportDraft({ hash }: { hash: string }) {
                 <h2 id="widget-summary-heading">
                   <ActionIcon icon={keepOriginal ? "notes" : "sparkles"} />{" "}
                   {keepOriginal ? "원본 미리보기" : "AI 정리 결과"}
+                  {resultMode && <span className="widget-result-mode">{modeLabels[resultMode]} 모드</span>}
                 </h2>
+                {resultMode && mode !== resultMode && !optionsDisabled && (
+                  <p className="widget-mode-change" role="status">
+                    ‘다시 정리’를 누르면 {modeLabels[mode]} 모드가 적용돼요.
+                  </p>
+                )}
                 <div className="widget-import-summary" ref={summaryView}>
                   <ReadOnlyNoteBody
                     content={summaryPreview}

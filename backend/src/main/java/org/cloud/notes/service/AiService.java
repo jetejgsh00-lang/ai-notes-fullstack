@@ -8,6 +8,7 @@ import java.util.List;
 import org.cloud.notes.dto.AiPageDraftDto;
 import org.cloud.notes.dto.AiParentCandidateDto;
 import org.cloud.notes.dto.WidgetSummaryDto;
+import org.cloud.notes.dto.WidgetSummaryMode;
 import org.cloud.notes.dto.SummaryBenchmarkDto;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -38,5 +39,6 @@ public interface AiService {
 			List<MultipartFile> images,
 			boolean useBoth,
 			String prompt,
-			String captureFocus);
+			String captureFocus,
+			WidgetSummaryMode mode);
 }

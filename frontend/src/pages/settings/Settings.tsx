@@ -11,6 +11,7 @@ import {
 } from "../../api/memberApi";
 import { ActionIcon } from "../../components/IconButton";
 import AnimatedNoteLogo from "../../components/AnimatedNoteLogo";
+import LoadingState from "../../components/LoadingState";
 import GroqKeySettings from "../../components/GroqKeySettings";
 import SettingsChoicePicker, { type SettingsChoice } from "../../components/SettingsChoicePicker";
 import type { UserSettings } from "../../types/UserSettings";
@@ -412,45 +413,31 @@ export default function Settings() {
                 }}
               />
             </div>
-            <p className="settings-note">
-              화면과 시작 설정은 저장을 누르면 적용돼요.
-            </p>
-            <button className="feature-action feature-action-primary" type="button" onClick={handleSave} disabled={saving}>
-              {saving ? "저장 중..." : "저장"}
-            </button>
+            <div className="settings-actions">
+              <p className="settings-note" role={message ? "status" : undefined}>
+                {message || "저장하면 화면과 시작 설정이 적용돼요."}
+              </p>
+              <button className="feature-action feature-action-primary" type="button" onClick={handleSave} disabled={saving}>
+                {saving ? "저장 중…" : "설정 저장"}
+              </button>
+            </div>
           </>
         ) : !error ? (
-          <p role="status">설정을 불러오는중...</p>
+          <LoadingState label="설정을 불러오는 중…" />
         ) : null}
         {error && <p role="alert">{error}</p>}
-        {message && <p role="status">{message}</p>}
       </section>
 
       <section
         className="settings-section gemini-key-settings"
         aria-labelledby="gemini-key-heading"
       >
-        <header className="settings-card-header">
-          <h2 id="gemini-key-heading">
-            <span className="settings-ai-mark" aria-hidden="true">
-              <AnimatedNoteLogo />
-            </span>
-            AI 노트
-          </h2>
-          <span
-            className="settings-status"
-            data-connected={geminiRegistered === true}
-            role="status"
-          >
-            {geminiStatusError
-              ? "상태 확인 실패"
-              : geminiRegistered === null
-                ? "연결 확인 중…"
-                : geminiRegistered
-                  ? "Gemini 연결됨"
-                  : "Gemini 미연결"}
+        <h2 id="gemini-key-heading">
+          <span className="settings-ai-mark" aria-hidden="true">
+            <AnimatedNoteLogo />
           </span>
-        </header>
+          AI 노트
+        </h2>
         <div className="settings-field settings-toggle-row">
           <div>
             <label htmlFor="ai-enter-to-send">Enter로 AI 요청 전송</label>
@@ -479,6 +466,13 @@ export default function Settings() {
           />
         </div>
         {shortcutError && <p role="alert">{shortcutError}</p>}
+        <header className="settings-card-header">
+          <h3>Gemini API 키</h3>
+          <span className="settings-status" data-connected={geminiRegistered === true} role="status">
+            {geminiStatusError ? "상태 확인 실패" : geminiRegistered === null
+              ? "확인 중…" : geminiRegistered ? "등록됨" : "미등록"}
+          </span>
+        </header>
         <div className="gemini-key-guide">
           <a
             className="gemini-key-guide-link"
@@ -523,13 +517,6 @@ export default function Settings() {
             disabled={geminiKeyBusy}
             required
           />
-          <button className="feature-action feature-action-primary" type="submit" disabled={geminiKeyBusy}>
-            {savingGeminiKey
-              ? "저장 중..."
-              : geminiRegistered
-                ? "키 교체"
-                : "키 등록"}
-          </button>
           {geminiRegistered && (
             <button
               type="button"
@@ -539,6 +526,9 @@ export default function Settings() {
               {deletingGeminiKey ? "삭제 중..." : "키 삭제"}
             </button>
           )}
+          <button className="feature-action feature-action-primary" type="submit" disabled={geminiKeyBusy}>
+            {savingGeminiKey ? "저장 중…" : geminiRegistered ? "키 교체" : "키 등록"}
+          </button>
           {geminiSaveError && <p role="alert">{geminiSaveError}</p>}
         </form>
         <GroqKeySettings />

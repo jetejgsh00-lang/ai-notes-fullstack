@@ -90,10 +90,10 @@ export default function GroqKeySettings() {
       <form className="settings-key-form" onSubmit={save}>
         <label htmlFor="groq-api-key">Groq API 키 입력</label>
         <input id="groq-api-key" name="apiKey" type="password" maxLength={512} autoComplete="off" required disabled={busy} />
+        {registered && <button type="button" disabled={busy} onClick={() => void remove()}>키 삭제</button>}
         <button className="feature-action feature-action-primary" type="submit" disabled={busy}>
           {registered ? "키 교체" : "키 등록"}
         </button>
-        {registered && <button type="button" disabled={busy} onClick={() => void remove()}>키 삭제</button>}
         {error && <p role="alert">{error}</p>}
       </form>
     </div>

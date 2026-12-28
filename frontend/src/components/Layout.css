@@ -10,7 +10,7 @@
   flex: 1;
   text-align: left;
   color: var(--text-h);
-  transition: grid-template-columns 240ms ease;
+  transition: grid-template-columns var(--motion-normal) ease;
 }
 
 .workspace-layout[data-menu-open="false"] {
@@ -32,17 +32,18 @@
   box-sizing: border-box;
   min-block-size: 100dvh;
   z-index: var(--z-sidebar);
-  transition: transform 240ms ease, visibility 0s;
+  transition: transform var(--motion-normal) ease, visibility 0s;
 }
 
 .workspace-layout[data-menu-open="false"] > .workspace-sidebar {
   transform: translateX(-100%);
   visibility: hidden;
-  transition-delay: 0s, 240ms;
+  transition-delay: 0s, var(--motion-normal);
 }
 
 .workspace-sidebar ul {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   margin: 0;
   padding: 0;
@@ -76,8 +77,10 @@
   block-size: 1.05rem;
 }
 
-.workspace-sidebar a[aria-current="page"] {
+.workspace-sidebar a[aria-current="page"],
+.sidebar-menu-trigger[data-current="true"]:has(.sidebar-disclosure[aria-expanded="false"]) .sidebar-group-header > a {
   background: var(--accent-bg);
+  font-weight: 700;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -89,7 +92,6 @@
 
 .workspace-sidebar a[aria-current="page"] {
   position: relative;
-  font-weight: 700;
 }
 
 .workspace-sidebar a[aria-current="page"]::before {
@@ -113,7 +115,7 @@
   grid-row: 1;
   min-width: 0;
   padding: clamp(1rem, 3vw, 2.5rem);
-  transition: padding-block-start 240ms ease;
+  transition: padding-block-start var(--motion-normal) ease;
 }
 
 .workspace-layout[data-menu-open="false"] > .workspace-content {
@@ -127,21 +129,64 @@
 @media (max-width: 640px) {
   .workspace-layout,
   .workspace-layout[data-menu-open="false"] {
+    --sidebar-width: min(17rem, calc(100vw - 3rem));
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* 본문과 AI 패널을 메뉴 뒤에 두고, 메뉴가 열려 있을 때 목록만 스크롤한다. */
+  :root:has(.workspace-layout[data-menu-open="true"]) {
+    overflow: hidden;
+  }
+
+  .workspace-menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-floating);
+    background: rgb(15 23 42 / 42%);
+  }
+
   .workspace-sidebar {
+    position: fixed;
+    inset-block-start: 0;
     inset-inline-start: 0;
+    display: flex;
+    flex-direction: column;
+    block-size: 100dvh;
+    padding: .75rem 0 0;
     box-shadow: 0 0 18px rgb(0 0 0 / 16%);
   }
 
-  .workspace-content {
-    grid-column: 1;
-    padding-block-start: 3.75rem;
+  .workspace-sidebar .workspace-board-logo-link {
+    margin-inline-start: .85rem;
+    flex: none;
   }
 
-  .workspace-content .note-workspace-header {
-    inset-block-start: 3.35rem;
+  .workspace-sidebar nav {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: .25rem .85rem max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .workspace-sidebar nav :is(a, button),
+  .workspace-layout > .workspace-menu-toggle {
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+  }
+
+  .workspace-layout > .workspace-menu-toggle:focus-visible::after {
+    display: none;
+  }
+
+  .workspace-layout > .workspace-content,
+  .workspace-layout[data-menu-open="false"] > .workspace-content {
+    grid-column: 1;
+    padding-block-start: 4.5rem;
+    isolation: isolate;
+  }
+
+  .workspace-layout .workspace-content .note-workspace-header {
+    inset-block-start: 3.75rem;
   }
 }
 
@@ -178,43 +223,64 @@
   }
 }
 
-.sidebar-menu-reveal {
+.sidebar-group-header {
   display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  visibility: hidden;
-  /* 마우스가 잠깐 벗어나도 닫기 전에 돌아올 시간을 준다. */
-  transition: grid-template-rows 280ms ease 500ms, opacity 220ms ease 500ms,
-    visibility 0s 780ms;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .2rem;
 }
 
-.sidebar-menu-trigger:is(:has(:focus-visible)) > .sidebar-menu-reveal {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  visibility: visible;
-  transition: grid-template-rows 260ms ease 100ms, opacity 220ms ease 100ms,
-    visibility 0s 100ms;
+.sidebar-group-header > .workspace-nav-link {
+  padding-inline-end: .25rem;
+}
+
+.sidebar-disclosure {
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  padding: 0;
+  border: none;
+  border-radius: .5rem;
+  color: var(--ink-muted);
+  background: transparent;
+}
+
+.sidebar-disclosure svg {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  stroke-width: 2;
+}
+
+.sidebar-disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sidebar-menu-trigger:is(:hover, :has(:focus-visible)) > .sidebar-menu-reveal {
-    grid-template-rows: 1fr;
-    opacity: 1;
-    visibility: visible;
-    transition: grid-template-rows 260ms ease 100ms, opacity 220ms ease 100ms,
-    visibility 0s 100ms;
+  .sidebar-disclosure:hover:enabled {
+    color: var(--text-h);
+    background: var(--accent-bg);
   }
 }
 
-.sidebar-menu-reveal:has(a[aria-current="page"]) {
+.sidebar-menu-reveal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
-  opacity: 1;
-  visibility: visible;
-  transition: none;
 }
 
-.sidebar-menu-trigger:has(:focus-visible) > .sidebar-menu-reveal {
-  transition-delay: 0s;
+.sidebar-menu-reveal[inert] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-menu-reveal {
+    transition: grid-template-rows var(--motion-normal) ease, opacity var(--motion-fast) ease;
+  }
+  .sidebar-disclosure svg {
+    transition: transform var(--motion-fast) ease;
+  }
 }
 
 .workspace-sidebar :is(.sidebar-notes, .sidebar-rooms) {
@@ -228,13 +294,6 @@
   .workspace-layout,
   .workspace-content,
   .workspace-sidebar { transition: none; }
-  .sidebar-menu-reveal { transition: grid-template-rows 0s 500ms, opacity 0s 500ms, visibility 0s 500ms; }
-  .sidebar-menu-trigger:is(:has(:focus-visible)) > .sidebar-menu-reveal { transition: none; }
-  @media (hover: hover) and (pointer: fine) {
-    .sidebar-menu-trigger:is(:hover, :has(:focus-visible)) > .sidebar-menu-reveal {
-      transition: none;
-    }
-  }
 }
 
 .workspace-sidebar :is(.sidebar-notes, .sidebar-rooms) li {
@@ -254,12 +313,17 @@
   color: var(--text-h);
 }
 
+.workspace-sidebar :is(.sidebar-notes, .sidebar-rooms) a:focus-visible {
+  outline-offset: -2px;
+}
+
 .sidebar-note-label {
   display: block;
   padding: 0.35rem 0.55rem 0.2rem;
   color: var(--ink-muted, var(--text));
   font-size: 0.8rem;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .sidebar-note-group + .sidebar-note-group {

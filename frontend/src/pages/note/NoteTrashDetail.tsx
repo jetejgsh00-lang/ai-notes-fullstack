@@ -1,4 +1,5 @@
 import { ActionIcon } from "../../components/IconButton";
+import LoadingState from "../../components/LoadingState";
 import ConfirmActionDialog from "../../components/ConfirmActionDialog";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
@@ -90,12 +91,12 @@ export default function NoteTrashDetail() {
   }
 
   return (
-    <main>
+    <main className="trash-page trash-detail">
       <h1 ref={heading} tabIndex={-1} className="feature-page-title"><ActionIcon icon="trash" />휴지통 자료 상세</h1>
       {current?.error ? (
         <p role="alert">{current.error}</p>
       ) : !current ? (
-        <p role="status">불러오는중...</p>
+        <LoadingState label="삭제한 자료를 불러오는 중…" />
       ) : note ? (
         <article>
           <h2>{note.title}</h2>
@@ -105,22 +106,26 @@ export default function NoteTrashDetail() {
             getPageHref={(pageId) => `/mypage/trash/${pageId}`}
           />
           {note.deletedAt && (
-            <>
+            <div className="trash-row-actions">
               <button
                 type="button"
+                className="feature-action feature-action-primary"
                 disabled={action !== null}
                 onClick={() => void handleAction("restore")}
               >
+                <ActionIcon icon="restore" />
                 {action === "restore" ? "복원 중…" : "복원"}
               </button>
               <button
                 type="button"
+                className="feature-action trash-action-danger"
                 disabled={action !== null}
                 onClick={(event) => setConfirmation({ noteId: note.id, trigger: event.currentTarget })}
               >
+                <ActionIcon icon="trash" />
                 {action === "delete" ? "삭제 중…" : "영구 삭제"}
               </button>
-            </>
+            </div>
           )}
           {actionError && <p role="alert">{actionError}</p>}
         </article>

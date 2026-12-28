@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -57,7 +58,7 @@ class SummaryBenchmarkTest {
         final RestClient.Builder builder = RestClient.builder().baseUrl(HOST);
         final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 
-        @Bean AiService service(GeminiUsageService usage, AiKeyService keys) {
+        @Bean AiService service(AiUsageService usage, AiKeyService keys) {
             var client = builder.build();
             return new AiServiceImpl(usage, null, null, null, JSON, keys, null, null, null,
                     new AiConfig.Gemini(client, "demo", "image"), new AiConfig.Groq(client, "demo"),
@@ -69,7 +70,7 @@ class SummaryBenchmarkTest {
     @Autowired Config config;
     @Autowired AiService service;
     @MockitoBean AiKeyService keys;
-    @MockitoBean GeminiUsageService usage;
+    @MockitoBean AiUsageService usage;
     @MockitoBean UserMapper users;
     @MockitoBean NoteService notes;
     @MockitoBean ChatRoomMapper rooms;
@@ -87,6 +88,54 @@ class SummaryBenchmarkTest {
         when(users.selectByLoginId("alice")).thenReturn(member);
         when(keys.requireGeminiKey(7L)).thenReturn("gemini-test-key");
         when(keys.requireGroqKey(7L)).thenReturn("groq-test-key");
+    }
+
+    @Test
+    void widgetModeControlsRequestAndUsageWithStandardAsDefault() throws Exception {
+        // 예전 화면에서 mode 없이 보내는 경우도 표준 설정으로 처리한다.
+        var modes = List.of("", "standard", "economy", "detail");
+        var limits = List.of(1024, 1024, 512, 2048);
+        for (int limit : limits) {
+            server.expect(requestTo(GEMINI)).andExpect(req -> {
+                var body = JSON.readTree(((MockClientHttpRequest) req).getBodyAsString(StandardCharsets.UTF_8));
+                assertEquals(limit, body.at("/generationConfig/maxOutputTokens").asInt());
+            }).andRespond(withSuccess("""
+                {"usageMetadata":{"promptTokenCount":75,"candidatesTokenCount":7,"totalTokenCount":82},
+                 "candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"정리 결과"}]}}]}
+                """, MediaType.APPLICATION_JSON));
+        }
+        for (int i = 0; i < modes.size(); i++) {
+            var form = multipart("/api/notes/widget-summary").param("text", "메모").with(user("alice")).with(csrf());
+            if (!modes.get(i).isEmpty()) form.param("mode", modes.get(i));
+            var response = mvc.perform(form).andExpect(status().isOk()).andReturn().getResponse();
+            var result = JSON.readTree(response.getContentAsByteArray());
+            assertEquals(limits.get(i).intValue(), result.at("/usage/0/outputLimit").asInt());
+            assertEquals(7, result.at("/usage/0/outputTokens").asInt());
+        }
+        server.verify();
+    }
+
+    @Test
+    void rejectsInvalidWidgetModeBeforeCallingAi() throws Exception {
+        mvc.perform(multipart("/api/notes/widget-summary").param("text", "메모").param("mode", "other")
+                .with(user("alice")).with(csrf())).andExpect(status().isBadRequest());
+        verifyNoInteractions(keys, usage);
+        server.verify();
+    }
+
+    @Test
+    void onlyLoadsUsageForLoggedInMember() throws Exception {
+        var endpoint = "/api/notes/ai-usage";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(endpoint))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(usage);
+        when(usage.report(7L, "week")).thenReturn(new AiUsageReport("week", 123, 0, List.of(), List.of(), List.of()));
+        var result = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(endpoint)
+                .with(user("alice")).param("period", "week").param("userId", "999"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertEquals("no-store", result.getHeader("Cache-Control"));
+        assertEquals("week", JSON.readTree(result.getContentAsByteArray()).path("period").asText());
+        verify(usage).report(7L, "week");
     }
 
     @Test
@@ -126,8 +175,8 @@ class SummaryBenchmarkTest {
         assertEquals(all.substring(all.indexOf("\n[Request]")), selected.substring(selected.indexOf("\n[Request]")));
         assertEquals(10, selected.split("\\[Source]\\n")[1].lines().count());
         assertFalse(all.contains("private note"));
-        verify(usage).record(7L, 805);
-        verify(usage).record(7L, 115);
+        verify(usage).record(7L, "Gemini", "demo", "BENCHMARK", 805, 20, 825);
+        verify(usage).record(7L, "Gemini", "demo", "BENCHMARK", 115, 20, 135);
         verify(keys).requireGeminiKey(7L);
         verifyNoMoreInteractions(keys, usage);
         verifyNoInteractions(notes, rooms, images);
@@ -158,8 +207,9 @@ class SummaryBenchmarkTest {
         assertEquals("stop", row.finish());
         assertEquals("answer", row.answer());
         verify(keys).requireGroqKey(7L);
-        verifyNoMoreInteractions(keys);
-        verifyNoInteractions(usage);
+        verify(usage).record(7L, "Groq", "demo", "BENCHMARK", 750, 14, null);
+        verify(usage).record(7L, "Groq", "demo", "BENCHMARK", 90, 14, null);
+        verifyNoMoreInteractions(keys, usage);
     }
 
     @Test
@@ -195,8 +245,9 @@ class SummaryBenchmarkTest {
                 """, MediaType.APPLICATION_JSON));
         assertEquals(HttpStatus.BAD_GATEWAY, assertThrows(ResponseStatusException.class,
                 () -> service.compareSummaryTokens(7L, "gemini", 1)).getStatusCode());
-        verify(usage).record(7L, 400);
-        verify(usage).record(7L, null);
+        verify(usage).record(7L, "Gemini", "demo", "BENCHMARK", 400, null, null);
+        verify(usage).record(7L, "Gemini", "demo", "BENCHMARK", null, null, null);
+        verifyNoMoreInteractions(usage);
         server.verify();
     }
 

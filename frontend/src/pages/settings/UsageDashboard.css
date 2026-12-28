@@ -1,0 +1,306 @@
+.usage-dashboard {
+  --gemini: light-dark(#465fc1, #a6b7ff);
+  --groq: light-dark(#087668, #63d9c4);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.usage-panel, .usage-model {
+  min-width: 0;
+  padding: var(--panel-padding);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+.usage-panel { container: usage-history / inline-size; }
+
+.usage-dashboard :is(header, .usage-chart-options, .usage-meter p), .usage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem .75rem;
+}
+
+.usage-dashboard h2, .usage-widget h2 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+.usage-dashboard summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: .5rem;
+}
+
+.usage-dashboard :is(summary, .usage-table):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.usage-periods {
+  display: flex;
+  gap: .12rem;
+  padding: .2rem;
+  border-radius: .7rem;
+  background: var(--surface-muted);
+}
+
+.usage-periods button {
+  min-height: var(--control-height);
+  padding: .35rem .86rem;
+  font-size: .89rem;
+  font-weight: 600;
+  border-color: transparent;
+  color: var(--ink-muted);
+}
+
+.usage-periods button[aria-pressed="true"] {
+  color: var(--primary-ink);
+  background: var(--primary);
+}
+
+.usage-periods button:focus-visible {
+  outline-offset: -3px;
+  outline-color: currentColor;
+}
+
+.usage-chart-options, .usage-hint, .usage-limits time {
+  color: var(--ink-muted);
+  font-size: .84rem;
+  line-height: 1.58;
+}
+
+.usage-chart-options, .usage-hint { margin-top: .65rem; }
+.usage-chart-options select { min-height: var(--control-height); }
+.usage-empty { margin-block: .85rem; }
+.usage-total {
+  display: flex;
+  align-items: baseline;
+  gap: .45rem;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+.usage-total strong {
+  color: var(--text-h);
+  font-size: clamp(1.45rem, 3vw, 1.9rem);
+  letter-spacing: -.025em;
+}
+
+.usage-legend {
+  justify-content: start;
+  margin: .65rem 0 .5rem;
+  font-size: .9rem;
+}
+.usage-legend > strong { margin-inline-end: .35rem; }
+
+.usage-dashboard [data-provider="Gemini"], .usage-bars [data-bar="Gemini"] { --tone: var(--gemini); }
+.usage-dashboard [data-provider="Groq"], .usage-bars [data-bar="Groq"] { --tone: var(--groq); }
+.usage-dashboard [data-provider]::before {
+  content: "";
+  display: inline-block;
+  width: .58rem;
+  height: .58rem;
+  margin-right: .33rem;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.usage-dashboard [data-provider="Groq"]::before { border-radius: .1rem; }
+
+/* 날짜 하나를 선택하면 두 막대의 정확한 수치를 범례에서 확인한다. */
+.usage-chart {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(2.55rem, 1fr);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  margin: .2rem 0 .8rem;
+  background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 2rem) top / 100% 8rem no-repeat;
+}
+
+.usage-chart button {
+  padding: 0 0 .28rem;
+  font-size: clamp(.78rem, 2.6vw, .85rem);
+  white-space: nowrap;
+  color: var(--ink-muted);
+  background: transparent;
+  border: 0;
+  letter-spacing: -.025em;
+}
+
+.usage-chart button[aria-pressed="true"] {
+  color: var(--text-h);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  box-shadow: inset 0 -3px var(--primary);
+}
+
+.usage-chart button:focus-visible {
+  outline-offset: -2px;
+}
+
+.usage-date-small, .usage-scroll-hint { display: none; }
+
+/* 메뉴를 연 상태나 화면 확대 시에도 실제 차트 폭에 맞춰 날짜를 표시한다. */
+@container usage-history (max-width: 21rem) {
+  .usage-chart { grid-auto-columns: minmax(1.8rem, 1fr); }
+  .usage-date-wide { display: none; }
+  .usage-date-small { display: block; font-size: .75rem; }
+  .usage-scroll-hint {
+    display: block;
+    margin-block: .5rem;
+    color: var(--ink-muted);
+    font-size: .8rem;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .usage-chart button[aria-pressed="false"]:hover {
+    color: var(--text-h);
+    background: color-mix(in srgb, var(--primary) 6%, transparent);
+  }
+}
+
+.usage-bars {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 5%;
+  height: 8rem;
+  margin-bottom: .24rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.usage-bars [data-bar] {
+  width: min(1.22rem, 32%);
+  border-radius: .23rem .23rem 0 0;
+  background: var(--tone);
+}
+
+.usage-table {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.usage-table table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: .89rem;
+  white-space: nowrap;
+}
+
+.usage-table :is(td, th) {
+  text-align: right;
+  padding: .52rem .45rem;
+  border-bottom: 1px solid var(--border);
+}
+
+/* 5열 표를 가로로 넘겨도 각 숫자가 속한 기능과 제공사를 식별할 수 있다. */
+.usage-table th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--bg);
+  text-align: left;
+  box-shadow: 1px 0 var(--border);
+}
+.usage-table tfoot th:first-child { background: var(--surface-muted); }
+.usage-table td:last-child { font-weight: 650; }
+@media (hover: hover) and (pointer: fine) {
+  .usage-table tbody tr:hover > * { background: var(--surface-muted); }
+}
+.usage-table thead { font-size: .82rem; color: var(--ink-muted); }
+.usage-table tfoot { background: var(--surface-muted); font-weight: 700; }
+.usage-table small { display: block; font-weight: 500; font-size: .8rem; }
+.usage-features { margin-top: 1rem; }
+.usage-features summary { font-size: .97rem; }
+
+.usage-models {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  align-items: start;
+  gap: .9rem;
+  margin-top: .85rem;
+}
+
+.usage-model {
+  font-size: .88rem;
+  padding: 1rem;
+}
+
+.usage-model h3 {
+  margin: 0;
+  font-size: .88rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.usage-model [data-provider] {
+  display: block;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.usage-meter { margin-top: .8rem; --status: var(--success); }
+.usage-meter[data-status="주의"], .usage-pending { --status: var(--warning); }
+.usage-meter:is([data-status="한도 임박"], [data-status="한도 도달"]) { --status: var(--danger); }
+.usage-model .usage-meter progress { accent-color: var(--status); height: .65rem; }
+.usage-meter b {
+  color: var(--status);
+  background: color-mix(in srgb, var(--status) 10%, var(--bg));
+  padding: .15rem .48rem;
+  border-radius: 1rem;
+}
+.usage-meter[data-status="한도 도달"] b {
+  background: var(--danger);
+  color: var(--bg);
+}
+.usage-meter progress + p { color: var(--ink-muted); font-size: .82rem; }
+.usage-meter progress { margin-bottom: .45rem; }
+.usage-model details {
+  margin-top: .72rem;
+  border-top: 1px solid var(--border);
+  padding-top: .25rem;
+  color: var(--primary);
+}
+
+.usage-model form { display: grid; gap: .65rem; margin-top: .35rem; color: var(--text-h); }
+.usage-model form button { justify-self: end; min-height: var(--control-height); font-weight: 650; }
+.usage-model label, .usage-model input { display: block; width: 100%; }
+.usage-model input { margin-top: .22rem; }
+.usage-model form .usage-hint { margin: 0; }
+
+.usage-retry { --status: var(--danger); }
+.usage-retry button { margin: .3rem; }
+.usage-dashboard :is(.usage-retry, .usage-pending) {
+  padding: .6rem .85rem;
+  color: var(--status);
+  border-inline-start: 3px solid;
+  background: color-mix(in srgb, var(--status) 8%, var(--bg));
+  border-radius: .55rem;
+}
+
+.usage-widget { margin-top: var(--section-gap); font-size: .9rem; }
+.usage-widget h2 { margin-bottom: .6rem; }
+
+@media (max-width: 640px) {
+  .usage-table :is(td, th) { padding-inline: .42rem; }
+  .usage-table table { font-size: .84rem; }
+  .usage-periods button { padding-inline: .65rem; }
+}
+
+@media (max-width: 480px) {
+  .usage-periods { width: 100%; margin-top: .4rem; }
+  .usage-periods button { flex: 1; }
+  .usage-chart-options > div { flex: 1 1 8rem; }
+  .usage-chart-options select { padding-inline: .45rem; }
+  .usage-legend > strong { flex-basis: 100%; }
+  .usage-legend { font-size: .84rem; }
+  .usage-model form button { width: 100%; }
+}

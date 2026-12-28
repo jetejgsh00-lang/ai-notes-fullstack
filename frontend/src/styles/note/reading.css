@@ -1,0 +1,192 @@
+.note-site-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.note-site-link > svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  align-self: center;
+}
+
+.note-breadcrumb :is(a, [aria-current="page"]):has(.note-breadcrumb-title) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+}
+
+.note-breadcrumb-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-breadcrumb :is(.note-page-block-icon, .note-page-emoji) {
+  flex-shrink: 0;
+  font-size: 0.9em;
+}
+
+/* 문서 본문의 여백과 테두리는 공통으로 사용하고 색은 테마에서 고른다. */
+
+.note-reading-surface > p {
+  line-height: 1.65;
+}
+
+.note-reading-surface > p + p:not(:has(.note-list-marker)) {
+  margin-block-start: .6rem;
+}
+
+.note-reading-surface > .note-block-heading {
+  margin-block-end: .5rem;
+}
+
+.note-reading-surface > .note-block-heading:not(:first-child) {
+  margin-block-start: var(--section-gap);
+}
+
+/* 서식이 다른 글자들도 코드의 줄바꿈과 들여쓰기를 그대로 따른다. */
+.note-reading-surface pre > code {
+  display: block;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  white-space: inherit;
+  line-height: 1.5;
+}
+
+@media screen {
+  :is([data-note-editor], .note-reading-surface) {
+    color: var(--text-h);
+    background-color: var(--reading-background, var(--bg));
+    border-radius: 0.65rem;
+    padding-block: 0.85rem;
+    box-shadow: inset 0 0 0 1px var(--reading-border, var(--border));
+  }
+
+  /* 테마 표시선과 블록 이동 손잡이에 각각 여백을 둔다. */
+  [data-note-editor] {
+    padding-inline: 3.25rem 0.85rem;
+    background-image: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--reading-guide, #bdccdc80) 18%, transparent) 0 0.85rem,
+      var(--reading-guide, #bdccdc80) 0.85rem 0.92rem,
+      transparent 0.92rem
+    );
+  }
+
+  .note-reading-surface {
+    padding-inline: 0.85rem;
+  }
+
+  [data-note-editor] .note-slash-menu {
+    color: var(--text-h);
+  }
+}
+
+/* 첨부 파일의 이름과 다운로드 아이콘을 한 블록에 표시한다. */
+.note-file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  max-width: 100%;
+  padding: .55rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: .7rem;
+  background: var(--surface-muted);
+  color: var(--text-h);
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-file-link:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.note-file-link svg { width: 1.1rem; height: 1.1rem; flex: none; }
+
+.note-file-link span { overflow-wrap: anywhere; }
+
+/* 포인터 없이 편집기를 이동해도 현재 조작할 위치를 확인할 수 있다. */
+
+.note-rich-input:focus-visible,
+.note-code-body:focus-visible,
+[data-note-editor]:focus-visible,
+input.note-block-heading:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.note-rich-input,
+.note-reading-surface,
+.note-print-sheet {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.note-code-body,
+.note-print-sheet pre,
+:is(.note-reading-surface, .note-rich-input, .note-print-sheet) :is(a, code, pre) {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.note-selection-label,
+.note-selection-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* 터치에서도 블록 메뉴를 찾을 수 있게 손잡이와 버튼을 넓힌다. */
+
+@media (pointer: coarse) {
+  [data-block-id] > .note-block-handle {
+    width: 2.5rem;
+    min-height: 2.5rem;
+    opacity: 0.75;
+    pointer-events: auto;
+  }
+
+  .note-block-options button {
+    min-block-size: 2.5rem;
+  }
+
+  /* 표 테두리의 굵기는 유지하고 손가락이 닿는 범위를 넓힌다. */
+  .note-table-editor .note-table-column-resize {
+    width: 1.5rem;
+    background: transparent;
+    opacity: 0.5;
+  }
+
+  .note-table-editor .note-table-column-resize::after {
+    position: absolute;
+    inset-block: 0.4rem;
+    inset-inline-end: 0.15rem;
+    width: 0.2rem;
+    border-radius: 1rem;
+    background: var(--primary);
+    content: "";
+  }
+
+  .note-table-editor .note-table-column-resize:is(:active, :focus-visible) {
+    opacity: 1;
+  }
+
+  .note-table-editor .note-table-column-move {
+    inset-inline-end: 1.5rem;
+  }
+
+  .note-table-editor :is(td, th) textarea {
+    padding-inline-end: 1.5rem;
+  }
+
+  .note-table-editor tr:first-child :is(td, th) textarea {
+    padding-inline-end: 2.9rem;
+  }
+}

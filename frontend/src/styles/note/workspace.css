@@ -1,0 +1,301 @@
+.workspace-content > .note-split-view {
+  width: 100%;
+  max-width: 84rem;
+  margin-inline: auto;
+}
+
+.note-workspace-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--z-floating);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0;
+  border-block-end: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.note-header-share {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.note-header-share > button {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .note-workspace-header {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .note-header-path {
+    grid-column: 1 / -1;
+  }
+}
+
+.note-breadcrumb,
+.note-breadcrumb-segment {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.note-save-status {
+  min-block-size: 1em;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
+.note-save-status [role="alert"] {
+  color: var(--danger);
+}
+
+.note-breadcrumb {
+  position: relative;
+}
+
+.note-breadcrumb > a {
+  flex: none;
+}
+
+.note-breadcrumb :is(a, summary) {
+  color: var(--text-h);
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.note-breadcrumb :is(a, summary):is(:focus-visible, :active),
+.note-breadcrumb details[open] > summary {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-breadcrumb :is(a, summary):is(:hover, :focus-visible, :active) {
+    opacity: 1;
+  }
+}
+
+.note-breadcrumb :is(a, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.note-breadcrumb [aria-current="page"] {
+  color: var(--text-h);
+  font-weight: 650;
+}
+
+.note-breadcrumb-segment :is(a, [aria-current="page"]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 분할 화면에서 다른 자료를 고르는 도구 모음이다. */
+.note-split-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.note-split-trigger {
+  anchor-name: --note-split-trigger;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  width: min(9rem, 26vw);
+  padding-block: 0.3rem;
+  border-radius: 0.55rem;
+}
+
+.note-split-trigger > span:first-child,
+.note-split-picker button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-split-chevron {
+  flex: none;
+  inline-size: 0.4rem;
+  block-size: 0.4rem;
+  border-inline-end: 1px solid currentColor;
+  border-block-end: 1px solid currentColor;
+  transform: translateY(-0.1rem) rotate(45deg);
+}
+
+/* 분할자료 버튼 아래에 목록을 띄워 긴 제목이 도구줄을 밀지 않게 한다. */
+
+.note-split-picker {
+  position-anchor: --note-split-trigger;
+  position-try-fallbacks: flip-inline;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  margin: 0.35rem 0 0;
+  box-sizing: border-box;
+  inline-size: min(17rem, 58vw);
+  max-block-size: min(18rem, 55dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--dropdown-radius);
+  background: var(--bg);
+  color: var(--text-h);
+  box-shadow: var(--shadow);
+}
+
+.note-split-picker button {
+  display: block;
+  width: 100%;
+  text-align: start;
+  padding: 0.4rem 0.55rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+}
+
+.note-split-picker button:is(:focus-visible, [aria-pressed="true"]) {
+  background: var(--accent-bg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-split-picker button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+    background: var(--accent-bg);
+  }
+}
+
+.note-split-picker p {
+  padding: 0.4rem 0.55rem;
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+}
+
+.note-split-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.note-split-panes[data-split="true"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.workspace-content > .note-split-view[data-split="true"] {
+  display: flex;
+  flex-direction: column;
+  block-size: calc(100dvh - 2 * clamp(1rem, 3vw, 2.5rem));
+  min-block-size: 20rem;
+}
+
+.note-split-view[data-split="true"] > .note-split-panes {
+  flex: 1;
+  min-block-size: 0;
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.note-split-panes[data-split="true"] > .note-detail-page {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding-inline-end: 0.5rem;
+}
+
+.note-detail-page {
+  min-width: 0;
+  padding-block: 1rem;
+}
+
+.note-login-notice {
+  max-width: 28rem;
+  margin: clamp(1rem, 6vw, 4rem) auto;
+  text-align: center;
+}
+
+.note-login-notice h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.note-login-notice p {
+  margin: 0.5rem 0 1.25rem;
+  color: var(--ink-muted);
+}
+
+.note-login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.note-login-actions a {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+  text-underline-offset: 0.2em;
+}
+
+.note-login-actions a:first-child {
+  color: var(--primary);
+  font-weight: 650;
+}
+
+.note-split-panes[data-split="true"] > .note-detail-page + .note-detail-page {
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--border);
+}
+
+@media (max-width: 1024px) {
+  .note-split-panes[data-split="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .note-split-panes[data-split="true"] > .note-detail-page + .note-detail-page {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+  }
+}
+
+.note-title-heading {
+  margin-block: 1.25rem 1rem;
+}
+
+.note-title-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  field-sizing: content;
+  min-block-size: calc(1.2em + 0.4rem);
+  resize: none;
+  overflow-wrap: anywhere;
+  padding: 0.2rem 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: inherit;
+}
+
+.note-title-input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.note-title-input::placeholder {
+  color: var(--ink-muted);
+  opacity: 0.65;
+}

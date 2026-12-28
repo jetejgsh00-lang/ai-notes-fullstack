@@ -2,15 +2,11 @@ import "../../settings.css";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import SummaryComparison from "./SummaryComparison";
 import { ActionIcon } from "../../components/IconButton";
-import { fetchGeminiUsage, type GeminiModelUsage } from "../../api/noteApi";
+import UsageDashboard from "./UsageDashboard";
+import { formatUsage as tokens } from "../../utils/usageStats";
 import { readAiUsage } from "../../utils/aiUsage";
 import { useEffect, useState } from "react";
 
-const number = new Intl.NumberFormat("ko-KR");
-
-function tokens(value: number | null) {
-  return value === null ? "—" : number.format(value);
-}
 // Groq가 보낸 초기화 대기 시간을 밀리초로 환산한다.
 function resetDelayMs(value: string | null) {
   const match = value?.match(
@@ -31,113 +27,13 @@ function resetDelayMs(value: string | null) {
   );
 }
 
-// 사용자가 설정한 한도와 모델별 사용량으로 게이지를 표시한다.
-function GeminiUsageMeters({ memberId, usage }: { memberId: number; usage: GeminiModelUsage }) {
-  const key = "ai-notes:gemini-limits:" + memberId + ":" + usage.model;
-  const [limits, setLimits] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(key) ?? "{}");
-      return { tokens: String(saved.tokens ?? ""), requests: String(saved.requests ?? "") };
-    } catch {
-      return { tokens: "", requests: "" };
-    }
-  });
-  const [saveMessage, setSaveMessage] = useState("");
-  const meters = [
-    { label: "최근 60초 입력 토큰", used: usage.inputTokens, limit: Number(limits.tokens) },
-    { label: "오늘 사용한 요청", used: usage.requests, limit: Number(limits.requests) },
-  ];
-
-  return (
-    <section aria-label={usage.model}>
-      <h3>{usage.model}</h3>
-      <p>다음 일일 갱신 <time dateTime={new Date(usage.resetAt).toISOString()}>{new Date(usage.resetAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} (한국 시간)</time></p>
-      <p><a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noreferrer">Google AI Studio에서 모델 한도 확인</a></p>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        const next = {
-          tokens: String(form.get("tokens") ?? ""),
-          requests: String(form.get("requests") ?? ""),
-        };
-        setLimits(next);
-        try {
-          localStorage.setItem(key, JSON.stringify(next));
-          setSaveMessage("한도를 저장했어요.");
-        } catch {
-          setSaveMessage("한도를 현재 화면에 적용했어요. 브라우저에 저장하지 못했어요.");
-        }
-      }}>
-        <label>분당 입력 토큰 한도 <input name="tokens" type="number" min={1} step={1} defaultValue={limits.tokens} /></label>{" "}
-        <label>일일 요청 한도 <input name="requests" type="number" min={1} step={1} defaultValue={limits.requests} /></label>{" "}
-        <button type="submit">한도 저장</button>
-        {saveMessage && <p role="status">{saveMessage}</p>}
-      </form>
-      {meters.map(({ label, used, limit }) => (
-        <div key={label}>
-          <p>{label} <strong>{tokens(used)}</strong>{limit > 0 && (
-            <> / {tokens(limit)} · 추정 잔량 <strong>{tokens(Math.max(0, limit - used))}</strong></>
-          )}</p>
-          {limit > 0 && <progress aria-label={label} max={limit} value={Math.min(used, limit)} />}
-        </div>
-      ))}
-    </section>
-  );
-}
-
-function GeminiUsageGauge({ memberId }: { memberId: number }) {
-  const [models, setModels] = useState<GeminiModelUsage[] | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: number | undefined;
-
-    // 서버에서 최신 사용량을 다시 받아 모델별 표시를 갱신한다.
-    async function refresh() {
-      try {
-        const result = await fetchGeminiUsage(controller.signal);
-        if (controller.signal.aborted) return;
-        resultResetTimes = result.map(({ resetAt }) => resetAt);
-        setModels(result);
-        setFailed(false);
-      } catch {
-        if (controller.signal.aborted) return;
-        setFailed(true);
-      }
-
-      const nextReset = Math.min(...(resultResetTimes ?? []));
-      timer = window.setTimeout(refresh, Math.min(10_000, Math.max(200, nextReset - Date.now() + 100)));
-    }
-
-    let resultResetTimes: number[] | undefined;
-    void refresh();
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [memberId]);
-
-  return (
-    <section aria-labelledby="gemini-usage-heading">
-      <h2 id="gemini-usage-heading">Gemini 사용량</h2>
-      <p>A/N에서 성공한 Gemini API 호출을 모델별로 집계해요. 최근 60초 입력량과 일일 잔량은 추정치예요.</p>
-      {failed ? <p role="alert">Gemini 사용량을 불러오지 못했어요.</p> : (
-        models ? models.map((usage) => (
-          <GeminiUsageMeters key={usage.model} memberId={memberId} usage={usage} />
-        )) : <p role="status">Gemini 사용량을 불러오는 중…</p>
-      )}
-    </section>
-  );
-}
-
 export default function AiUsage() {
   const { memberId } = useOutletContext<{ memberId?: number | null }>();
   const [params] = useSearchParams();
   const comparing = params.get("view") === "summary";
   return (
     <main className="ai-usage-page">
-      <h1>
+      <h1 className="feature-page-title">
         <ActionIcon icon="sparkles" /> AI 사용량
       </h1>
       {memberId === null ? (
@@ -158,8 +54,8 @@ export default function AiUsage() {
           </div>
           {!comparing && (
             <>
-              <GeminiUsageGauge key={memberId} memberId={memberId} />
-              <RecentWidgetUsage memberId={memberId} />
+              <UsageDashboard key={memberId} memberId={memberId} />
+              <section className="usage-widget"><RecentWidgetUsage memberId={memberId} /></section>
             </>
           )}
         </>
@@ -200,12 +96,12 @@ function RecentWidgetUsage({ memberId }: { memberId: number }) {
               const quotaLimit = quota?.tokenLimit;
               const quotaRemaining = quota?.remainingTokens;
               const delay = resetDelayMs(quota?.resetAfter ?? null);
-              const reseAt =
+              const resetAt =
                 delay === null ? null : Date.parse(usage.at) + delay;
               const secondLeft =
-                reseAt === null
+                resetAt === null
                   ? null
-                  : Math.max(0, Math.ceil((reseAt - now) / 1000));
+                  : Math.max(0, Math.ceil((resetAt - now) / 1000));
 
               return (
                 <li key={entry.provider}>
@@ -213,8 +109,7 @@ function RecentWidgetUsage({ memberId }: { memberId: number }) {
                   <p>
                     사용한 출력 토큰 <strong>{tokens(used)}</strong>
                   </p>
-                  {entry.provider === "Gemini" &&
-                    entry.inputTokens !== null && (
+                  {entry.inputTokens != null && (
                       <p>
                         요청에 보낸 토큰{" "}
                         <strong>{tokens(entry.inputTokens)}</strong>
@@ -230,9 +125,9 @@ function RecentWidgetUsage({ memberId }: { memberId: number }) {
                       </p>
                     )}
                   <p>
-                    남은 출력 토큰{" "}
+                    요청당 남은 출력 토큰{" "}
                     <strong>
-                      {remaining === null ? "확인 불가" : tokens(remaining)}
+                      {limit == null ? "한도 정보 없음" : tokens(remaining)}
                     </strong>
                   </p>
                   {limit !== null && limit > 0 && used !== null && (
@@ -291,7 +186,7 @@ function RecentWidgetUsage({ memberId }: { memberId: number }) {
           </p>
         </>
       ) : (
-        <p>
+        <p className="empty-state">
           포스트잇에서 AI 정리를 완료하면 입력·출력 토큰이 여기에 표시돼요.
         </p>
       )}

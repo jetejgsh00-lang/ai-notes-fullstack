@@ -1,13 +1,15 @@
-.settings-page {
+.workspace-content > .settings-page {
   width: min(100%, 48rem);
   margin-inline: auto;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .settings-section {
-  margin-block: 1rem;
-  padding: clamp(1rem, 3vw, 1.5rem);
+  padding: var(--panel-padding);
   border: 1px solid var(--border);
-  border-radius: 0.85rem;
+  border-radius: var(--radius-panel);
+  background: var(--bg);
 }
 
 .settings-section h2 {
@@ -26,7 +28,8 @@
 }
 
 .settings-field,
-.settings-key-form {
+.settings-key-form,
+.settings-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -49,13 +52,33 @@
 
 .settings-key-form input {
   flex: 1 1 14rem;
+  min-height: var(--control-height);
+}
+
+.settings-key-form :is(button, input) {
+  border-radius: var(--radius-control);
+}
+
+.settings-key-form button[type="button"] {
+  min-height: var(--control-height);
+  color: var(--danger);
+  font-size: .86rem;
+}
+
+.settings-actions {
+  margin: 1rem 0 0;
+  justify-content: space-between;
+}
+
+.settings-actions [role="status"] {
+  color: var(--success);
+  font-weight: 600;
 }
 
 /* API 키 발급 안내와 등록 방법을 표시하는 영역이다. */
 .gemini-key-guide {
   display: grid;
   gap: 0.65rem;
-  max-inline-size: 36rem;
   margin-block: 0.75rem;
   padding: 0.85rem 1rem;
   border-radius: 0.65rem;
@@ -91,20 +114,20 @@
   line-height: 1.55;
 }
 
-.settings-page .settings-section {
-  background: var(--bg);
-}
-
 .settings-card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
   flex-wrap: wrap;
-  margin-bottom: 0.9rem;
+  margin-block: 1.25rem .75rem;
 }
 
-.settings-card-header h2 { margin: 0; }
+.settings-card-header h3 { margin: 0; font-size: 1rem; }
+.gemini-key-settings > form + div {
+  border-top: 1px solid var(--border);
+  margin-top: 1.25rem;
+}
 
 .settings-status {
   padding: 0.2rem 0.55rem;
@@ -115,8 +138,8 @@
 }
 
 .settings-status[data-connected="true"] {
-  background: light-dark(#eaf7ee, #19382a);
-  color: light-dark(#225b37, #a8e4b8);
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, var(--bg));
   border-color: transparent;
 }
 
@@ -137,7 +160,7 @@
   font-size: 0.82rem;
 }
 
-.settings-page .settings-field + .settings-note { margin-block: 0.7rem; }
+.settings-page .settings-note[role="alert"] { color: var(--danger); }
 
 .settings-page .settings-toggle-row > div {
   flex: 1 1 12rem;
@@ -165,7 +188,7 @@
   height: 1rem;
   border-radius: 50%;
   background: var(--ink-muted);
-  transition: transform 140ms ease;
+  transition: transform var(--motion-fast) ease;
 }
 
 .settings-page .settings-switch:checked {
@@ -184,10 +207,6 @@
 }
 
 .settings-page .settings-switch:disabled { cursor: default; }
-
-@media (prefers-reduced-motion: reduce) {
-  .settings-page .settings-switch::before { transition: none; }
-}
 
 .settings-ai-mark .workspace-brand {
   inline-size: 2.15rem;
@@ -214,7 +233,7 @@
   padding: .75rem;
   border: 1px solid var(--border);
   border-radius: .55rem;
-  background: light-dark(#f8f8fb, #292d37);
+  background: var(--surface-muted);
 }
 
 .widget-sync-confirm p {
@@ -222,7 +241,10 @@
   font-size: .82rem;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
+  .settings-key-form input { flex-basis: 100%; }
+  .settings-key-form > button,
+  .settings-actions > button,
   .widget-sync-actions > button { flex: 1 1 auto; }
 }
 
@@ -235,7 +257,12 @@
 
 .settings-choice-picker {
   position: relative;
-  min-inline-size: 11rem;
+  inline-size: min(100%, 18rem);
+  min-inline-size: 0;
+}
+
+@media (max-width: 480px) {
+  .settings-choice-picker { inline-size: 100%; }
 }
 
 .settings-choice-picker > summary,
@@ -248,10 +275,10 @@
 }
 
 .settings-choice-picker > summary {
-  min-block-size: 2.25rem;
+  min-block-size: var(--control-height);
   padding-inline: 0.6rem;
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control);
   background: var(--bg);
   list-style: none;
   cursor: pointer;
@@ -269,6 +296,8 @@
   border-inline-end: 1px solid currentColor;
   border-block-end: 1px solid currentColor;
   transform: translateY(-0.1rem) rotate(45deg);
+  flex: none;
+  transition: transform var(--motion-fast) ease;
 }
 
 .settings-choice-picker[open] > summary::after {
@@ -287,9 +316,11 @@
 
 .settings-choice-options {
   position: absolute;
-  z-index: var(--z-sticky);
+  z-index: var(--z-dropdown);
   inset: calc(100% + 0.25rem) 0 auto;
   display: grid;
+  max-height: 55dvh;
+  overflow-y: auto;
   gap: 0.15rem;
   padding: 0.28rem;
   border: 1px solid var(--border);
@@ -299,6 +330,7 @@
 }
 
 .settings-choice-options > button {
+  min-block-size: var(--control-height);
   padding: 0.42rem 0.4rem;
   border-color: transparent;
   background: transparent;
@@ -311,12 +343,13 @@
   font-weight: 650;
 }
 
-.settings-choice-options > button:is(:focus-visible):enabled {
+.settings-choice-options > button:focus-visible:enabled {
   background: var(--surface-hover);
+  outline-offset: -2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .settings-choice-options > button:is(:hover, :focus-visible):enabled {
+  .settings-choice-options > button:hover:enabled {
     background: var(--surface-hover);
   }
 }
@@ -344,20 +377,8 @@
 }
 
 /* 모델별 한도와 사용량 게이지를 배치한다. */
-.ai-usage-page {
+.workspace-content > .ai-usage-page {
   max-width: 50rem;
-}
-
-.ai-usage-page h1 {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.ai-usage-page h1 > svg {
-  width: 1.25rem;
-  height: 1.25rem;
-  flex: none;
 }
 
 .ai-usage-page ul {
@@ -365,11 +386,15 @@
   gap: 0.75rem;
   list-style: none;
   padding: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
 }
 
 .ai-usage-page li {
   border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 0.85rem 1rem;
 }
 

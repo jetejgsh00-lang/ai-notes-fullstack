@@ -20,7 +20,7 @@
   width: min(22rem, calc(100vw - 2rem));
   display: grid;
   justify-items: end;
-  --ai-motion-duration: 550ms;
+  --ai-motion-duration: var(--motion-normal);
   --ai-motion-easing: cubic-bezier(0.25, 0.65, 0.35, 1);
   pointer-events: none;
 }
@@ -145,30 +145,42 @@
   }
 }
 
-.ai-note-preview {
-  margin-block-start: 0.75rem;
-  border-block-start: 1px solid var(--border);
-  padding-block-start: 0.75rem;
-}
-
 .ai-note-preview > summary {
   cursor: pointer;
   font-weight: 600;
 }
 
+/* 질문이 길어도 답변을 먼저 읽을 수 있도록, 한 줄을 누르면 원문을 펼친다. */
+.ai-answered-prompt {
+  margin-block-start: .6rem;
+  padding: .42rem .65rem;
+  font-size: .875rem;
+}
+
+.ai-answered-prompt summary {
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-answered-prompt summary strong { margin-inline-end: .45rem; }
+.ai-answered-prompt[open] summary span { display: none; }
+.ai-answered-prompt p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
 .ai-note-preview-text {
   max-block-size: 27dvh;
-  overflow: hidden;
+  overflow: auto;
   margin-block-start: 0.5rem;
-  padding-inline-end: 0.5rem;
+  border-radius: var(--radius-control);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.ai-note-preview-text[data-scroll-enabled="true"] {
-  overflow-y: auto;
-  overscroll-behavior-y: auto;
+.ai-note-panel :is(summary, .ai-note-preview-text):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .ai-note-prompt {
@@ -697,6 +709,7 @@
 
 .ai-saved-history-exchange {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.32rem;
   margin: 0;
   padding: 0.55rem;
@@ -714,6 +727,20 @@
   border-radius: 0.45rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* 화면의 최신 대화와 이전 기록에 같은 질문·답변 구분을 적용한다. */
+.ai-answered-prompt,
+.ai-saved-history-exchange dd:first-of-type {
+  background: color-mix(in srgb, var(--primary) 12%, var(--bg));
+  color: var(--text-h);
+  border-radius: var(--radius-control);
+}
+
+.ai-note-preview-text > .note-reading-surface,
+.ai-saved-history-exchange dd:last-of-type {
+  border-inline-start: 3px solid var(--primary);
+  padding: .65rem .75rem;
 }
 
 .ai-summary-title-field {

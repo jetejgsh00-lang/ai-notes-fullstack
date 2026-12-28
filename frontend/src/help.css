@@ -1,5 +1,21 @@
 /* 도움말 섹션 제목과 세부 항목의 위계를 구분한다. */
 
+.help-page {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.help-page kbd {
+  display: inline-block;
+  padding: .06rem .32rem;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: .3rem;
+  background: var(--surface-muted);
+  color: var(--text-h);
+  font: 600 .88em/1.4 var(--mono);
+}
+
 .help-page .settings-section > h2 {
   margin-block-end: 0.95rem;
   padding: 0.7rem 0.85rem;
@@ -39,6 +55,6 @@
   line-height: 1.6;
 }
 
-#help-ai-note {
+.help-page [id^="help-"] {
   scroll-margin-block-start: 4rem;
 }

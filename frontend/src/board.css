@@ -1,5 +1,4 @@
 .post-detail {
-  max-width: 760px;
   color: var(--text-h);
   overflow-wrap: anywhere;
 }
@@ -51,12 +50,13 @@
   padding: 0.35rem 0.5rem;
   font: inherit;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
 }
 
 /* 댓글 입력란과 댓글 목록에 공통 간격을 적용한다. */
 .post-comments {
   display: grid;
+  max-width: 48rem;
   gap: 0.9rem;
   margin-block: 1.75rem 1rem;
   padding-top: 1.25rem;
@@ -73,10 +73,16 @@
   gap: 0.55rem;
 }
 
+/* 긴 닉네임과 답글 편집기가 열 너비를 늘리지 않게 한다. */
+.post-comments,
+.post-comments :is(ul, li, form) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .post-comments label,
 .post-comments time {
   font-size: 0.85rem;
-  color: var(--text);
+  color: var(--ink-muted);
 }
 
 .post-comments textarea {
@@ -89,7 +95,7 @@
   color: inherit;
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .post-comments button {
@@ -99,7 +105,20 @@
   color: inherit;
   background: var(--accent-bg);
   border: 1px solid var(--accent-border);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
+}
+
+.post-comments form > button[type="submit"] {
+  background: var(--primary);
+  color: var(--primary-ink);
+  border-color: transparent;
+  min-height: var(--control-height);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .post-comments form > button[type="submit"]:hover:enabled {
+    background: color-mix(in srgb, var(--primary) 88%, var(--text-h));
+  }
 }
 
 .post-comments :is(textarea, button):focus-visible {
@@ -130,29 +149,22 @@
 
 .workspace-content .post-list {
   width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .8rem;
   padding: 0;
   border: 0;
   box-shadow: none;
 }
 
-.post-titles > li > a {
-  font-weight: 650;
-}
-
 .post-titles .post-meta {
-  margin: 0.2rem 0 0;
+  margin: 0.4rem 0 0;
 }
 
-.post-detail {
-  max-width: 100%;
-}
-
-.post-detail h1 + .post-meta {
-  margin-bottom: 1.15rem;
-}
-
-.post-comments {
-  max-width: 48rem;
+.post-detail-header + .post-meta {
+  margin-block: .7rem 1.25rem;
+  padding-block-end: 1rem;
+  border-block-end: 1px solid var(--border);
 }
 
 /* 원본 자료가 길어도 등록 버튼을 작성 화면 하단에 유지한다. */
@@ -168,6 +180,11 @@
   padding: 0.55rem 0;
   border-block-start: 1px solid var(--border);
   background: var(--bg);
+}
+
+.post-write-actions > button {
+  min-height: var(--control-height);
+  min-width: 6rem;
 }
 
 /* 이전·다음 버튼과 현재 페이지 번호를 구분한다. */
@@ -190,11 +207,6 @@
   border-radius: 5px;
 }
 
-.post-pagination a[aria-current="page"] {
-  background: var(--accent-bg);
-  border-color: var(--accent-border);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .post-pagination a:hover {
     background: var(--accent-bg);
@@ -203,6 +215,9 @@
 }
 
 .post-pagination a[aria-current="page"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
 }
 
@@ -211,7 +226,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 0.65rem;
-  margin-block-end: 1.5rem;
+  margin-block-end: .3rem;
 }
 
 .post-search {
@@ -227,38 +242,74 @@
 .post-search label,
 .post-list-toolbar .feature-action { flex: none; white-space: nowrap; }
 
+.post-list-toolbar .feature-action {
+  min-height: var(--control-height);
+}
+
 .post-search input,
 .post-search select {
   min-width: 0;
+  min-height: var(--control-height);
   box-sizing: border-box;
   padding: 0.45rem 0.65rem;
   font: inherit;
   color: var(--text-h);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
 }
 
 .post-search input { flex: 1; width: 100%; }
 
 @media (max-width: 640px) {
-  .post-list-toolbar { align-items: flex-start; }
-
-  .post-search {
+  .post-list-toolbar {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: .45rem;
   }
 
+  .post-search { display: contents; }
+  .post-search label { font-size: .9rem; }
   .post-search input { grid-column: 1 / -1; }
+  .post-list-toolbar .feature-action { grid-area: 1 / 3; }
 }
 
 .post-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
+  align-items: center;
+  gap: .3rem .6rem;
   margin-block: 0.3rem 0.7rem;
-  color: var(--text);
+  color: var(--ink-muted);
   font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.post-author {
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.post-meta time {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.post-meta small,
+.board-room-label {
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+  border-radius: .4rem;
+  font-size: .8rem;
+  font-weight: 600;
+  padding: .15rem .45rem;
+}
+
+.post-meta small {
+  color: var(--primary);
+  background: var(--accent-bg);
 }
 
 /* 게시판 종류별 탭과 선택 상태를 표시한다. */
@@ -272,19 +323,20 @@
 .board-room-tabs a {
   padding: 0.35rem 0.65rem;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: 999px;
   color: var(--text-h);
   text-decoration: none;
   font-size: 0.88rem;
 }
 
-.board-room-tabs a:is([aria-current="page"]) {
+.board-room-tabs a[aria-current="page"] {
   background: var(--accent-bg);
   border-color: var(--accent-border);
+  font-weight: 700;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .board-room-tabs a:is(:hover, [aria-current="page"]) {
+  .board-room-tabs a:hover {
     background: var(--accent-bg);
     border-color: var(--accent-border);
   }
@@ -296,8 +348,6 @@
   font-size: 0.85rem;
 }
 
-.board-room-label { color: var(--text-h); font-weight: 650; }
-
 .board-room-field {
   display: flex;
   align-items: center;
@@ -305,14 +355,11 @@
   margin-block: 0.7rem;
 }
 
-.post-list .feature-page-title { margin-bottom: 0.85rem; }
+.post-list .feature-page-title { margin-bottom: 0.35rem; }
 
 .post-list .board-room-tabs {
-  gap: 0.4rem;
-  padding-block: 0 0.55rem;
+  padding-block: 0;
 }
-
-.board-room-tabs a { border-radius: 999px; }
 
 .board-login-notice {
   display: flex;
@@ -330,26 +377,38 @@
 
 .post-list .post-titles {
   display: grid;
-  gap: 0.45rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .6rem;
+  margin: 0;
   border: 0;
 }
 
 .post-list .post-titles > li {
-  padding: 0.65rem 0.85rem;
+  padding: .9rem clamp(.85rem, 2vw, 1.25rem);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
+  background: var(--bg);
 }
 
-.post-list .post-titles > li:focus-within { background: var(--social-bg); }
+.post-list .post-titles > li:focus-within { border-color: var(--primary); }
 
 @media (hover: hover) and (pointer: fine) {
   .post-list .post-titles > li:hover {
-    background: var(--social-bg);
+    border-color: var(--primary);
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .post-list .post-titles > li { transition: border-color var(--motion-fast) ease; }
+}
+
 .post-list .post-titles > li > a {
+  display: block;
+  font-size: clamp(1rem, 2.5vw, 1.1rem);
+  font-weight: 700;
+  line-height: 1.5;
   color: var(--text-h);
+  word-break: keep-all;
   text-decoration: none;
 }
 
@@ -437,14 +496,17 @@
 
 .post-detail-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 0.65rem;
 }
 
 .post-detail-header h1 {
-  flex: 1;
+  flex: 1 1 16rem;
   min-width: 0;
   margin: 0;
+  font-size: clamp(1.5rem, 3.5vw, 2.15rem);
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
@@ -456,10 +518,14 @@
 }
 
 .post-detail-actions .post-action-button {
-  min-block-size: 24px;
-  padding: 0.15rem 0.45rem;
-  font-size: 0.8rem;
+  min-block-size: var(--control-height);
+  padding: .25rem .65rem;
+  font-size: .875rem;
   white-space: nowrap;
+}
+
+.post-detail .post-delete {
+  color: var(--danger);
 }
 
 .post-comments .post-comment-list {
@@ -477,6 +543,7 @@
 
 .post-comment-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
@@ -486,6 +553,7 @@
 .post-comment-actions {
   display: flex;
   flex: none;
+  margin-inline-start: auto;
 }
 
 .post-comments .post-thread-toggle {
@@ -512,19 +580,40 @@
   color: var(--ink-muted);
 }
 
-/* 깊은 답글도 모바일에서 읽을 폭을 확보한다. */
+/* 세 번째 답글부터는 들여쓰기를 누적하지 않고 화살표로 구분한다. */
 
 .post-replies .post-replies .post-replies > li {
-  padding-inline-end: 0;
+  padding: .75rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
 }
 
 .post-replies .post-replies .post-replies {
-  padding-inline-start: 0.5rem;
+  padding-inline-start: 0;
   border-inline-start: 0;
+  margin-block: .3rem 0;
 }
 
 .post-replies .post-replies .post-replies .post-reply-arrow {
-  inset-inline-start: -0.5rem;
+  inset-inline-start: 0;
+  inset-block-start: .75rem;
+}
+
+.post-replies .post-replies .post-replies .post-comment-header {
+  padding-inline-start: 1.25rem;
+}
+
+@media (max-width: 640px) {
+  .post-comments .post-comment-thread,
+  .post-comments .post-replies > li {
+    padding-inline: .5rem;
+  }
+
+  .post-comments .post-replies {
+    padding-inline-start: .85rem;
+  }
+
 }
 
 .post-detail,
@@ -540,6 +629,11 @@
 }
 
 @media (pointer: coarse) {
+  .post-comments .post-reply-toggle {
+    min-block-size: 40px;
+    min-inline-size: 40px;
+  }
+
   .board-room-tabs a,
   .post-pagination a {
     display: inline-flex;

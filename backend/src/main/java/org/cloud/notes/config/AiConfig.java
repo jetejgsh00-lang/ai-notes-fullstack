@@ -2,6 +2,7 @@ package org.cloud.notes.config;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import org.cloud.notes.dto.WidgetSummaryMode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,9 +48,33 @@ public class AiConfig {
     }
 
     public record Limits(int maxTextRequestCharacters, int groqCaptureOutputTokens) {
-        // Gemini 캡처 분석은 최대 8장까지 장당 256토큰으로 계산한다.
-        public int geminiCaptureOutputTokens(int count) {
-            return Math.min(count, 8) * 256;
+        // 실제 사용량은 제공사가 알려 준 값이다. 이 숫자는 요청당 최대 출력량이다.
+        public int widgetGeminiLimit(WidgetSummaryMode mode, int count) {
+            if (count == 0) {
+                return switch (mode) {
+                    case ECONOMY -> 512;
+                    case STANDARD -> 1024;
+                    case DETAIL -> 2048;
+                };
+            }
+            // 표준은 기존 장당 256토큰을 유지하고, 상한 계산은 최대 8장으로 제한한다.
+            int perImage = switch (mode) {
+                case ECONOMY -> 192;
+                case STANDARD -> 256;
+                case DETAIL -> 512;
+            };
+            return Math.min(count, 8) * perImage;
+        }
+
+        // Groq는 메모 정리 분량에 캡처별 설명 분량을 더하되 서버 전체 상한을 넘기지 않는다.
+        public int widgetGroqLimit(WidgetSummaryMode mode, int count) {
+            int images = Math.min(count, 8);
+            int limit = switch (mode) {
+                case ECONOMY -> 768 + 128 * images;
+                case STANDARD -> 1024 + 192 * images;
+                case DETAIL -> 2048 + 384 * images;
+            };
+            return Math.min(groqCaptureOutputTokens, limit);
         }
     }
 

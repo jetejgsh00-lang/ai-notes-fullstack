@@ -6,7 +6,7 @@ dialog.confirm-action-dialog[open] {
   color: var(--text-h);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
   overflow: auto;
 }
@@ -36,7 +36,7 @@ dialog.confirm-action-dialog::backdrop {
 }
 
 .confirm-action-buttons > button {
-  min-block-size: 40px;
+  min-block-size: var(--control-height);
 }
 
 .confirm-action-buttons > button[aria-disabled="true"] {

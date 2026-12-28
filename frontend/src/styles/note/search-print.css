@@ -1,0 +1,238 @@
+@media (prefers-reduced-motion: no-preference) {
+  .note-search-results {
+    animation: note-search-reveal 160ms ease-out;
+  }
+}
+
+@keyframes note-search-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.note-search-columns[data-preview="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.note-search-filters,
+.note-search-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.note-search-results[data-recent="true"] .note-search-items > ul {
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
+  padding-block: 0.25rem;
+}
+
+.note-search-dialog {
+  --note-search-ui-font: system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
+}
+
+.note-search-dialog :is(.note-search-label, .note-search-filters label) {
+  color: var(--ink-muted);
+  font: 600 0.8rem/1.4 var(--note-search-ui-font);
+}
+
+.note-search-dialog
+  :is(
+    .note-search-filters select,
+    .note-search-filters input,
+    .note-search-filters button,
+    .note-search-preview-actions button,
+    .note-search-preview-actions a
+  ) {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-h);
+  padding: 0.35rem 0.55rem;
+  font: 600 0.8rem/1.35 var(--note-search-ui-font);
+}
+
+.note-search-preview-actions {
+  margin-block-end: 0.55rem;
+}
+
+.note-search-preview-actions a {
+  display: inline-block;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-search-dialog :is(.note-search-preview-actions a, button):hover {
+    background: var(--accent-bg);
+  }
+}
+
+.note-search-result-title {
+  color: var(--text-h);
+  font-size: 0.96rem;
+  font-weight: 680;
+  text-decoration: none;
+}
+
+.note-search-result-title:is(:focus-visible) {
+  text-decoration: underline;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-search-result-title:is(:hover, :focus-visible) {
+    text-decoration: underline;
+  }
+}
+
+.note-search-columns small {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
+.note-search-preview-title {
+  margin-block: 0 0.15rem;
+  font-size: 1.2rem;
+  font-weight: 720;
+}
+
+/* 제목은 한 줄로 줄이고 전체 제목은 title 속성에서 표시한다. */
+
+.note-title-ellipsis {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: min(100%, 32ch);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.note-search-items > ul > li {
+  display: grid;
+  grid-template-columns: 0.55rem minmax(0, 1fr);
+  column-gap: 0.4rem;
+  min-inline-size: 0;
+}
+
+.note-search-items > ul > li::before {
+  content: "";
+  inline-size: 0.25rem;
+  block-size: 0.25rem;
+  justify-self: center;
+  margin-block-start: 0.65em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.note-search-items > ul > li > * {
+  grid-column: 2;
+}
+
+@media (max-height: 560px) {
+  .workspace-content .note-search-dialog {
+    height: 90dvh;
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+
+  .note-search-dialog > .note-search-results {
+    min-height: 11rem;
+  }
+}
+
+.note-list-title,
+.note-page-block-link {
+  max-inline-size: 100%;
+}
+
+.note-selection-menu svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.note-split-panes > .note-detail-page[hidden] {
+  display: none;
+}
+
+[data-note-editor] > [data-text-row]:has(+ [data-text-row]) > [data-block-id] {
+  --note-block-margin-end: 2px;
+}
+
+[data-note-editor] > [data-text-row] + [data-text-row] > [data-block-id] {
+  --note-block-margin-start: 2px;
+}
+
+[data-note-editor] [data-list-number] {
+  padding-inline-start: 3rem;
+}
+
+[data-note-editor] [data-list-number]::before {
+  content: attr(data-list-number) ".";
+  position: absolute;
+  inset-inline-start: 0.85rem;
+  inset-block-start: calc(0.45rem + 11px);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  user-select: none;
+  pointer-events: none;
+}
+
+.note-list-marker {
+  user-select: none;
+}
+
+[data-note-editor] [data-list-item] {
+  --note-block-margin-start: 1px;
+  --note-block-margin-end: 1px;
+  padding-block: 0;
+}
+
+[data-note-editor] [data-list-item] > .note-rich-input {
+  min-height: 40px;
+  padding-block: 9px;
+  line-height: 21px;
+}
+
+[data-note-editor] [data-list-item][data-list-number]::before {
+  inset-block-start: 9px;
+  line-height: 21px;
+}
+
+/* 인쇄할 때 사용할 노트 본문 영역이다. */
+.note-print-sheet {
+  display: none;
+}
+
+@media print {
+  body > :not(.note-print-sheet) {
+    display: none !important;
+  }
+
+  body > .note-print-sheet {
+    display: block;
+    color: var(--print-ink);
+    background: var(--print-bg);
+  }
+
+  .note-print-sheet img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .note-print-sheet pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .note-print-sheet tr {
+    break-inside: avoid;
+  }
+}

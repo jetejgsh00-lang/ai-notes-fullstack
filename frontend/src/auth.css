@@ -75,8 +75,6 @@
   .login-screen--welcome > .login-welcome-card {
     grid-row: 1;
   }
-
-
 }
 
 /* 모든 테마에서 같은 위치에 삽화를 두고 배경에 맞춰 색만 조정한다. */
@@ -234,13 +232,60 @@
 }
 
 .login-brand {
+  display: flex;
+  justify-content: center;
   color: var(--ink-muted);
   font-weight: 650;
 }
 
+/* 로그인·회원가입에서 로고와 입력 양식의 간격을 맞춘다. */
+.login-card:has(> .login-form) {
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+  align-self: safe center;
+}
+
+.login-card:has(> .login-form) h1 {
+  margin-block: .25rem;
+  font-size: clamp(1.5rem, 4vw, 1.85rem);
+  text-align: center;
+}
+
 .login-form {
   display: grid;
-  gap: 0.65rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .4rem;
+}
+
+.login-form label {
+  color: var(--text-h);
+  font-size: .9rem;
+  font-weight: 600;
+}
+
+.login-form input + label {
+  margin-block-start: .45rem;
+}
+
+.login-form input {
+  width: 100%;
+  min-block-size: 2.75rem;
+}
+
+.login-form input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.login-form :is([role="status"], [role="alert"]) {
+  padding: .6rem .75rem;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, currentColor 7%, var(--bg));
+  font-size: .88rem;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .login-form button {
@@ -267,15 +312,17 @@
   align-items: center;
   width: 100%;
   min-width: 0;
-  min-height: 2.4rem;
+  min-height: var(--control-height);
   padding: 0.3rem 0.15rem;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-h);
   font-size: 0.86rem;
   font-weight: 650;
-  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-align: center;
   text-decoration: none;
 }
 
@@ -293,37 +340,45 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .login-action-row > :is(button, a) {
+  .login-action-row > :is(button, a),
+  .login-form .auth-primary-submit {
     transition:
-      background-color 140ms ease,
-      color 140ms ease;
+      background-color var(--motion-fast) ease,
+      color var(--motion-fast) ease;
+  }
+
+  .login-form input {
+    transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
   }
 }
 
 .login-form .auth-primary-submit {
   width: 100%;
   min-height: 2.8rem;
-  border: 1px solid light-dark(#d8dbe1, #505661);
-  background: var(--bg);
-  color: var(--text-h);
+  border: 1px solid transparent;
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .login-form .auth-primary-submit:hover:enabled {
-    background: var(--accent-bg);
-    color: var(--text-h);
+    background: color-mix(in srgb, var(--primary) 85%, var(--text-h));
+    color: var(--primary-ink);
     filter: none;
   }
 }
 
 .login-form .auth-primary-submit:active:enabled {
-  background: var(--primary);
+  background: color-mix(in srgb, var(--primary) 70%, var(--text-h));
   color: var(--primary-ink);
 }
 
 .auth-secondary-actions {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-block-start: .55rem;
+  margin-block-start: 0;
+  border-block-start: 1px solid var(--border);
 }
 
 .login-card .login-brand .workspace-brand[data-variant="pencil"] {
@@ -335,10 +390,4 @@
 .note-category-drop-hint {
   color: var(--ink-muted);
   font-size: 0.82rem;
-}
-
-.login-brand {
-  display: flex;
-  justify-content: center;
-  margin-block-end: 0.5rem;
 }

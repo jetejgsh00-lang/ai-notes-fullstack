@@ -1,20 +1,37 @@
-const MAX_CAPTURE_EDGE = 1600;
+// 원본 저장과 별개로 AI가 읽을 복사본에만 해상도 상한을 적용한다.
+export const captureEdge = { economy: 1024, standard: 1600, detail: null } as const;
+export type WidgetSummaryMode = keyof typeof captureEdge;
+
+export class WidgetCaptureError extends Error {
+  constructor() {
+    super("캡처 크기를 조절하지 못해 AI에 보내지 않았어요. 캡처를 다시 선택하거나 상세 모드로 원본을 보내세요.");
+  }
+}
+
+export function analysisSize(width: number, height: number, mode: WidgetSummaryMode) {
+  if (!(width > 0 && height > 0)) throw new WidgetCaptureError();
+  const limit = captureEdge[mode];
+  const scale = limit === null ? 1 : Math.min(1, limit / Math.max(width, height));
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
 
 // 분석용 복사본에서 균일한 여백만 잘라내고, 긴 변의 크기를 제한한다.
-export async function prepareWidgetCapture(src: string, originalResolution: boolean): Promise<string | Blob> {
-  if (originalResolution) return src;
+export async function prepareWidgetCapture(src: string, mode: WidgetSummaryMode): Promise<string | Blob> {
+  if (mode === "detail") return src;
 
   try {
     const image = new Image();
     image.src = src;
     await image.decode();
-    const scale = Math.min(1, MAX_CAPTURE_EDGE / Math.max(image.naturalWidth, image.naturalHeight));
+    const { width, height } = analysisSize(image.naturalWidth, image.naturalHeight, mode);
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.width = width;
+    canvas.height = height;
     const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) return src;
-    const { width, height } = canvas;
+    if (!context) throw new WidgetCaptureError();
     context.drawImage(image, 0, 0, width, height);
 
     const { data } = context.getImageData(0, 0, width, height);
@@ -49,16 +66,19 @@ export async function prepareWidgetCapture(src: string, originalResolution: bool
     const right = margin(width, height, (n, i) => [width - 1 - n, i]);
     const top = margin(height, width, (n, i) => [i, n]);
     const bottom = margin(height, width, (n, i) => [i, height - 1 - n]);
-    if (scale === 1 && left + right + top + bottom === 0) return src;
+    if (width === image.naturalWidth && height === image.naturalHeight && left + right + top + bottom === 0) return src;
 
     const result = document.createElement("canvas");
     result.width = width - left - right;
     result.height = height - top - bottom;
     const output = result.getContext("2d");
-    if (!output) return src;
+    if (!output) throw new WidgetCaptureError();
     output.drawImage(canvas, left, top, result.width, result.height, 0, 0, result.width, result.height);
-    return (await new Promise<Blob | null>((resolve) => result.toBlob(resolve, "image/png"))) ?? src;
+    const blob = await new Promise<Blob | null>((resolve) => result.toBlob(resolve, "image/png"));
+    if (!blob) throw new WidgetCaptureError();
+    return blob;
   } catch {
-    return src;
+    // 크기를 줄이지 못했을 때 사용자 동의 없이 원본으로 대체하지 않는다.
+    throw new WidgetCaptureError();
   }
 }
