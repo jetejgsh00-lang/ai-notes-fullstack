@@ -1,0 +1,41 @@
+{
+  "encoding": "o200k_base",
+  "sections": 9,
+  "title": "쿠버네티스 실습",
+  "request": "핵심 내용을 세 줄로 요약해 줘.",
+  "note": "마스터 노드는 클러스터를 관리하고 워커 노드는 파드를 실행한다. Deployment는 지정한 파드 수를 유지한다. Service는 여러 파드로 요청을 분산한다.",
+  "rows": [
+    {
+      "copies": 0,
+      "full": 820,
+      "all": 630,
+      "selected": 25,
+      "saved": 605,
+      "percent": 96
+    },
+    {
+      "copies": 1,
+      "full": 891,
+      "all": 701,
+      "selected": 96,
+      "saved": 605,
+      "percent": 86.3
+    },
+    {
+      "copies": 10,
+      "full": 1269,
+      "all": 1079,
+      "selected": 474,
+      "saved": 605,
+      "percent": 56.1
+    },
+    {
+      "copies": 50,
+      "full": 2949,
+      "all": 2759,
+      "selected": 2154,
+      "saved": 605,
+      "percent": 21.9
+    }
+  ]
+}

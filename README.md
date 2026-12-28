@@ -223,6 +223,8 @@ ALTER TABLE chat_rooms ADD COLUMN source VARCHAR(30) DEFAULT NULL COMMENT '대�
 - 기존 DB에 Gemini 사용량 집계를 추가할 때는 [사용량 테이블 마이그레이션](backend/db/add_gemini_usage_events.sql)을 한 번 실행합니다. AI 사용량 화면에서 Google AI Studio에 표시된 모델별 한도를 입력합니다.
 - 기존 DB에서 Groq를 처음 추가할 때는 [Groq 마이그레이션](backend/db/add_groq_ai_key_provider.sql)을 한 번 실행합니다. 새 DB는 전체 스키마에 포함되어 있습니다.
 - **환경설정 → AI 노트**에서 사용할 서비스의 API 키를 등록합니다. 등록한 키는 서버의 기존 암호화 설정으로 저장됩니다.
+- **AI 사용량 → 요약 토큰 비교**에서 예시 길이와 Gemini 또는 Groq를 고른 뒤 **실측 시작**을 누릅니다. 서버가 로그인한 회원의 키로 같은 [예문](backend/src/main/resources/ai/summary-example.json)에 [프롬프트 규칙](backend/src/main/resources/ai/spec.md) 전체와 요약 규칙만 각각 적용합니다. 개인 노트는 전송하지 않습니다. 한 번의 비교에 API를 최대 2회 호출하며 요금이 발생할 수 있습니다.
+- 기본 예시는 `o200k_base`로 미리 계산한 값입니다. 실측 탭의 감소율은 제공사가 보고한 입력 토큰 차이를 전체 규칙의 입력 토큰 수로 나눠 계산합니다. 실제 요금과 답변 품질은 출력 길이와 모델에 따라 달라질 수 있습니다.
 - AI 노트의 텍스트 질문과 요약에서는 Gemini 또는 Groq를 선택할 수 있습니다. 페이지 초안, 노트 편집 제안, 퀴즈는 Gemini를 사용합니다.
 - **AI 노트 → 이미지**에서 설명과 스타일, 화면 비율을 선택해 Gemini로 한 장을 생성합니다. 생성과 재생성은 유료이며 노트 본문은 전송하지 않습니다. 미리보기에서 **본문 끝에 넣기**를 누르면 추가 생성 없이 이미지 블록으로 삽입합니다.
 - 포스트잇의 **Gemini와 Groq 함께 사용**을 켜면 Gemini가 캡처의 내용을 읽고 Groq가 메모와 함께 정리합니다. 사진 아래에 해당 설명이 붙은 상태로 미리보거나 저장할 수 있습니다. 텍스트만 있으면 Groq로 정리할 수 있습니다.

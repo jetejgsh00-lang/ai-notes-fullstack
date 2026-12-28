@@ -21,7 +21,7 @@ import {
   deleteGeminiKey,
 } from "../../api/aiKeyApi"; //ai키설정
 import type { FormEvent } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useLocation, useOutletContext } from "react-router-dom";
 import { readEnterToSend, saveEnterToSend } from "../../utils/aiPreferences";
 import {
   readStartScreen,
@@ -67,6 +67,15 @@ async function waitForStickyWidget() {
 
 // 테마, 분할 보기, 포스트잇과 AI 키를 설정한다.
 export default function Settings() {
+  const { hash } = useLocation();
+  // 실측 화면에서 이동하면 선택했던 서비스의 키 등록 칸을 바로 보여 준다.
+  useEffect(() => {
+    if (hash !== "#gemini-api-key" && hash !== "#groq-api-key") return;
+    const input = document.getElementById(hash.slice(1));
+    input?.focus({ preventScroll: true });
+    input?.scrollIntoView({ block: "center" });
+  }, [hash]);
+
   const { memberId } = useOutletContext<{ memberId?: number | null }>();
   const [shortcutError, setShortcutError] = useState("");
   const [savedEnterToSend, setSavedEnterToSend] = useState<boolean | null>(

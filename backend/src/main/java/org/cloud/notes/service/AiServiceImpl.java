@@ -22,6 +22,8 @@ import java.util.stream.Collectors;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.ConcurrentHashMap;
+import java.time.Instant;
 import java.util.function.Supplier;
 
 import org.cloud.notes.dto.AiParentCandidateDto;
@@ -32,10 +34,13 @@ import org.cloud.notes.dto.ChatRoomDto;
 import org.cloud.notes.dto.ChatMessageDto;
 import org.cloud.notes.dto.NoteDto;
 import org.cloud.notes.dto.WidgetSummaryDto;
+import org.cloud.notes.dto.SummaryBenchmarkDto;
+import org.springframework.http.ResponseEntity;
 import org.cloud.notes.config.AiConfig;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.multipart.MultipartFile;
@@ -58,14 +63,16 @@ public class AiServiceImpl implements AiService{
     private static final Logger log = LoggerFactory.getLogger(AiServiceImpl.class);
 
     // 시작할 때 프롬프트 파일을 한 번 읽어 작업별 규칙을 꺼내 쓴다.
-    private static final String SPEC = loadSpec();
+    private static final String SPEC = loadText("/ai/spec.md");
+    private static final String EXAMPLE = loadText("/ai/summary-example.json");
+    private final Set<Long> activeBenchmarks = ConcurrentHashMap.newKeySet();
     private static final String GEMINI_UNAVAILABLE = "Gemini가 일시적으로 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.";
 
-    private static String loadSpec() {
-        try (var input = AiServiceImpl.class.getResourceAsStream("/ai/spec.md")) {
+    private static String loadText(String path) {
+        try (var input = AiServiceImpl.class.getResourceAsStream(path)) {
             return new String(Objects.requireNonNull(input).readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         } catch (IOException e) {
-            throw new IllegalStateException("AI spec could not be read", e);
+            throw new IllegalStateException("Cannot read " + path, e);
         }
     }
 
@@ -88,6 +95,76 @@ public class AiServiceImpl implements AiService{
     private final AiConfig.Gemini gemini;
     private final AiConfig.Groq groq;
     private final AiConfig.Limits aiLimits;
+    private final AiConfig.BenchmarkClients benchmarkClients;
+
+    private record Example(String title, String request, String note) {}
+
+    // 브라우저가 보낸 임의의 노트나 키를 받지 않고, 정해진 예문 길이만 허용한다.
+    @Override
+    public SummaryBenchmarkDto compareSummaryTokens(Long userId, String provider, int copies) {
+        boolean useGroq = "groq".equals(provider);
+        if ((!useGroq && !"gemini".equals(provider)) || (copies != 1 && copies != 10 && copies != 50)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "실측 조건을 확인해 주세요.");
+        }
+        if (!activeBenchmarks.add(userId)) {
+            throw new ResponseStatusException(HttpStatus.LOCKED, "이미 실측 중이에요.");
+        }
+        try {
+            String apiKey = useGroq ? aiKeyService.requireGroqKey(userId) : aiKeyService.requireGeminiKey(userId);
+            Example example = objectMapper.readValue(EXAMPLE, Example.class);
+            String source = String.join("\n", Collections.nCopies(copies, example.note()));
+            String request = "\n[Request] " + example.request();
+            // 로컬 계산과 마찬가지로 파일 머리말과 섹션 제목을 빼고 규칙 본문만 모은다.
+            String allRules = SPEC.lines().filter(line -> line.startsWith("## "))
+                    .map(line -> rules(line.substring(3))).collect(Collectors.joining("\n"));
+            String all = buildTextRequest(example.title(), source, allRules + request, null, false);
+            String summary = buildTextRequest(example.title(), source, rules("summary") + request, null, false);
+            var rows = List.of(measure(userId, useGroq, apiKey, "all", all),
+                               measure(userId, useGroq, apiKey, "summary", summary));
+            return new SummaryBenchmarkDto(provider, useGroq ? groq.textModel() : gemini.textModel(),
+                    Instant.now().toString(), copies, rows);
+        } catch (RestClientResponseException ex) {
+            HttpStatus status = switch (ex.getStatusCode().value()) {
+                case 401, 403 -> HttpStatus.CONFLICT;
+                case 429 -> HttpStatus.TOO_MANY_REQUESTS;
+                case 503 -> HttpStatus.SERVICE_UNAVAILABLE;
+                default -> HttpStatus.BAD_GATEWAY;
+            };
+            throw new ResponseStatusException(status, "AI 서비스가 실측 요청을 처리하지 못했어요.");
+        } catch (RestClientException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 서비스에 연결하지 못했어요.");
+        } finally {
+            activeBenchmarks.remove(userId);
+        }
+    }
+
+    // 두 조건에 동일한 출력 상한을 적용한다. 실측 중에는 자동 재시도하지 않는다.
+    private SummaryBenchmarkDto.Row measure(Long userId, boolean useGroq, String apiKey,
+                                            String variant, String message) {
+        int outputLimit = 1024;
+        Map<String, Object> body = useGroq
+                ? Map.of("model", groq.textModel(), "messages", List.of(Map.of("role", "user", "content", message)),
+                         "max_completion_tokens", outputLimit)
+                : Map.of("contents", List.of(Map.of("parts", List.of(Map.of("text", message)))),
+                         "generationConfig", Map.of("maxOutputTokens", outputLimit));
+        long start = System.nanoTime();
+        JsonNode response = useGroq ? postGroq(benchmarkClients.groq(), apiKey, body).getBody()
+                                    : postGemini(benchmarkClients.gemini(), apiKey, body);
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        if (response == null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+        JsonNode usage = response.path(useGroq ? "usage" : "usageMetadata");
+        Integer input = tokenCount(usage.path(useGroq ? "prompt_tokens" : "promptTokenCount"));
+        if (!useGroq) geminiUsageService.record(userId, input);
+        if (input == null || input == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "입력 토큰 통계가 없어요.");
+        }
+        return new SummaryBenchmarkDto.Row(variant, input,
+                tokenCount(usage.path(useGroq ? "completion_tokens" : "candidatesTokenCount")),
+                tokenCount(usage.path(useGroq ? "total_tokens" : "totalTokenCount")), ms,
+                response.path(useGroq ? "choices" : "candidates").path(0)
+                        .path(useGroq ? "finish_reason" : "finishReason").asText(""),
+                useGroq ? readGroqSummary(response) : readGeminiSummary(response));
+    }
 
 	@Override
 	public String summarizeNote(Long userId, Long noteId, String prompt, String previousAnswer, String selectedText, String task, AiContextScope scope, String provider) {
@@ -786,13 +863,7 @@ public class AiServiceImpl implements AiService{
 					: Map.of("maxOutputTokens", outputLimit));
 		}
 		long start = System.nanoTime();
-        JsonNode response = retryGeminiUnavailable(() -> gemini.client().post()
-                .uri("/v1beta/models/{model}:generateContent", gemini.textModel())
-				.header("x-goog-api-key", apiKey)
-				.contentType(MediaType.APPLICATION_JSON)
-				.body(requestBody)
-				.retrieve()
-				.body(JsonNode.class));
+        JsonNode response = retryGeminiUnavailable(() -> postGemini(gemini.client(), apiKey, requestBody));
         Integer inputTokens = response == null ? null : tokenCount(response.path("usageMetadata").path("promptTokenCount"));
         geminiUsageService.record(userId, inputTokens);
         // 요청 원문 없이 모델 토큰 수와 응답 시간을 남긴다.
@@ -806,6 +877,20 @@ public class AiServiceImpl implements AiService{
         }
         return response;
 	}
+
+    // 기존 노트와 실측 모두 같은 공급자 주소, 모델과 인증 방식을 사용한다.
+    private JsonNode postGemini(RestClient client, String apiKey, Map<String, Object> body) {
+        return client.post()
+                .uri("/v1beta/models/{model}:generateContent", gemini.textModel())
+                .header("x-goog-api-key", apiKey)
+                .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(JsonNode.class);
+    }
+
+    private ResponseEntity<JsonNode> postGroq(RestClient client, String apiKey, Map<String, Object> body) {
+        return client.post().uri("/openai/v1/chat/completions")
+                .headers(headers -> headers.setBearerAuth(apiKey))
+                .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().toEntity(JsonNode.class);
+    }
 
 	//Groq에 텍스트 요청을 보내고 첫번째 답변을 읽음
 	private String requestGroqText(String apiKey, String message) {
@@ -849,13 +934,7 @@ public class AiServiceImpl implements AiService{
 		long started = System.nanoTime();
 
 		// Groq 응답 헤더에서 토큰 한도와 남은 양, 초기화 시간을 읽는다.
-		var groqResponse = groq.client().post()
-				.uri("/openai/v1/chat/completions")
-				.headers(headers -> headers.setBearerAuth(apiKey))
-				.contentType(MediaType.APPLICATION_JSON)
-				.body(requestBody)
-				.retrieve()
-				.toEntity(JsonNode.class);
+		var groqResponse = postGroq(groq.client(), apiKey, requestBody);
 
 		JsonNode response = groqResponse.getBody();
 		//요청내용과 API 키를 남기지않고 토큰수와 소요 시간만 기록
@@ -889,6 +968,10 @@ public class AiServiceImpl implements AiService{
 					elapsedMs);
 		}
 
+        return readGroqSummary(response);
+    }
+
+    private String readGroqSummary(JsonNode response) {
 		String answer = response == null ? "" : response
 				.path("choices").path(0)
 				.path("message").path("content").asText("").strip();

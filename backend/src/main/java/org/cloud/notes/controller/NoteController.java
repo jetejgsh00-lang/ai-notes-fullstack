@@ -24,6 +24,7 @@ import org.cloud.notes.dto.NoteCreateRequestDto;
 import org.cloud.notes.dto.NoteDto;
 import org.cloud.notes.dto.UserDto;
 import org.cloud.notes.dto.WidgetSummaryDto;
+import org.cloud.notes.dto.SummaryBenchmarkDto;
 import org.cloud.notes.mapper.UserMapper;
 import org.cloud.notes.mapper.ChatRoomMapper;
 import org.cloud.notes.dto.AiPromptHistoryDto;
@@ -62,6 +63,16 @@ public class NoteController {
     @GetMapping("/ai-usage/gemini")
     public List<GeminiUsageService.ModelUsage> geminiUsage(Principal principal) {
         return geminiUsageService.read(currentUserId(principal));
+    }
+
+    public record BenchmarkRequest(@NotBlank String provider, @Positive int copies) {}
+
+    // 유료 호출은 사용자가 직접 요청할 때만 실행하고 회원 ID는 세션에서 읽는다.
+    @PostMapping("/ai-usage/summary-benchmark")
+    public ResponseEntity<SummaryBenchmarkDto> compareSummaryTokens(
+            @Valid @RequestBody BenchmarkRequest request, Principal principal) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(aiService.compareSummaryTokens(currentUserId(principal), request.provider(), request.copies()));
     }
 
 

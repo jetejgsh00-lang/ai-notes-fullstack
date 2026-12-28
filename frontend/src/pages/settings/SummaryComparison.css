@@ -1,0 +1,292 @@
+.usage-views {
+  display: flex;
+  gap: 1.4rem;
+  margin-block-end: 1.4rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.usage-views a {
+  margin-bottom: -1px;
+  padding: .6rem .12rem;
+  border-bottom: 3px solid transparent;
+  color: var(--ink-muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.usage-views a[aria-current] {
+  color: var(--text-h);
+  border-color: var(--primary);
+}
+
+.summary-comparison {
+  --summary-tone: light-dark(#087668, #63d9c4);
+  --summary-tint: color-mix(in srgb, var(--summary-tone) 8%, var(--bg));
+  display: grid;
+  gap: 1rem;
+  color: var(--text-h);
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.comparison-panel {
+  min-width: 0;
+  padding: clamp(1rem, 2.5vw, 1.6rem);
+  border: 1px solid var(--border);
+  border-radius: .9rem;
+  background: var(--bg);
+}
+
+.comparison-panel header, .benchmark-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.comparison-panel h2 {
+  font-size: 1.18rem;
+  margin: 0;
+}
+
+.comparison-source, .token-delta span {
+  font-size: .8rem;
+  font-weight: 650;
+  border-radius: 1rem;
+  padding: .16rem .6rem;
+  color: var(--primary);
+  background: var(--surface-muted);
+}
+
+.comparison-panel p:not(.token-delta) {
+  font-size: .9rem;
+  color: var(--ink-muted);
+  margin-top: .6rem;
+}
+
+.comparison-panel p[role="alert"] {
+  color: var(--danger);
+}
+
+.sample-sizes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.35rem, 1.5vw, .8rem);
+  margin-block: 1.2rem;
+}
+
+.sample-sizes button {
+  display: grid;
+  justify-items: start;
+  padding: .8rem clamp(.45rem, 2vw, 1.15rem);
+  font-size: .88rem;
+  font-weight: 600;
+  text-align: left;
+  background: var(--bg);
+  border-radius: .65rem;
+}
+
+.sample-sizes button[aria-pressed="true"] {
+  background: var(--summary-tint);
+  border-color: var(--summary-tone);
+  color: var(--summary-tone);
+  box-shadow: inset 0 0 0 1px var(--summary-tone);
+}
+
+.sample-sizes button[aria-pressed="true"] > span::after {
+  content: " ✓";
+}
+
+.sample-sizes strong {
+  margin-block: .18rem;
+  font-size: clamp(1.18rem, 3.1vw, 1.7rem);
+  letter-spacing: -.03em;
+}
+
+.sample-sizes small {
+  font-size: .8rem;
+  font-weight: 500;
+}
+
+.token-bars {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(4.5ch, auto);
+  gap: .7rem;
+  margin-block: 1.2rem;
+}
+
+.token-delta {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  flex-wrap: wrap;
+  font-size: 1rem;
+}
+
+.token-delta strong {
+  font-size: 1.25rem;
+}
+
+.token-delta span {
+  color: var(--summary-tone);
+  background: var(--summary-tint);
+}
+
+.token-delta[data-increase="true"] span {
+  color: var(--danger);
+  background: var(--surface-muted);
+}
+
+/* 두 막대의 길이는 같은 기준으로 그린다. */
+.token-bar {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: .85rem;
+  font-size: .9rem;
+  text-align: right;
+}
+
+.token-bar > div {
+  background: var(--surface-muted);
+  border-radius: .35rem;
+  overflow: hidden;
+}
+
+.token-bar > div > div {
+  height: .84rem;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--primary) 72%, var(--bg));
+}
+
+.token-bar:last-child > div > div {
+  background: var(--summary-tone);
+}
+
+.comparison-panel details {
+  margin-top: 1rem;
+  padding-top: .85rem;
+  border-top: 1px solid var(--border);
+  font-size: .9rem;
+}
+
+.comparison-panel summary {
+  color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.comparison-panel blockquote {
+  margin: .8rem 0 0;
+  padding: .85rem;
+  background: var(--surface-muted);
+  border-radius: .5rem;
+  white-space: pre-wrap;
+}
+
+.comparison-panel blockquote strong {
+  display: block;
+  margin-bottom: .35rem;
+}
+
+.comparison-panel header a {
+  font-size: .86rem;
+}
+
+.benchmark-actions {
+  margin-top: .9rem;
+  gap: .8rem;
+}
+
+.benchmark-actions [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.benchmark-actions button {
+  font-weight: 600;
+  font-size: .92rem;
+  min-height: 2.75rem;
+}
+
+.benchmark-actions small {
+  margin-inline-start: .5rem;
+  font-size: .78rem;
+}
+
+.benchmark-actions button[aria-pressed="true"] {
+  background: var(--summary-tint);
+  color: var(--summary-tone);
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px var(--summary-tone);
+}
+
+.benchmark-actions > button {
+  min-width: 7rem;
+  background: var(--primary);
+  color: var(--primary-ink);
+  border-color: transparent;
+}
+
+.benchmark-actions > button:hover:enabled {
+  background: var(--text-h);
+}
+
+.benchmark-result {
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.benchmark-result h3 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.comparison-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .88rem;
+}
+
+.comparison-panel :is(td, th) {
+  padding: .5rem .25rem;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+
+.comparison-panel th:first-child {
+  text-align: left;
+}
+
+@media (max-width: 520px) {
+  .benchmark-actions > * {
+    width: 100%;
+  }
+
+  .benchmark-actions [role="group"] button {
+    flex: 1;
+  }
+
+  .sample-sizes button {
+    padding-inline: .12rem;
+    font-size: .8rem;
+    justify-items: center;
+  }
+
+  .sample-sizes small {
+    display: block;
+    font-size: .75rem;
+    text-align: center;
+  }
+
+  .token-bar {
+    gap: .45rem;
+  }
+}

@@ -1,0 +1,1 @@
+{"private":true,"scripts":{"test":"node benchmark.cjs && node --test live.test.cjs","live":"node live.cjs"},"dependencies":{"js-tiktoken":"1.0.21"}}
