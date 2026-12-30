@@ -1,9 +1,9 @@
 {
   "encoding": "o200k_base",
   "sections": 9,
-  "title": "쿠버네티스 실습",
+  "title": "AI Notes 학습 자료",
   "request": "핵심 내용을 세 줄로 요약해 줘.",
-  "note": "마스터 노드는 클러스터를 관리하고 워커 노드는 파드를 실행한다. Deployment는 지정한 파드 수를 유지한다. Service는 여러 파드로 요청을 분산한다.",
+  "note": "학습 자료를 블록 단위로 관리하고 AI를 활용하여 핵심 내용을 요약한다.",
   "rows": [
     {
       "copies": 0,
@@ -15,27 +15,27 @@
     },
     {
       "copies": 1,
-      "full": 768,
-      "all": 549,
-      "selected": 96,
+      "full": 746,
+      "all": 527,
+      "selected": 74,
       "saved": 453,
-      "percent": 82.5
+      "percent": 86
     },
     {
       "copies": 10,
-      "full": 1146,
-      "all": 927,
-      "selected": 474,
+      "full": 944,
+      "all": 725,
+      "selected": 272,
       "saved": 453,
-      "percent": 48.9
+      "percent": 62.5
     },
     {
       "copies": 50,
-      "full": 2826,
-      "all": 2607,
-      "selected": 2154,
+      "full": 1824,
+      "all": 1605,
+      "selected": 1152,
       "saved": 453,
-      "percent": 17.4
+      "percent": 28.2
     }
   ]
 }
