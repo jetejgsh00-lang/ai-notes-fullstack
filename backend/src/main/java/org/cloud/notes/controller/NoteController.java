@@ -75,14 +75,23 @@ public class NoteController {
         return aiUsageService.read(currentUserId(principal));
     }
 
-    public record BenchmarkRequest(@NotBlank String provider, @Positive int copies) {}
+    public record BenchmarkNote(Long id, String title) {}
+
+    @GetMapping("/ai-usage/benchmark-notes")
+    public ResponseEntity<List<BenchmarkNote>> benchmarkNotes(Principal principal) {
+        var notes = noteService.selectBenchmarkNotes(currentUserId(principal)).stream()
+                .map(note -> new BenchmarkNote(note.getId(), note.getTitle())).toList();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(notes);
+    }
+
+    public record BenchmarkRequest(@NotBlank String provider, @Positive int copies, @Positive Long noteId) {}
 
     // 유료 호출은 사용자가 직접 요청할 때만 실행하고 회원 ID는 세션에서 읽는다.
     @PostMapping("/ai-usage/summary-benchmark")
     public ResponseEntity<SummaryBenchmarkDto> compareSummaryTokens(
             @Valid @RequestBody BenchmarkRequest request, Principal principal) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(aiService.compareSummaryTokens(currentUserId(principal), request.provider(), request.copies()));
+                .body(aiService.compareSummaryTokens(currentUserId(principal), request.provider(), request.copies(), request.noteId()));
     }
 
 

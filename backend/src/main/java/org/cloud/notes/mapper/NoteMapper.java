@@ -9,6 +9,8 @@ public interface NoteMapper {
 	// 노트를 저장하고 저장된 행 수를 반환
     int insertNote(NoteDto note);
 
+    List<NoteDto> selectBenchmarkNotes(@Param("userId") Long userId);
+
     //해당id에 맞는 회원의 노트목록을 조회
     List<NoteDto> selectNotesByUserId(@Param("userId") Long userId);
 

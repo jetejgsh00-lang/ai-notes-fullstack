@@ -7,6 +7,7 @@ import org.cloud.notes.dto.NoteDto;
 
 public interface NoteService {
 
+    List<NoteDto> selectBenchmarkNotes(Long userId);
     List<NoteDto> selectNotesByUserId(Long userId);
   //사용자 노트 목록 조회
     NoteDto selectNoteById(Long id, Long userId);

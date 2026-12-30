@@ -451,10 +451,17 @@ export async function fetchAiUsage(period: UsagePeriod, signal: AbortSignal) {
 }
 
 // API 키와 회원 정보는 서버에서 조회한다. 브라우저는 측정 조건만 전송한다.
-export async function measureSummaryTokens(provider: AiKeyProvider, copies: number) {
-  const { data } = await api.post("/notes/ai-usage/summary-benchmark", { provider, copies }, {
+export type BenchmarkNote = { id: number; title: string };
+
+export async function fetchBenchmarkNotes(signal: AbortSignal) {
+  const { data } = await api.get<BenchmarkNote[]>("/notes/ai-usage/benchmark-notes", { signal });
+  return data;
+}
+
+export async function measureSummaryTokens(provider: AiKeyProvider, copies: number, noteId?: number) {
+  const { data } = await api.post("/notes/ai-usage/summary-benchmark", { provider, copies, noteId }, {
     headers: await csrfHeaders(),
     timeout: 135_000,
   });
-  return validateBenchmark(data, provider, copies);
+  return validateBenchmark(data, provider, copies, noteId);
 }

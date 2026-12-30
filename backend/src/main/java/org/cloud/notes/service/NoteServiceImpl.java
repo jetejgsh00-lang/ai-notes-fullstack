@@ -41,6 +41,11 @@ public class NoteServiceImpl implements NoteService {
     }
 
     @Override
+    public List<NoteDto> selectBenchmarkNotes(Long userId) {
+        return noteMapper.selectBenchmarkNotes(userId);
+    }
+
+    @Override
     public List<NoteDto> selectNotesByUserId(Long userId) {
         return noteMapper.selectNotesByUserId(userId);
     }

@@ -36,3 +36,12 @@ for (const provider of ["groq", "gemini"]) {
 test("기본 비교에 필요한 규칙 전용과 노트 길이 3종이 있다", () => {
   assert.deepEqual(JSON.parse(sample).rows.map(row => row.copies), [0, 1, 10, 50]);
 });
+
+test("실제 노트 실측 결과를 다른 노트나 예시와 섞지 않는다", () => {
+  const row = { input: 100, output: 10, total: 110, ms: 200, answer: "요약" };
+  const report = { provider: "gemini", copies: 1, noteId: 42, date: "2026-12-01T10:00:00Z", model: "fixture",
+    rows: [{ ...row, variant: "all" }, { ...row, variant: "summary" }] };
+  assert.equal(validateBenchmark(report, "gemini", 1, 42), report);
+  assert.throws(() => validateBenchmark(report, "gemini", 1, 43));
+  assert.throws(() => validateBenchmark(report, "gemini", 1));
+});

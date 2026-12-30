@@ -292,3 +292,42 @@
     gap: .45rem;
   }
 }
+
+.benchmark-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin-block: .75rem;
+}
+
+.benchmark-source :is(button, select) {
+  padding: .58rem .8rem;
+  border: 1px solid var(--border);
+  border-radius: .55rem;
+  color: var(--text-h);
+  background: var(--bg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.benchmark-source select {
+  flex: 1 1 15rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.benchmark-source button[aria-pressed="true"] {
+  color: var(--primary);
+  border-color: currentColor;
+  background: var(--surface-muted);
+  font-weight: 700;
+}
+
+.benchmark-source :disabled {
+  cursor: default;
+  opacity: .65;
+}
+
+.benchmark-result {
+  overflow-wrap: anywhere;
+}

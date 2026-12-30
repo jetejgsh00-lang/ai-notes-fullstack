@@ -58,9 +58,9 @@ class SummaryBenchmarkTest {
         final RestClient.Builder builder = RestClient.builder().baseUrl(HOST);
         final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 
-        @Bean AiService service(AiUsageService usage, AiKeyService keys) {
+        @Bean AiService service(AiUsageService usage, AiKeyService keys, NoteService notes) {
             var client = builder.build();
-            return new AiServiceImpl(usage, null, null, null, JSON, keys, null, null, null,
+            return new AiServiceImpl(usage, notes, null, null, JSON, keys, null, null, null,
                     new AiConfig.Gemini(client, "demo", "image"), new AiConfig.Groq(client, "demo"),
                     new AiConfig.Limits(48000, 3072), new AiConfig.BenchmarkClients(client, client));
         }
@@ -136,6 +136,53 @@ class SummaryBenchmarkTest {
         assertEquals("no-store", result.getHeader("Cache-Control"));
         assertEquals("week", JSON.readTree(result.getContentAsByteArray()).path("period").asText());
         verify(usage).report(7L, "week");
+    }
+
+    @Test
+    void measuresOwnedNoteWithoutSendingImageData() throws Exception {
+        var note = new org.cloud.notes.dto.NoteDto();
+        note.setTitle("내 실습");
+        note.setContent("""
+                [{"type":"TEXT","text":"실제 본문"},{"type":"IMAGE","src":"private-image"}]
+                """);
+        when(notes.selectNoteById(42L, 7L)).thenReturn(note);
+        var prompts = new ArrayList<String>();
+        for (int i = 0; i < 2; i++) {
+            server.expect(requestTo(GEMINI)).andExpect(req -> {
+                var body = JSON.readTree(((MockClientHttpRequest) req).getBodyAsString(StandardCharsets.UTF_8));
+                prompts.add(body.at("/contents/0/parts/0/text").asText());
+            }).andRespond(withSuccess("""
+                    {"usageMetadata":{"promptTokenCount":400},"candidates":[{"content":{"parts":[{"text":"요약"}]}}]}
+                    """, MediaType.APPLICATION_JSON));
+        }
+        var result = mvc.perform(post(URL).with(user("alice")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"provider":"gemini","copies":1,"noteId":42,"userId":999}
+                        """)).andExpect(status().isOk()).andReturn().getResponse();
+        assertEquals(42, JSON.readTree(result.getContentAsByteArray()).path("noteId").asInt());
+        verify(notes).selectNoteById(42L, 7L);
+        assertTrue(prompts.get(0).length() > prompts.get(1).length());
+        for (String prompt : prompts) {
+            assertTrue(prompt.contains("내 실습") && prompt.contains("실제 본문"));
+            assertFalse(prompt.contains("private-image"));
+        }
+        assertEquals(prompts.get(0).split("\\[Request]", 2)[1], prompts.get(1).split("\\[Request]", 2)[1]);
+        server.verify();
+    }
+
+    @Test
+    void rejectsInaccessibleEmptyOrOversizedNotesBeforeKeyLookup() throws Exception {
+        var note = new org.cloud.notes.dto.NoteDto();
+        note.setContent("[]");
+        when(notes.selectNoteById(42L, 7L)).thenReturn(note);
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+                () -> service.compareSummaryTokens(7L, "groq", 1, 99L)).getStatusCode().value());
+        assertEquals(422, assertThrows(ResponseStatusException.class,
+                () -> service.compareSummaryTokens(7L, "groq", 1, 42L)).getStatusCode().value());
+        note.setContent("a".repeat(48001));
+        assertEquals(413, assertThrows(ResponseStatusException.class,
+                () -> service.compareSummaryTokens(7L, "groq", 1, 42L)).getStatusCode().value());
+        verifyNoInteractions(keys, usage);
     }
 
     @Test

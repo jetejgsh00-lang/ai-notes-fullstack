@@ -14,7 +14,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 // 이미지 생성과 페이지 초안 제안, 사용자가 확인한 초안 저장을 구분한다.
 public interface AiService {
-    SummaryBenchmarkDto compareSummaryTokens(Long userId, String provider, int copies);
+    default SummaryBenchmarkDto compareSummaryTokens(Long userId, String provider, int copies) {
+        return compareSummaryTokens(userId, provider, copies, null);
+    }
+    SummaryBenchmarkDto compareSummaryTokens(Long userId, String provider, int copies, Long noteId);
 
     AiPageImage generateImage(Long userId, Long noteId, ImageGenerateRequestDto request);
     AiPageProposal proposePage(Long userId, Long noteId, String prompt, String selectedText, AiContextScope scope);

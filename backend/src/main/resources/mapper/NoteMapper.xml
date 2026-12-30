@@ -20,6 +20,13 @@
            )
     </insert>
 
+    <!-- 실측 목록에서는 본문과 AI 답변을 읽지 않는다. -->
+    <select id="selectBenchmarkNotes" resultType="NoteDto">
+        SELECT id, title FROM notes
+        WHERE user_id = #{userId} AND deleted_at IS NULL
+        ORDER BY updated_at DESC, id DESC
+    </select>
+
     <select id="selectNotesByUserId" resultType="NoteDto">
         SELECT id, user_id, parent_note_id, category_id AS categoryId,
          title, content, ai_content, created_at, updated_at

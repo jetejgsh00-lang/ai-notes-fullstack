@@ -13,6 +13,8 @@ type ApiRow = {
 export type ApiReport = {
   provider: AiKeyProvider;
   copies: number;
+  noteId?: number | null;
+  noteTitle?: string | null;
   model: string;
   date: string;
   rows: ApiRow[];
@@ -22,8 +24,8 @@ const count = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) 
 const text = (s: unknown): s is string => typeof s === "string" && !!s.trim();
 
 // 선택한 서비스와 길이에 대한 두 측정값이 모두 있을 때만 절감률을 표시한다.
-export function validateBenchmark(data: ApiReport, provider: AiKeyProvider, copies: number): ApiReport {
-  if (Array.isArray(data?.rows) && data.provider === provider && data.copies === copies && text(data.model)
+export function validateBenchmark(data: ApiReport, provider: AiKeyProvider, copies: number, noteId?: number): ApiReport {
+  if (Array.isArray(data?.rows) && data.provider === provider && (data.noteId ?? undefined) === noteId && data.copies === copies && text(data.model)
     && text(data.date) && Number.isFinite(Date.parse(data.date))
     && data.rows.length === 2 && ["all", "summary"].every(variant =>
       data.rows.some((r: ApiRow) => r?.variant === variant &&

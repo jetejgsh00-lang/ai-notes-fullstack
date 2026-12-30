@@ -100,30 +100,49 @@ public class AiServiceImpl implements AiService{
 
     private record Example(String title, String request, String note) {}
 
-    // 브라우저가 보낸 임의의 노트나 키를 받지 않고, 정해진 예문 길이만 허용한다.
+    // 실제 노트는 한 번만 읽고 동일한 제목·본문으로 두 요청을 만든다.
     @Override
-    public SummaryBenchmarkDto compareSummaryTokens(Long userId, String provider, int copies) {
+    public SummaryBenchmarkDto compareSummaryTokens(Long userId, String provider, int copies, Long noteId) {
         boolean useGroq = "groq".equals(provider);
-        if ((!useGroq && !"gemini".equals(provider)) || (copies != 1 && copies != 10 && copies != 50)) {
+        if ((!useGroq && !"gemini".equals(provider)) || (noteId != null ? noteId <= 0 || copies != 1 : copies != 1 && copies != 10 && copies != 50)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "실측 조건을 확인해 주세요.");
         }
         if (!activeBenchmarks.add(userId)) {
             throw new ResponseStatusException(HttpStatus.LOCKED, "이미 실측 중이에요.");
         }
         try {
-            String apiKey = useGroq ? aiKeyService.requireGroqKey(userId) : aiKeyService.requireGeminiKey(userId);
-            Example example = objectMapper.readValue(EXAMPLE, Example.class);
-            String source = String.join("\n", Collections.nCopies(copies, example.note()));
-            String request = "\n[Request] " + example.request();
+            String title, source, request;
+            if (noteId == null) {
+                Example example = objectMapper.readValue(EXAMPLE, Example.class);
+                title = example.title();
+                source = String.join("\n", Collections.nCopies(copies, example.note()));
+                request = "\n[Request] " + example.request();
+            } else {
+                NoteDto note = noteService.selectNoteById(noteId, userId);
+                if (note == null) {
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "측정할 노트를 찾을 수 없습니다.");
+                }
+                title = note.getTitle();
+                source = selectGeminiContext(note.getContent(), "", null, false, true);
+                if (source.isBlank()) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "요약할 텍스트가 없습니다.");
+                }
+                request = "\n[Request] 핵심 내용을 세 줄로 요약해 줘.";
+            }
             // 로컬 계산과 마찬가지로 파일 머리말과 섹션 제목을 빼고 규칙 본문만 모은다.
             String allRules = SPEC.lines().filter(line -> line.startsWith("## "))
                     .map(line -> rules(line.substring(3))).collect(Collectors.joining("\n"));
-            String all = buildTextRequest(example.title(), source, allRules + request, null, false);
-            String summary = buildTextRequest(example.title(), source, rules("summary") + request, null, false);
+            String all = buildTextRequest(title, source, allRules + request, null, false);
+            String summary = buildTextRequest(title, source, rules("summary") + request, null, false);
+            // 길이를 초과하면 첫 번째 유료 요청도 보내지 않는다.
+            if (all.codePointCount(0, all.length()) > aiLimits.maxTextRequestCharacters()) {
+                throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "더 짧은 노트를 선택해 주세요.");
+            }
+            String apiKey = useGroq ? aiKeyService.requireGroqKey(userId) : aiKeyService.requireGeminiKey(userId);
             var rows = List.of(measure(userId, useGroq, apiKey, "all", all),
                                measure(userId, useGroq, apiKey, "summary", summary));
             return new SummaryBenchmarkDto(provider, useGroq ? groq.textModel() : gemini.textModel(),
-                    Instant.now().toString(), copies, rows);
+                    Instant.now().toString(), copies, noteId, noteId == null ? null : title, rows);
         } catch (RestClientResponseException ex) {
             HttpStatus status = switch (ex.getStatusCode().value()) {
                 case 401, 403 -> HttpStatus.CONFLICT;
